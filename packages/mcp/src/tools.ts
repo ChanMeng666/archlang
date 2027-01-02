@@ -88,6 +88,8 @@ export const PARSE_NEEDS_NEWER_CORE =
   "fmt and ast need an @chanmeng666/archlang that exports parse and formatChecked; the installed core predates them: upgrade it";
 export const REROLL_NEEDS_NEWER_CORE =
   "reroll needs an @chanmeng666/archlang that exports rerollChecked; the installed core predates it: upgrade it";
+export const SUGGEST_PROFILE_NEEDS_NEWER_CORE =
+  "suggest's `profile` needs an @chanmeng666/archlang whose suggestTopology reads it; the installed core predates that: upgrade it or leave `profile` out";
 export const REFERENCE_NEEDS_NEWER_CORE =
   "reference needs an @chanmeng666/archlang that exports lookupReference; the installed core predates it: upgrade it";
 export const EDIT_NEEDS_NEWER_CORE =
@@ -699,6 +701,16 @@ const afterCompile = (ds: Diagnostic[]) => ds.filter((d) => !/^W_(DOOR|WINDOW|OP
  */
 const WITH_RULE = { rule: newerCore.diagnosticRule, overprint: diagnosticOverprint };
 const toJsonWithRule = (source: string, ds: Diagnostic[]) => ds.map((d) => diagnosticToJson(source, d, WITH_RULE));
+
+/** Does the installed core's `suggestTopology` read `profile`? An older one drops the key without a word. One
+ *  that reads it refuses a name that is no profile and says the search was not made. */
+function suggestReadsProfile(): boolean {
+  let refused = false;
+  suggestTopology('plan "p" {}', { profile: "?" }, () => {
+    refused = true;
+  });
+  return refused;
+}
 
 /**
  * A source's parse errors alone, as the CLI's `impact` checks each side before it compares them. The
@@ -1903,19 +1915,29 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Suggest topology fixes (advisory)",
       annotations: { ...TOOL_ANNOTATIONS, title: "Suggest topology fixes (advisory)" },
       description:
-        "Suggest ready-to-paste `door` or `window` statements with reasons. Nothing is applied. Choose one of up to three per fault. For entrances, `roomId` names the first choice's room. Each rationale names the room the door opens into. Each opening uses an authored wall id, a unique wall category or absolute `at (x, y)` coordinates. Door approaches avoid furniture. Windows ignore it. In `level` blocks, `level` gives the storey and `insertAt` the offset of its closing `}`. No outside door is offered on a storey reached only by stair or lift, or onto a lower roof. " +
+        "Suggest ready-to-paste `door` or `window` statements. Nothing is applied. Choose one of up to three per fault. For entrances, `roomId` names the first choice's room. Each rationale names the room the door opens into. Each opening uses an authored wall id, a unique wall category or absolute `at (x, y)` coordinates. Door approaches avoid furniture. In `level` blocks, `level` gives the storey and `insertAt` the offset of its closing `}`. No outside door is offered on a storey reached only by stair or lift, or onto a lower roof. " +
         "On a flat plan, `insertAt` points to the plan's closing `}` when the last `}` is in a comment. " +
         "Use it when `lint` reports an unreachable room, no entrance, a bath reachable only through a bedroom or a windowless bedroom. `repair` moves furniture and never adds an opening. " +
         'Example: { "source": "plan \\"R\\" { wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close } room at (0,0) size 4000x3000 label \\"Room\\" }" }. ' +
-        'Returns { ok, suggestions } with `incomplete:true` if the step budget stopped the search. Otherwise an empty list with `ok:true` means no suitable opening was found. Openings need walls even where `lint` warns. An invalid plan returns `ok:false`, `error_kind` "source" and errors in `diagnostics`. The same call returns the same result.',
-      inputSchema: { source: z.string().describe("ArchLang source.") },
+        'Returns { ok, suggestions } with `incomplete:true` if a work limit stopped the search. Otherwise an empty list means no suitable opening. Openings need walls even where `lint` warns. An invalid plan returns `ok:false`, `error_kind` "source" and errors in `diagnostics`. The same call returns the same result.',
+      inputSchema: {
+        source: z.string().describe("ArchLang source."),
+        profile: z.string().optional().describe("`lint` profile."),
+      },
     },
-    hashingGuarded(async ({ source }) => {
+    hashingGuarded(async ({ source, profile }) => {
+      if (profile !== undefined && !LINT_PROFILE_NAMES.includes(profile))
+        return failed("arguments", {
+          error: `unknown lint profile "${echoName(profile)}" (available: ${LINT_PROFILE_NAMES.join(", ")})`,
+          suggestions: [],
+        });
+      if (profile !== undefined && !suggestReadsProfile())
+        return failed("environment", { error: SUGGEST_PROFILE_NEEDS_NEWER_CORE, suggestions: [] });
       // `suggestTopology()` is silent on a plan that does not resolve: say why, as data.
       const errors = resolvePlan(source).diagnostics.filter((d) => d.severity === "error");
       if (errors.length > 0) return failed("source", { suggestions: [], diagnostics: toJson(source, errors) });
       let incomplete: true | undefined;
-      const suggestions = suggestTopology(source, {}, () => {
+      const suggestions = suggestTopology(source, { profile }, () => {
         incomplete = true;
       });
       return json({ ok: true, suggestions, ...(incomplete ? { incomplete } : {}) });

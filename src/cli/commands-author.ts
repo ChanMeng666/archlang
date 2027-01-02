@@ -23,6 +23,7 @@ import {
   completion,
   refactor,
   diagnosticToJson,
+  LINT_PROFILE_NAMES,
   unifiedDiff,
 } from "../index.js";
 import type { Diagnostic, FinishStage, FixSuggestion } from "../index.js";
@@ -44,6 +45,8 @@ import {
   type CliIo,
   EXIT,
   baseDirOf,
+  didYouMean,
+  echoList,
   emitDiagnosticsHuman,
   emitJson,
   hasErrors,
@@ -892,6 +895,12 @@ export function cmdReroll(args: Args, io: CliIo): number {
  * id or a unique category — or absolute coordinates) plus a rationale.
  */
 export function cmdSuggest(args: Args, io: CliIo): number {
+  if (args.profile !== undefined && !LINT_PROFILE_NAMES.includes(args.profile)) {
+    return usageError(
+      io,
+      `unknown lint profile "${args.profile}"${didYouMean(args.profile, LINT_PROFILE_NAMES)} (available: ${echoList(LINT_PROFILE_NAMES)})`,
+    );
+  }
   return withSource(io, args, (source, input) => {
     const opts = { world: makeNodeWorld(baseDirOf(io, input)) };
     const resolved = resolvePlan(source, opts);
@@ -901,12 +910,15 @@ export function cmdSuggest(args: Args, io: CliIo): number {
       // Advisory, as before. A caller distinguishes a refusal from an empty answer by ok.
       return EXIT.OK;
     }
-    const { suggestions, incomplete } = suggestResolved(source, resolved, opts);
+    const { suggestions, incomplete } = suggestResolved(source, resolved, { ...opts, profile: args.profile });
     if (args.json) {
       emitJson(io, { ok: true, suggestions, incomplete });
       return EXIT.OK;
     }
-    if (incomplete) io.stderr.write("suggest: search incomplete because the step budget was exhausted.\n");
+    if (incomplete)
+      io.stderr.write(
+        "suggest: search incomplete because a work limit was reached. Openings not listed may still exist.\n",
+      );
     if (suggestions.length === 0) {
       if (!args.quiet && !incomplete) io.stdout.write("No suitable opening was found.\n");
       return EXIT.OK;

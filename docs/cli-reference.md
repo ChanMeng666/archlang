@@ -835,10 +835,11 @@ $ archlang diff old.arch new.arch --json
 
 advisory door/window statements for unreachable or windowless rooms
 
-**Input:** `<file.arch|->` · **Output:** suggestions (JSON or a summary). If the search stops at its step budget, --json includes `incomplete: true` and any completed suggestions. Exits 0 on a plan that does not parse or resolve. On such a plan --json returns `{ ok: false, suggestions: [], diagnostics, error_kind }` with source errors
+**Input:** `<file.arch|->` · **Output:** suggestions (JSON or a summary). If a work limit stops the search, --json includes `incomplete: true` and any completed suggestions, and what is missing was not looked at rather than absent. Exits 0 on a plan that does not parse or resolve. On such a plan --json returns `{ ok: false, suggestions: [], diagnostics, error_kind }` with source errors
 
 | Flag | Does |
 | --- | --- |
+| `--profile <residential-basic\|accessibility-advisory\|cn-residential-advisory\|uk-residential-advisory\|us-residential-advisory>` | try, size and rank the openings by this advisory ruleset, as `lint --profile` judges the plan; the default ruleset otherwise |
 | `--import-root <dir>` | read `import`ed .arch files up to 1 MiB under this directory (default: working directory) or the entry directory (working directory for stdin). Paths outside both roots, other extensions and larger files are refused |
 | `--json` | structured result on stdout, messages on stderr |
 | `--quiet, -q` | suppress human messages on stderr |

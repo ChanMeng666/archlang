@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dependencies leaves out the oldest Node the core supports, or the npm that Node came with. npm skips such a dependency without an error.
 - The playground's embed page no longer downloads the code that checks suggested edits, which it never shows, when a
   plan writes a `keep` or a table.
+- `suggest` can judge by the rules you lint with. `archlang suggest --profile <name>`, the MCP tool's `profile`
+  and `suggestTopology(source, { profile, ruleset })` take what `lint` takes. Openings are then tried and
+  ranked by lint's answer under those rules, a door is as wide as they ask (960 mm under
+  `accessibility-advisory`) and walls and rooms are matched at their `tolMm`. The playground uses the profile
+  chosen in Lint. With no profile or ruleset the suggestions are unchanged.
 
 ### Fixed
 
@@ -166,6 +171,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `W_STAIR_RISER_TOO_HIGH` used to skip the storey height of such a plan and can now appear.
   `impact`, `describe --facts depends`, `refactor` and the lint read the same component, whatever
   the order of the imports.
+- `suggest` no longer reads as "nothing to add" where it did not look. A plan too large to draw, and one
+  whose closed yards or ground were too much to read, now give `incomplete: true`.
+  A door onto ground that could not be read is left out, since it may open into a closed yard.
+- Running `suggest` first no longer changes what `describe()` and `lint()` then say of the same plan: both could
+  gain the note that the street or path check reached its limit, for ground none of the plan's doors open onto.
 
 ### Added
 

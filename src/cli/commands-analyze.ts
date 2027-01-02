@@ -94,7 +94,6 @@ import { diagnosticOverprint } from "../lint/overprint-ref.js";
  */
 const WITH_RULE = { rule: diagnosticRule, overprint: diagnosticOverprint } as const;
 // The zero-dep levenshtein behind every "did you mean" hint the CLI prints.
-import { closest } from "../expr.js";
 import { parse } from "../parser.js";
 import { closedGroundNote } from "../../site-shared/closed-ground-note.js";
 import { adjacencyOmittedNote } from "../../site-shared/adjacency-note.js";
@@ -105,6 +104,7 @@ import {
   EXIT,
   baseDirOf,
   displayName,
+  didYouMean,
   echoList,
   emitDiagnosticsHuman,
   emitHiddenExpected,
@@ -134,12 +134,6 @@ const csv = (v: string): string[] =>
     .split(",")
     .map((s) => s.trim())
     .filter((s) => s.length > 0);
-
-/** ` (did you mean "x"?)`, or `""` when nothing is close enough. */
-function didYouMean(name: string, candidates: readonly string[]): string {
-  const c = closest(name, [...candidates]);
-  return c === null ? "" : ` (did you mean "${c}"?)`;
-}
 
 type ZonesAndRooms = Pick<SceneSummary, "rooms" | "zones">;
 

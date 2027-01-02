@@ -1343,10 +1343,20 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
   {
     name: "suggest",
     summary: "advisory door/window statements for unreachable or windowless rooms",
-    flags: [IMPORT_ROOT_FLAG, JSON_FLAG, QUIET_FLAG],
+    flags: [
+      {
+        flag: "--profile",
+        arg: `<${LINT_PROFILE_NAMES.join("|")}>`,
+        description:
+          "try, size and rank the openings by this advisory ruleset, as `lint --profile` judges the plan; the default ruleset otherwise",
+      },
+      IMPORT_ROOT_FLAG,
+      JSON_FLAG,
+      QUIET_FLAG,
+    ],
     input: "<file.arch|->",
     output:
-      "suggestions (JSON or a summary). If the search stops at its step budget, --json includes `incomplete: true` and any completed suggestions. Exits 0 on a plan that does not parse or resolve. On such a plan --json returns `{ ok: false, suggestions: [], diagnostics, error_kind }` with source errors",
+      "suggestions (JSON or a summary). If a work limit stops the search, --json includes `incomplete: true` and any completed suggestions, and what is missing was not looked at rather than absent. Exits 0 on a plan that does not parse or resolve. On such a plan --json returns `{ ok: false, suggestions: [], diagnostics, error_kind }` with source errors",
     examples: [
       {
         cmd: "archlang suggest plan.arch --json",

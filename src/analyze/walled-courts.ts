@@ -72,8 +72,13 @@ export interface WalledCourts {
    */
   at(p: Point): string | undefined;
   /** The stretches of the line `a`–`b` in a shut court, as `StoreyGround.closedAlong` gives them; none where the
-   *  line would cost more than its share of {@link MAX_ALONG_WORK}. */
-  along(a: Point, b: Point, pay?: (n: number) => void): Array<{ from: number; to: number; key: string }>;
+   *  line would cost more than its share of {@link MAX_ALONG_WORK}, and then `onUnread` is called. */
+  along(
+    a: Point,
+    b: Point,
+    pay?: (n: number) => void,
+    onUnread?: () => void,
+  ): Array<{ from: number; to: number; key: string }>;
 }
 
 const NONE: WalledCourts = { any: false, at: () => undefined, along: () => [] };
@@ -823,19 +828,20 @@ export function walledCourts(
   /** What one line may cost: every line the hints may ask, at this much, is {@link MAX_ALONG_WORK}. */
   const share = MAX_ALONG_WORK / building.lines;
   const edgeCount = wf.outline.reduce((n, loop) => n + loop.length, 0);
-  const known = new Map<string, { spans: ReturnType<WalledCourts["along"]>; work: number }>();
+  const known = new Map<string, { spans: ReturnType<WalledCourts["along"]>; work: number; unread: boolean }>();
   return {
     any: true,
     wetGate: wetGates.length > 0,
     wetKeys,
     uncertainAt,
     at: (p) => keyOf(regionAt(p)),
-    along: (a, b, pay) => {
+    along: (a, b, pay, onUnread) => {
       const name = `${a.x},${a.y},${b.x},${b.y}`;
       const had = known.get(name);
       if (had) {
         // A warm cache must stop a metered search at the same place as a cold one.
         pay?.(had.work);
+        if (had.unread) onUnread?.();
         return had.spans;
       }
       const [dx, dy] = [b.x - a.x, b.y - a.y];
@@ -844,7 +850,10 @@ export function walledCourts(
       if (!(l2 > 0)) return out;
       // Cut the line wherever a wall's face may cross it: between two cuts it stands in one region.
       let work = edgeCount;
-      if (work > share) return out;
+      if (work > share) {
+        onUnread?.();
+        return out;
+      }
       pay?.(work);
       edges ??= wf.outline.flatMap((loop) => loop.map((e) => ({ e, box: edgeBox(e) })));
       uses.along += work;
@@ -859,6 +868,7 @@ export function walledCourts(
         }
       }
       cuts.sort((p, q) => p - q);
+      let unread = false;
       for (let i = 0; i + 1 < cuts.length; i++) {
         const [from, to] = [cuts[i]!, cuts[i + 1]!];
         if (to - from < 1e-9) continue;
@@ -868,6 +878,8 @@ export function walledCourts(
         const look = 2 * wf.loopsNear({ minX: p.x, minY: p.y, maxX: p.x, maxY: p.y }).reduce((n, l) => n + l.length, 1);
         if (work + look > share) {
           out.length = 0;
+          unread = true;
+          onUnread?.();
           break;
         }
         pay?.(look);
@@ -880,7 +892,7 @@ export function walledCourts(
         else out.push({ from, to, key });
       }
       // A step stop while filling a line must never publish part of its answer.
-      known.set(name, { spans: out, work });
+      known.set(name, { spans: out, work, unread });
       return out;
     },
   };
