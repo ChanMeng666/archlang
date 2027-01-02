@@ -493,7 +493,9 @@ group("which door, and which gap of it, a room is walked through", () => {
     expect(width(pocket(2050, frame), "u.b")).toBe(650);
     const [d, ...more] = narrow(pocket(2050, frame));
     expect(more).toEqual([]);
-    expect(d!.message).toContain('"sofa" leaves 650 mm of the door from outside');
+    expect(d!.message).toContain(
+      '"sofa" leaves 650 mm of the sliding door from outside into "Front" (one of its two panels) clear',
+    );
     expect(d!.hints!.join(" ")).toContain("`u.sofa`");
     // The hint, applied.
     expect(narrow(pocket(2050, frame, 3200))).toEqual([]);
@@ -519,7 +521,9 @@ group("which door, and which gap of it, a room is walked through", () => {
     for (const reversed of [false, true]) expect(width(off(2500, frame, reversed), "u.b")).toBe(447);
     const [d, ...more] = narrow(off(2500, frame));
     expect(more).toEqual([]);
-    expect(d!.message).toContain('"sofa" leaves 447 mm of the door from outside');
+    expect(d!.message).toContain(
+      '"sofa" leaves 447 mm of the sliding door from outside into "Front" (one of its two panels) clear',
+    );
     expect(d!.hints!.join(" ")).toContain("`u.sofa`");
     expect(narrow(off(2100, frame))).toEqual([]);
   });
