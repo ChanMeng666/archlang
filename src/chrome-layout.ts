@@ -719,7 +719,7 @@ export interface NorthPlacementInput {
   baseMargin: number;
   /** Everything drawn so far: the dimension and axis bands, and every other node the arrow must keep off. */
   nodes: readonly SceneNode[];
-  /** Texts of other layers it keeps off as it does the dimensions: those the page's edge moved (card RM9.950). */
+  /** Texts of other layers it keeps off as it does the dimensions, and their leaders: those the page's edge moved (card RM9.950). */
   texts?: readonly SceneNode["prim"][];
   /** The page bearing the arrow points along, in degrees clockwise from the page top. */
   deg: number;

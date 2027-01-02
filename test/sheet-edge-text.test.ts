@@ -14,7 +14,7 @@ import { compile, describe as summary, lint } from "../src/index.js";
 import { KEEP_MEASURES } from "../src/keep-measure.js";
 import type { Scene, SceneNode } from "../src/scene.js";
 import { drawnLeaders } from "../src/scene-drawn.js";
-import { type keepOnPage, MAX_EDGE_WORK, wrapped } from "../src/sheet-edge.js";
+import { keepOnPage, MAX_EDGE_WORK, wrapped } from "../src/sheet-edge.js";
 import { SHEET_RENDERERS } from "../src/sheet-renderers.js";
 import { toDxf } from "../src/export/dxf.js";
 import { toPdf } from "../src/export/pdf.js";
@@ -293,7 +293,63 @@ describe("a name moved off its own floor", () => {
   });
 });
 
+describe("a name moved on its own ground", () => {
+  const HAN = ZH.repeat(3);
+  const notched = (gap: string, n = 150) =>
+    a4(`outdoor lawn polygon (0,0) (9000,0) ${gap} (18000,0) (18000,6000) (0,6000) label "${HAN.slice(0, n)}"`);
+  it.each([
+    ["a slot", "(9000,5400) (9600,5400) (9600,0)"],
+    ["a notch as narrow as a line", "(9000,5400) (9020,5400) (9020,0)"],
+    ["a pointed one", "(9300,5400) (9600,0)"],
+  ])("never crosses its own outline, nor %s in it", (_, gap) => {
+    for (let n = 150; n <= 180; n += 5) {
+      const { scene, warned } = draw(notched(gap, n));
+      expect(cut(scene)).toEqual([]);
+      expect(warned).toEqual([]);
+      expect(over(scene, HAN.slice(0, n)), `${n} characters`).toEqual([]);
+      expect(text(scene, HAN.slice(0, n)).block!.lines.length).toBeGreaterThan(1);
+    }
+  });
+
+  it("keeps off a balcony's own railing and posts", () => {
+    for (let n = 144; n <= 180; n += 4) {
+      const name = HAN.slice(0, n);
+      const { scene } = draw(
+        a4(`room at (0,1500) size 17000x3000 label "大厅"
+  outdoor balcony at (3000,0) size 9000x1500 label "${name}"`),
+      );
+      const i = scene.nodes.findIndex(({ prim }) => prim.t === "text" && prim.value === name);
+      const mine = boxes(scene.nodes[i]!.prim as Text).map((b) => b.box);
+      const rail = scene.nodes.filter(
+        ({ prim, layer }) => prim.t === "line" && layer !== "labels" && mine.some((b) => !apart(b, [prim.a, prim.b])),
+      );
+      expect(cut(scene)).toEqual([]);
+      if (!scene.nodes[i]!.marginInk) expect(rail.length, `${n} characters`).toBe(0);
+    }
+  });
+});
+
 describe("a dimension's text moved", () => {
+  it("is measured from its outer edge when it is tall: a line close past that is beside it", () => {
+    let kept = 0;
+    const loose: number[] = [];
+    for (let gap = 1500; gap <= 3500; gap += 25) {
+      const six = "Mechanical ventilation plant and switchgear ".repeat(15).trim();
+      const { scene } = draw(
+        a4(`dim (0,0)->(0,900) offset 0 text "${six}"
+  dim (0,-9000)->(0,9000) offset ${-gap} text "18000"
+  dim (0,-9000)->(0,9000) offset ${gap} text "18000"`),
+      );
+      const { prim, marginInk } = scene.nodes.find((n) => n.prim.t === "text" && n.prim.value === six)!;
+      if (marginInk) continue;
+      const t = prim as Text;
+      const outer = Math.max(...boxes(t).flatMap((b) => b.box.map((p) => Math.abs(p.x))));
+      kept++;
+      if (t.block!.lines.length > 4 && gap - outer < 4 * t.size - 0.15 * t.size) loose.push(gap);
+    }
+    expect(loose).toEqual([]);
+    expect(kept).toBeGreaterThan(0);
+  });
   const SAID = LONG.slice(0, 200).trim();
   const two = (at: number, other: number) =>
     a4(`room at (0,0) size 6000x3000 label "Hall"
@@ -438,6 +494,33 @@ it("places each line of a turned text in the DXF and the PDF where the SVG does"
     expect(l.at.x).toBeCloseTo(want[i]!.at.x, 6);
     expect(l.at.y).toBeCloseTo(want[i]!.at.y, 6);
   });
+});
+
+it("finds another place for a leader the north arrow comes down on", () => {
+  const src = a4(
+    `room at (0,0) size 9000x6000 label "主卧"
+  room id=closet at (4000,2500) size 900x900 label "${ZH.repeat(2)}"`,
+    "paper A4\n  scale 1:50",
+  );
+  /** Draw it with the arrow, once the name has moved, standing where `at` says. */
+  const led = (at?: Pt) => {
+    let calls = 0;
+    const moved: typeof keepOnPage = (input) =>
+      keepOnPage({
+        ...input,
+        arrow: (l, texts) => (calls++ && at ? { x: at.x - 150, y: at.y - 150, w: 300, h: 300 } : input.arrow(l, texts)),
+      });
+    const renderers = { ...SHEET_RENDERERS, keepOnPage: moved };
+    const { scene } = compileDrawing(src, { noCache: true }, undefined, undefined, KEEP_MEASURES, renderers);
+    return drawnLeaders(scene!).find((l) => l.room === "closet")!;
+  };
+  const { a, b } = led();
+  for (const t of [0.15, 0.3, 0.5]) {
+    const at = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+    const now = led(at);
+    const arrow = [-150, 150].flatMap((x) => [-150, 150].map((y) => ({ x: at.x + x, y: at.y + y })));
+    expect(apart([arrow[0]!, arrow[1]!, arrow[3]!, arrow[2]!], [now.a, now.b]), `${t} along it`).toBe(true);
+  }
 });
 
 describe("a plan whose text all fits", () => {

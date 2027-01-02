@@ -115,6 +115,11 @@ function render(source: string, refit: boolean, retry?: () => undefined, cut = f
     // No word of the source shows that a long name needs the chunk (RM9.950): load it now, and draw again.
     const load =
       cut || error === OPENING_FAILED || needsSheetRenderers(source) ? undefined : keepMeasuresFor(source, true);
+    // That load has already failed or run late for a plan whose words ask for the chunk: draw what needs none of it.
+    if (!load && !cut && error !== OPENING_FAILED) {
+      render(source, refit, retry, true);
+      return;
+    }
     if (load) {
       const mine = asked;
       drawWhenLoaded(load, (still, again) => {
@@ -128,7 +133,7 @@ function render(source: string, refit: boolean, retry?: () => undefined, cut = f
     return;
   }
   const { svg, errors, diagnostics, ast, windowsUnchecked } = result;
-  let notice = cut ? TEXT_CUT : keepsUnchecked(source) ? KEEPS_NOT_CHECKED : "";
+  let notice = [cut && TEXT_CUT, keepsUnchecked(source) && KEEPS_NOT_CHECKED].filter(Boolean).join(" ");
   const terrain = terrainUnchecked(ast, site);
   if (terrain || windowsUnchecked) notice = (notice ? notice + " " : "") + uncheckedNotice(terrain, windowsUnchecked);
   const decision = renderDecision(hasGoodRender, errors, notice || null);

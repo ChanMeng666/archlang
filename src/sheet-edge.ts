@@ -140,8 +140,10 @@ const boxOf = (ring: readonly Point[]): Box => {
 const quad = (p: TextPrim): Point[] => textBox({ ...p, size: p.size * 1.2 }, inkExtent(p).w + p.size * 0.4).rect;
 /** Does any part of `ring`, a line or a closed shape, lie in the text's box `q`, or `q` in it? */
 const meets = (q: readonly Point[], ring: readonly Point[]): boolean =>
-  ring.some((a, i) => segmentEntersRing(a, ring[(i + 1) % ring.length]!, q)) ||
-  (ring.length > 2 && pointInPolygon(q[0]!.x, q[0]!.y, ring));
+  crossed(ring, q) || (ring.length > 2 && pointInPolygon(q[0]!.x, q[0]!.y, ring));
+/** Does any side of `ring` run into the text's box `q`? */
+const crossed = (ring: readonly Point[], q: readonly Point[]): boolean =>
+  ring.some((a, i) => segmentEntersRing(a, ring[(i + 1) % ring.length]!, q));
 const shifted = (p: Point, by: Point): Point => pointAt(p.x + by.x, p.y + by.y);
 const awayFrom = (c: Point, ring: readonly Point[]): number =>
   ring.reduce((d, a, i) => Math.min(d, distPointToSegment(c, a, ring[(i + 1) % ring.length]!)), Infinity);
@@ -256,10 +258,10 @@ export function keepOnPage<T extends Laid>(input: EdgeInput<T>): { laid: T; text
     pay(moved.size + led.size);
     for (const [i, ring] of moved) if (!skip(i) && meet(ring)) return true;
     for (const [i, l] of led) if (!skip(i) && meet(l.strip)) return true;
-    let crossed = 0;
+    let through = 0;
     return near!(boxOf(q)).some((k) => {
       const { ring, at } = things[k]!;
-      return !moved.has(at) && !skip(at) && meet(ring) && (at >= 0 || ++crossed > walls);
+      return !moved.has(at) && !skip(at) && meet(ring) && (at >= 0 || ++through > walls);
     });
   };
 
@@ -270,6 +272,7 @@ export function keepOnPage<T extends Laid>(input: EdgeInput<T>): { laid: T; text
     const [name, ...rest] = at.map((i) => nodes[i]!.prim) as [TextPrim, ...TextPrim[]];
     const { size } = name;
     const pitch = size * LABEL_LINE_PITCH;
+    pay(grounds.length + leaders.length);
     const own = grounds.find((g) => g.el === el);
     if ((!own && el.kind !== "dim") || leaders.some((l) => l.room === el.id)) return false;
     pay(name.value.length);
@@ -310,7 +313,8 @@ export function keepOnPage<T extends Laid>(input: EdgeInput<T>): { laid: T; text
         const { minX, minY, maxX, maxY } = own.box;
         if (box.minX < minX || box.minY < minY || box.maxX > maxX || box.maxY > maxY) return false;
         pay(quads.length * 4 * own.ring.length);
-        if (!quads.every((q) => q.every((p) => pointInPolygon(p.x, p.y, own.ring)))) return false;
+        // Inside it, and no side of it runs through a line of the text.
+        if (!quads.every((q) => pointInPolygon(q[0]!.x, q[0]!.y, own.ring) && !crossed(own.ring, q))) return false;
       } else if (on(own)) return false;
       const c = midpointOf(quads[0]![0]!, quads[0]![2]!);
       pay(own.ring.length + grounds.length);
@@ -360,11 +364,13 @@ export function keepOnPage<T extends Laid>(input: EdgeInput<T>): { laid: T; text
       return undefined;
     };
 
-    /** Is a dimension's text centred at `c` nearest its own line, `line`, with no other close beyond it? */
+    /** Is a dimension's text centred at `c` nearest its own line, `line`, with no other close beyond it?
+     *  `half` is half the text's width along that line, and `deep` half its height across it. */
+    if (el.kind === "dim") pay(dims.length);
     const line = el.kind === "dim" ? dims.find((d) => d.el === el)! : undefined;
     const along = line && unit(sub(line.b, line.a));
     const across = along && normal(along);
-    const ownLine = (c: Point, half: number): boolean => {
+    const ownLine = (c: Point, half: number, deep: number): boolean => {
       if (!line || !along || !across) return true;
       pay(dims.length);
       const d = distPointToSegment(c, line.a, line.b);
@@ -375,8 +381,9 @@ export function keepOnPage<T extends Laid>(input: EdgeInput<T>): { laid: T; text
         const mid = innerProduct(sub(c, line.a), along);
         const [p, q] = [innerProduct(sub(o.a, line.a), along), innerProduct(sub(o.b, line.a), along)];
         const beside = Math.abs(u - v) < 1 && Math.min(p, q) < mid + half && Math.max(p, q) > mid - half;
+        // From the text's outer side, and one that runs through the text is beyond its middle.
         const beyond = (u - s) * Math.sign(s);
-        return !(beside && beyond > 0 && beyond < BESIDE * size) && distPointToSegment(c, o.a, o.b) > d;
+        return !(beside && beyond > 0 && beyond - deep < BESIDE * size) && distPointToSegment(c, o.a, o.b) > d;
       });
     };
 
@@ -407,7 +414,8 @@ export function keepOnPage<T extends Laid>(input: EdgeInput<T>): { laid: T; text
         const b = boxOf(quads.flat());
         // How far to move them.
         const moves: { by: Point; far: number; flipped?: boolean }[] = [];
-        const half = inkExtent(prims[0]!).w / 2;
+        const { w, h } = inkExtent(prims[0]!);
+        const half = w / 2;
         if (el.kind === "dim") {
           const turn = ((name.rotate ?? 0) * Math.PI) / 180;
           const run = pointAt(Math.cos(turn), Math.sin(turn));
@@ -445,9 +453,10 @@ export function keepOnPage<T extends Laid>(input: EdgeInput<T>): { laid: T; text
           if (b.minX + by.x < sheet.minX || b.maxX + by.x > sheet.maxX) continue;
           if (b.minY + by.y < sheet.minY || b.maxY + by.y > sheet.maxY) continue;
           const there = quads.map((q) => q.map((p) => shifted(p, by)));
-          if (!stands(there, home) || !ownLine(shifted(prims[0]!.at, by), half)) continue;
-          // A dimension's own extension lines run to the side its text is not on.
-          const skip = flipped ? (i: number): boolean => i === at[0] : mine;
+          if (!stands(there, home) || !ownLine(shifted(prims[0]!.at, by), half, h / 2)) continue;
+          // A dimension's own extension lines run to the side its text is not on. A name keeps off its own
+          // ground's drawn edge, railing and steps.
+          const skip = own || flipped ? (i: number): boolean => at.includes(i) : mine;
           if (there.some((q) => blocked(q, skip))) continue;
           const leader = !home && under.size > 0 ? el.kind === "room" && leaderTo(there) : undefined;
           if (leader === false || (!leader && !home && under.size > 0)) continue;
@@ -474,7 +483,10 @@ export function keepOnPage<T extends Laid>(input: EdgeInput<T>): { laid: T; text
 
   let laid = first;
   const stuck = new Map<number, string>();
-  const texts = (): ScenePrim[] => [...moved.keys(), ...stuck.keys()].map((i) => nodes[i]!.prim);
+  const texts = (): ScenePrim[] => [
+    ...[...moved.keys(), ...stuck.keys()].map((i) => nodes[i]!.prim),
+    ...[...led.values()].map((l): ScenePrim => ({ t: "line", a: l.from, b: l.dot })),
+  ];
   for (let round = 0; ; round++) {
     const north = arrow(laid, texts());
     mark = north && boxRing(north);
@@ -485,7 +497,8 @@ export function keepOnPage<T extends Laid>(input: EdgeInput<T>): { laid: T; text
       // The bottom chrome comes up, and the arrow moves, once a text has moved away: one moved earlier stays clear of both.
       const ring = moved.get(i);
       const deep = ring ? Math.min(edge.h, laid.below - edge.y) : edge.h;
-      if (textLeaves(prim, { ...edge, h: deep }) || (ring && mark && round < ROUNDS && meets(ring, mark))) cut.add(i);
+      const hit = (r?: readonly Point[]): boolean => !!r && !!mark && round < ROUNDS && meets(r, mark);
+      if (textLeaves(prim, { ...edge, h: deep }) || hit(ring) || hit(led.get(i)?.strip)) cut.add(i);
     });
     if (cut.size === 0 || round > ROUNDS) break;
     if (round < ROUNDS)
