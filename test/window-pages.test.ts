@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
 import { revise } from "../scripts/dxf-receiver/door-change.js";
-import { inspectPages, MAX_BYTES } from "../scripts/dxf-receiver/window-page-readback.js";
+import { inLayer, inspectPages, MAX_BYTES } from "../scripts/dxf-receiver/window-page-readback.js";
 import { runWindowPages, windowPages } from "../scripts/dxf-receiver/window-pages.js";
 import { CHANGE, FAULTS, source, views } from "../scripts/dxf-receiver/window-views.js";
 
@@ -181,6 +181,16 @@ describe("host navigation on the three drawings of RM9.372 (RM9.373)", () => {
     await expect(inspectPages(paper.replace("See <span>A101", "See <span>A201"), drawings, true)).rejects.toThrow(
       "Wrong printed reference",
     );
+  });
+
+  it("reads every group of a layer, in the drawing as XML", () => {
+    const { window } = new JSDOM("");
+    const g = (id: string, label: string, y: number) => `<g id="${id}" inkscape:label="${label}"><line y1="${y}"/></g>`;
+    const art = new window.DOMParser().parseFromString(
+      `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape">${g("A-ANNO", "A-ANNO", 1)}${g("A-ANNO-DIMS", "A-ANNO-DIMS", 2)}${g("A-ANNO-2", "A-ANNO", 3)}</svg>`,
+      "image/svg+xml",
+    );
+    expect(inLayer(art, "A-ANNO", "line").map((l) => l.getAttribute("y1"))).toEqual(["1", "3"]);
   });
 
   it("stops before issue if no unique visible window can be proved", async () => {

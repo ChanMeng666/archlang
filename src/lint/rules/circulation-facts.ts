@@ -65,6 +65,7 @@ import type { RDoor, RFurniture, ROpening, RRoom, RStair } from "../../ir.js";
 import { isBypass, MEET_TOL_MM } from "../../opening-junctions.js";
 import type { RVertical } from "../../vertical.js";
 import type { Diagnostic } from "../../diagnostics.js";
+import { ownedSpan, type PinchPlace } from "../../diagnostic-owner.js";
 import { openingName, withStorey } from "../element-phrases.js";
 import type { LintContext, LintRule } from "../context.js";
 import { openingClauseOf } from "../../wall-ref.js";
@@ -1597,6 +1598,8 @@ interface Filed {
   d?: Diagnostic;
   route?: boolean;
   same: string[];
+  /** The narrow doors and passages it is about, for {@link DiagnosticOwner.pinch}. */
+  places: PinchPlace[];
 }
 
 const hopsCache = new WeakMap<LintContext, Map<AccessGraph, ReadonlyMap<string, number>>>();
@@ -1709,7 +1712,7 @@ function openRunPinch(
   min: number,
   from?: string,
   flight?: { name: string; hint: string },
-): { width: number; clause: string; hints: string[]; keys: string[] } | null {
+): { width: number; clause: string; hints: string[]; keys: string[]; places: PinchPlace[] } | null {
   if (ctx.openRuns.length === 0) return null;
   const caps = runCapsOf(ctx, view);
   const cap = caps?.of(roomId, from);
@@ -1746,8 +1749,12 @@ function openRunPinch(
       "Or add a second way in (another door or a leafless `opening`) so the pinch is avoidable.",
     ],
     keys: narrow.map((x) => (x.index === undefined ? x.edge.doorId : `run ${x.index}`)),
+    places: narrow.map((x) => ({ id: x.edge.doorId, how: x.index === undefined ? NARROW_PLACE : `run ${x.index}` })),
   };
 }
+
+/** {@link PinchPlace.how} of a door or cased opening too narrow to walk through. */
+const NARROW_PLACE = "narrow";
 
 /** The message clause naming the connectors a walk squeezes through, or nothing. */
 function namedClause(doors: readonly AccessEdge[] | null, width: number, ctx: LintContext, view: View): string {
@@ -2065,14 +2072,23 @@ export const pathTooNarrow: LintRule = {
       (own.has(id) ? circFull : circ).unmeasured?.some(
         (u) => u.roomId === id && (u.reason === "no_threshold" || u.reason === "unreachable"),
       ) ?? false;
+    /** The doors a stair or lift shuts a room at. With no way in recorded for the room, the runs say which. */
+    const shutPlaces = (id: string, view: "walk" | "full"): PinchPlace[] => {
+      const runs = runsOf(id, view);
+      if (runs.length === 0) return [];
+      const doors = wayOf(id, view)?.doors ?? [];
+      return (doors.length > 0 ? doors : runs).map((x) => ({ id: x, how: "shut" }));
+    };
     const filings = new Map<string, Filed>();
     for (const r of ordered) {
-      const mine: Filed = { same: [] };
-      const file = (d: Diagnostic): void => {
+      const mine: Filed = { same: [], places: [] };
+      const file = (d: Diagnostic, places: readonly PinchPlace[]): void => {
         mine.d = d;
+        pushAll(mine.places, places);
         filings.set(r.id, mine);
       };
       const columnDoor = columnPinches.get(r.id);
+      if (columnDoor !== undefined) mine.places.push({ id: columnDoor, how: NARROW_PLACE });
       if (columnDoor !== undefined) {
         if (reported.has(columnDoor)) {
           warned.add(r.id);
@@ -2115,13 +2131,16 @@ export const pathTooNarrow: LintRule = {
               : across !== undefined
                 ? `The walk from the entrance to ${nameOf(r)} is blocked: ${across} and no way past was found (0 mm against the ${mm(min)} mm minimum).`
                 : `The walk from the entrance to ${nameOf(r)} is blocked: ${sealedBy(ctx)} leave no gap at all (0 mm against the ${mm(min)} mm minimum).`;
-        file({
-          severity: "warning",
-          code: "W_PATH_TOO_NARROW",
-          ...at(r),
-          message,
-          hints: narrowHints(min, null, ctx, viewOf(r.id), unreached, pinchOf(r.id)),
-        });
+        file(
+          {
+            severity: "warning",
+            code: "W_PATH_TOO_NARROW",
+            ...at(r),
+            message,
+            hints: narrowHints(min, null, ctx, viewOf(r.id), unreached, pinchOf(r.id)),
+          },
+          shutPlaces(r.id, own.has(r.id) ? "full" : "walk"),
+        );
         continue;
       }
       const rc = factOf(r.id);
@@ -2131,20 +2150,23 @@ export const pathTooNarrow: LintRule = {
         const masked = own.has(r.id) ? maskedByOwnDoor(r) : null;
         if (masked) {
           warned.add(r.id);
-          file(masked);
+          file(masked, shutPlaces(r.id, "walk"));
         } else if (!rc && unwalked(r.id)) {
           // Too tight a run for the grid to find any way in through: the access graph still knows it.
           const gap = openRunPinch(ctx, viewOf(r.id), r.id, undefined, min);
           if (gap) warned.add(r.id);
           if (gap && !firstOf(gap, mine)) join(gap.keys);
           else if (gap) {
-            file({
-              severity: "warning",
-              code: "W_PATH_TOO_NARROW",
-              ...at(r),
-              message: `The walk from the entrance to ${nameOf(r)} squeezes to ${mm(gap.width)} mm (${mm(shortfall(min, gap.width))} mm below the ${mm(min)} mm minimum)${gap.clause}.`,
-              hints: gap.hints,
-            });
+            file(
+              {
+                severity: "warning",
+                code: "W_PATH_TOO_NARROW",
+                ...at(r),
+                message: `The walk from the entrance to ${nameOf(r)} squeezes to ${mm(gap.width)} mm (${mm(shortfall(min, gap.width))} mm below the ${mm(min)} mm minimum)${gap.clause}.`,
+                hints: gap.hints,
+              },
+              gap.places,
+            );
           }
         }
         continue;
@@ -2186,39 +2208,42 @@ export const pathTooNarrow: LintRule = {
         join(gap.keys);
         continue;
       }
-      file({
-        severity: "warning",
-        code: "W_PATH_TOO_NARROW",
-        ...at(r),
-        message: `The walk from the entrance to ${nameOf(r)} squeezes to ${mm(w)} mm (${mm(shortfall(min, w))} mm below the ${mm(min)} mm minimum)${atRun ? ` — the bottleneck is the ${runWord}, ${mm(viaRun.widest)} mm wide` : (gap?.clause ?? (doors === null ? heldAt(r.id)?.clause : undefined) ?? namedClause(met, w, ctx, viewOf(r.id)))}.`,
-        hints: gap
-          ? [...gap.hints, ...mainEntranceHint(ctx, viewOf(r.id), unreached)]
-          : viaRun === null
-            ? [
-                // No door is named: the flight below the landing door it is walked from still holds the walk.
-                ...(doors === null ? wayInFlight(own.has(r.id) ? circFull : circ, rc) : []),
-                ...narrowHints(min, doors, ctx, viewOf(r.id), unreached, pinchOf(r.id)),
-              ]
-            : atRun
+      file(
+        {
+          severity: "warning",
+          code: "W_PATH_TOO_NARROW",
+          ...at(r),
+          message: `The walk from the entrance to ${nameOf(r)} squeezes to ${mm(w)} mm (${mm(shortfall(min, w))} mm below the ${mm(min)} mm minimum)${atRun ? ` — the bottleneck is the ${runWord}, ${mm(viaRun.widest)} mm wide` : (gap?.clause ?? (doors === null ? heldAt(r.id)?.clause : undefined) ?? namedClause(met, w, ctx, viewOf(r.id)))}.`,
+          hints: gap
+            ? [...gap.hints, ...mainEntranceHint(ctx, viewOf(r.id), unreached)]
+            : viaRun === null
               ? [
-                  narrowRunHint("Widen", min, viaRun.runs),
-                  `Or reach this storey by another stair, elevator or escalator at least ${mm(min)} mm wide.`,
-                  ...mainEntranceHint(ctx, viewOf(r.id), unreached),
+                  // No door is named: the flight below the landing door it is walked from still holds the walk.
+                  ...(doors === null ? wayInFlight(own.has(r.id) ? circFull : circ, rc) : []),
+                  ...narrowHints(min, doors, ctx, viewOf(r.id), unreached, pinchOf(r.id)),
                 ]
-              : runOrFurniture
+              : atRun
                 ? [
-                    // No door to widen: the run and (unproved) the furniture by it are what is left.
                     narrowRunHint("Widen", min, viaRun.runs),
-                    pinchRemedy(min, ctx, { doorsClear: false }),
+                    `Or reach this storey by another stair, elevator or escalator at least ${mm(min)} mm wide.`,
                     ...mainEntranceHint(ctx, viewOf(r.id), unreached),
                   ]
-                : [
-                    narrowRemedies(min, null, ctx)[0]!,
-                    narrowRunHint("And widen", min, viaRun.runs),
-                    ...narrowRemedies(min, null, ctx).slice(1),
-                    ...mainEntranceHint(ctx, viewOf(r.id), unreached),
-                  ],
-      });
+                : runOrFurniture
+                  ? [
+                      // No door to widen: the run and (unproved) the furniture by it are what is left.
+                      narrowRunHint("Widen", min, viaRun.runs),
+                      pinchRemedy(min, ctx, { doorsClear: false }),
+                      ...mainEntranceHint(ctx, viewOf(r.id), unreached),
+                    ]
+                  : [
+                      narrowRemedies(min, null, ctx)[0]!,
+                      narrowRunHint("And widen", min, viaRun.runs),
+                      ...narrowRemedies(min, null, ctx).slice(1),
+                      ...mainEntranceHint(ctx, viewOf(r.id), unreached),
+                    ],
+        },
+        gap?.places ?? (met ?? []).map((e) => ({ id: e.doorId, how: NARROW_PLACE })),
+      );
     }
     for (const r of rooms) {
       const d = filings.get(r.id)?.d;
@@ -2246,7 +2271,7 @@ export const pathTooNarrow: LintRule = {
       if (already(ends) || already(endConnectorsAt(ctx, rt.fromRoomId, w))) continue;
       if (hasGaps && ends?.length === 1 && warned.has(rt.toRoomId) && factOf(rt.toRoomId)?.bottleneckClearWidthMm === w)
         continue;
-      const mine: Filed = { route: true, same: [] };
+      const mine: Filed = { route: true, same: [], places: [] };
       const way = `${nameOf(from)} to ${to ? nameOf(to) : "another room"}`;
       const id = routeDoor?.(rt.fromRoomId, rt.toRoomId, w);
       if (id !== undefined) {
@@ -2255,12 +2280,14 @@ export const pathTooNarrow: LintRule = {
           continue;
         }
         reported.set(id, mine);
+        mine.places.push({ id, how: NARROW_PLACE });
       }
       const gap = openRunPinch(ctx, walk, rt.toRoomId, w, min, rt.fromRoomId);
       if (gap && !firstOf(gap, mine)) {
         sameAs(gap.keys, way, true);
         continue;
       }
+      pushAll(mine.places, gap?.places ?? []);
       mine.d = {
         severity: "warning",
         code: "W_PATH_TOO_NARROW",
@@ -2279,9 +2306,12 @@ export const pathTooNarrow: LintRule = {
       const d = routeFilings.get(rt)?.d;
       if (d) out.push(d);
     }
-    for (const f of [...filings.values(), ...routeFilings.values()])
+    for (const f of [...filings.values(), ...routeFilings.values()]) {
+      const { span } = f.d!;
+      if (span && f.places.length > 0) f.d!.span = ownedSpan(span, { pinch: f.places });
       if (f.same.length > 0)
         f.d!.message += ` The ${f.route ? "route from" : "walk to"} ${listedShort(f.same)} meets the same bottleneck.`;
+    }
     // RM1.6b: every pinch here is measured against the one minimum.
     for (const d of out) cite(ctx.rules, "minPathClearWidthMm", d);
     return out;

@@ -385,6 +385,13 @@ const P = (body: string): string =>
  * balance is asserted below so the suite cannot pass by being all-positive.
  */
 const AGREEMENT: [string, string][] = [
+  // —— `from walls at`: a line may break before each word (RM9.1104) ————
+  ["room from walls, one line", P(`  room id=a from walls at (1,2) label "A"`)],
+  ["room from walls, no id, next line", P(`  room\n  from walls at (1,2)`)],
+  ["room from walls, broken at each word", P(`  room id=a # c\n from\n walls # d\n\n at\n (1,2)\n label "A"`)],
+  ["room from walls with a size", P(`  room id=a\n from walls at (1,2) size 3x4`)],
+  ["room from walls without at", P(`  room id=a\n from walls (1,2)`)],
+  ["room from, then walls from rooms", P(`  room id=a from\n walls from rooms exterior 2 partition 1`)],
   ["opening tag widths", P("schedule openings sizes")],
   ["net room stamp", P("schedule rooms net")],
   ["sizes on rooms", P("schedule rooms sizes")],

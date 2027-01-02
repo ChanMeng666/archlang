@@ -9,8 +9,8 @@
 // - by the labels `compile(…, { annotate: true })` puts on each drawn element: its kind and id
 //   (`data-arch-kind`, `data-arch-id`; the room, door and window cards) or the source span it came
 //   from (`data-span`; the check card);
-// - by the layer group the compiler draws it in, whose id is the layer's name (`#A-WALL` for the wall
-//   card, `#A-ANNO-DIMS` for the dimension card): the walls and dimensions carry no kind label.
+// - by the layer groups the compiler draws it in, whose label is the layer's name (`A-WALL` for the wall
+//   card, `A-ANNO-DIMS` for the dimension card): the walls and dimensions carry no kind label.
 // The emphasised elements are copied, byte for byte, into one group drawn last (`#words-emphasis`),
 // so they sit on top of the plan, and one style rule fades the plan under them and colours the copies
 // with the site's brand tokens. Nothing in the drawing itself is changed, moved or invented.
@@ -147,7 +147,8 @@ const LEAF = /<(?:polygon|path|line|polyline|rect|circle|ellipse)\b[^>]*\/>|<tex
 /**
  * The layer groups of a drawing, in order, each with its leaf elements' markup as drawn, and the
  * markup no leaf accounts for (a nested group or a text with a child element), which `wordsPage()`
- * refuses: a copy of the leaves would then not be all the group draws.
+ * refuses: a copy of the leaves would then not be all the group draws. `name` is the CAD layer: one layer may
+ * have several groups (`A-WALL`, `A-WALL-2`), whose ids differ.
  * @param {string} svg
  */
 export function layers(svg) {
@@ -157,10 +158,16 @@ export function layers(svg) {
     const open = svg.indexOf(">", at) + 1;
     const body = svg.slice(open, svg.indexOf("</g>", open));
     const leaves = body.match(LEAF) ?? [];
-    out.push({ id, leaves, rest: body.replace(LEAF, "").trim() });
+    // A further group is the layer's name and a number. Any other id is not that layer's, whatever its label.
+    const label = /\sinkscape:label="([^"]*)"/.exec(svg.slice(at, open))?.[1];
+    const name = label !== undefined && id.replace(/-\d+$/, "") === label ? label : id;
+    out.push({ id, name, leaves, rest: body.replace(LEAF, "").trim() });
   }
   return out;
 }
+
+/** Every leaf of the CAD layer `name` among {@link layers}' groups, in drawing order. */
+export const layerLeaves = (groups, name) => groups.flatMap((g) => (g.name === name ? g.leaves : []));
 
 /**
  * `svg` with copies of `picked` (leaf markup taken from it) in a group drawn last, and `css` in a
@@ -305,7 +312,7 @@ export function wordsPage(repo, core) {
     } else if (show.layer) {
       card.show = "part";
       // The group must hold a shape, or the card would fade everything and emphasise nothing.
-      const picked = groups.find((g) => g.id === show.layer)?.leaves ?? [];
+      const picked = layerLeaves(groups, show.layer);
       if (picked.length === 0) fail(`${key}: the drawing has no shape in a layer ${show.layer}`);
       files[`house.${key}.svg`] = part(picked);
       card.picture = picture(`house.${key}.svg`);

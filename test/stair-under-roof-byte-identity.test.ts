@@ -102,7 +102,8 @@ const BASELINE: [string, string][] = [
   // RM9.949 (was 97211582): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was 97211582): overall size rounded to 0.01 mm.
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was f519be66).
-  ["examples/hillside-villa.arch", "5423685d96576232ba911f40e101fce1df7a39bb6ae7f287a2ce21f3a4edb57e"],
+  // RM9.1069: the opening over a stair is drawn over it (was 5423685d).
+  ["examples/hillside-villa.arch", "16ad8dd2c63f53e0ec3ed1362ab57288ec1b369e95b1b494c14bde0ddbf03f9e"],
 
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 926 to 1157, for the index's columns (was 0d6e470b)
   ["examples/imports.arch", "0d2a0c75325dbcf30a42a0cacb581e5cdb46d2f8021687dec643a13bc86d5ebf"],

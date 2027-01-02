@@ -127,7 +127,7 @@ it("refuses via on a literal, other paths, unchanged widths and out-of-range wid
   for (const [body, codes] of [
     [room, []],
     [`${room} accTitle "a" accTitle "b"`, ["W_DUP_ACC_METADATA"]],
-    ["room id=r at (0,0) size 3000", ["E_PARSE", "W_EMPTY_PLAN"]],
+    ["room id=r at (0,0) size 3000", ["E_PARSE"]],
   ] as const) {
     const source = plan(body);
     const result = edit(source, source, { ...request, set: "size.h=3200" });

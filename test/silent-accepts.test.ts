@@ -4,7 +4,7 @@
  *
  * | code | trigger | fixture |
  * |---|---|---|
- * | `W_LENGTH_IN_METRES` | a room `size` with both sides under 100 mm, a wall thickness under 10 mm (U.2), a furniture `size` with both sides under 10 mm or one fractional side under it (RM9.927) | `test/silent-accepts/length-in-metres.arch` |
+ * | `W_LENGTH_IN_METRES` | a room `size` with both sides under 100 mm, a wall thickness under 10 mm (U.2), a furniture `size` with both sides under 10 mm or one fractional side under it (RM9.927), a door, window or opening `width` under 10 mm, a `polygon` room with every coordinate under 100 mm (U.2a) | `test/silent-accepts/length-in-metres.arch` |
  * | `W_GRID_SNAPPED` | `grid` moved a room or furniture size, wall thickness, room vertex or radius, or door or window width or `at (x,y)` (PS0.25, 6.10, RM1.4c) | `test/silent-accepts/grid-snapped.arch`, `test/grid-snapped.test.ts` |
  * | `W_SET_VALUE_WORD` | a `set` key the kind does not read (RM9.555), or a bare word its key does not (PS0.16; an error at 2.0, RM-D6) | `test/silent-accepts/set-value-word.arch` |
  * | `W_UNKNOWN_FURNITURE` | an unlabelled furniture word near a catalogued kind (U.3) | `test/silent-accepts/unknown-furniture.arch` |
@@ -486,6 +486,149 @@ suite("W_LENGTH_IN_METRES on furniture (RM9.927)", () => {
 
   it("is charged to the step meter only when it reports", () => {
     expect(stepsOf(at("1.8x0.9")) - stepsOf(at("1800x900"))).toBe(DIAGNOSTIC_STEPS);
+  });
+});
+
+suite("W_LENGTH_IN_METRES on an opening's width and a polygon room (U.2a)", () => {
+  const shell = `  wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,5000) (0,5000) close }
+  room id=r at (0,0) size 6000x5000
+`;
+  const found = (src: string) =>
+    compile(src, { noCache: true }).diagnostics.filter((d) => d.code === "W_LENGTH_IN_METRES");
+  const hints = (src: string) => found(src).map((d) => d.hints);
+  const KINDS = ["door", "window", "opening"] as const;
+  const wide = (kind: string, width: string, head = "") =>
+    plan(`${head}${shell}  ${kind} on w at 2000 from start width ${width}`);
+  const ring = (points: string, head = "") => plan(`${head}  room id=p polygon ${points}`);
+  const WHERE_SET = ["If you meant metres, write millimetres where this value is set."];
+
+  /** The source with what the warning points at replaced by the clause its hint quotes. */
+  const pasted = (src: string): string => {
+    const [d] = found(src);
+    const [, word, value] = /`(width|polygon) ([^`]+)`/.exec(d!.hints![0]!)!;
+    if (word === "width") return src.slice(0, d!.span!.start) + value + src.slice(d!.span!.end);
+    return src.replace(/polygon [^\n]*/, `polygon ${value}`);
+  };
+  const clean = (src: string) =>
+    expect(
+      compile(src, { noCache: true }).diagnostics.filter(
+        (d) => d.severity === "error" || d.code === "W_LENGTH_IN_METRES",
+      ),
+      src,
+    ).toEqual([]);
+
+  it.each(KINDS)("a %s written in metres says so, and its hint pasted in clears it", (kind) => {
+    for (const [w, mm] of [
+      ["0.9", "900"],
+      ["1.25", "1250"],
+      ["2", "2000"],
+    ]) {
+      const src = wide(kind, w!);
+      const [d, ...rest] = found(src);
+      expect(rest).toEqual([]);
+      expect(d!.severity).toBe("warning");
+      expect(d!.message).toContain(`width ${w} is read as ${w} mm: lengths are millimetres`);
+      expect(d!.hints).toEqual([`If you meant metres, write \`width ${mm}\`.`]);
+      expect(src.slice(d!.span!.start, d!.span!.end)).toBe(w);
+      clean(pasted(src));
+    }
+  });
+
+  it.each(KINDS)("a %s is quiet from 10 mm up, and with its unit at any size", (kind) => {
+    for (const w of ["10", "50", "900", "0.9m", "8mm", "0.8cm"]) expect(found(wide(kind, w)), w).toEqual([]);
+    expect(found(wide(kind, "T", "  let T = 8mm\n"))).toEqual([]);
+    expect(found(wide(kind, "9.99"))).toHaveLength(1);
+    // A zero width is its own error, and no clause is given that would be reported again.
+    for (const w of ["0", "-0.9"]) expect(found(wide(kind, w)), w).toEqual([]);
+    expect(hints(wide(kind, "0.005"))).toEqual([undefined]);
+  });
+
+  it("is judged as written: one a name, a loop or a placed component gives, under any placement", () => {
+    expect(hints(wide("door", "D", "  let D = 0.9\n"))).toEqual([WHERE_SET]);
+    const loop = plan(`${shell}  for i in 1..3 { window on w at i * 2000 from start width 0.9 }`);
+    expect(hints(loop)).toHaveLength(2);
+    for (const turn of [0, 90, 180, 270])
+      for (const flip of ["", " mirror x", " mirror y"]) {
+        const unit = (w: string, p: string) =>
+          plan(
+            `  component c(W) {\n  wall id=w exterior thickness 200 { (0,0) (6000,0) }\n  door on w at 2000 from start width ${w}\n` +
+              `  room id=p polygon ${p}\n  }\n  place c(0.9) as u at (9000,9000) rotate ${turn}${flip}`,
+          );
+        expect(hints(unit("W", "(0,0) (4,0) (4,3) (0,3)"))).toHaveLength(2);
+        expect(found(unit("W * 1000", "(0,0) (4000,0) (4000,3000) (0,3000)"))).toEqual([]);
+      }
+    for (const on of ["door on r.top at center", "door at (3000,0)", "window on r.top at center"])
+      expect(found(plan(`${shell}  ${on} width 0.9`)), on).toHaveLength(1);
+  });
+
+  it("a polygon room written in metres gives its ring in millimetres, and the ring pasted in clears it", () => {
+    const src = ring('(0,0) (4,0) (4,3.25) (2,3.25) (-1.5,3) label "L"');
+    const [d, ...rest] = found(src);
+    expect(rest).toEqual([]);
+    expect(d!.message).toBe(
+      'Room "p" polygon, 5.5 x 3.25 across, is read as 5.5 mm x 3.25 mm: lengths are millimetres',
+    );
+    expect(d!.hints).toEqual([
+      "If you meant metres, write `polygon (0,0) (4000,0) (4000,3250) (2000,3250) (-1500,3000)`.",
+    ]);
+    clean(pasted(src));
+    // A name's value is set elsewhere, and a ring of many corners is not written out.
+    expect(hints(ring("(0,0) (W,0) (W,3) (0,3)", "  let W = 4\n"))[0]![0]).toContain("where each value is set");
+    const many = Array.from({ length: 400 }, (_, i) => {
+      const a = (i * Math.PI) / 200;
+      return `(${(40 + 9 * Math.cos(a)).toFixed(3)},${(40 + 9 * Math.sin(a)).toFixed(3)})`;
+    }).join(" ");
+    expect(found(ring(many))).toHaveLength(1);
+    expect(JSON.stringify(found(ring(many))).length).toBeLessThan(500);
+  });
+
+  it("a small shaft, a ring with one real coordinate and one that says its unit are quiet", () => {
+    for (const p of [
+      "(5000,5000) (5090,5000) (5090,5090) (5000,5090)",
+      "(0,0) (4000,0) (4000,3) (0,3)",
+      "(0,0) (100,0) (100,90) (0,90)",
+      "(0,0) (-100,0) (-100,90) (0,90)",
+      "(0,0) (90mm,0) (90mm,90mm) (0,90mm)",
+      "(0,0) (4m,0) (4m,3m) (0,3m)",
+    ])
+      expect(found(ring(p)), p).toEqual([]);
+    expect(found(ring("(0,0) (99,0) (99,99) (0,99)"))).toHaveLength(1);
+    expect(hints(ring("(0,0) (0.05,0) (0.05,0.05)"))).toEqual([undefined]);
+  });
+
+  it("after `units ft`, `units in` or `units m` the hint keeps what the plan meant", () => {
+    const as = (u: string, src: string) => src.replace("units mm", `units ${u}`);
+    for (const [u, w, want] of [
+      ["ft", "3", "width 3ft"],
+      ["ft", "2.5", "width 2.5ft"],
+      ["in", "9", "width 9in"],
+      ["m", "0.9", "width 900"],
+    ] as const) {
+      const src = as(u, wide("door", w));
+      expect(hints(src)[0]![0], `${u} ${w}`).toContain(`\`${want}\``);
+      clean(pasted(src).replace(`units ${u}`, "units mm"));
+    }
+    const room = "(0,0) (12,0) (12,10) (0,10)";
+    for (const [u, want] of [
+      ["ft", "polygon (0,0) (12ft,0) (12ft,10ft) (0,10ft)"],
+      ["in", "polygon (0,0) (12in,0) (12in,10in) (0,10in)"],
+      ["m", "polygon (0,0) (12000,0) (12000,10000) (0,10000)"],
+    ] as const) {
+      const src = as(u, ring(room));
+      expect(hints(src)[0]![0], u).toContain(`\`${want}\``);
+      clean(pasted(src).replace(`units ${u}`, "units mm"));
+    }
+  });
+
+  it("under a grid it stands instead of the snap, and is charged only when it reports", () => {
+    expect(raised(wide("door", "0.9", "  grid 100\n"))).toEqual(["W_LENGTH_IN_METRES"]);
+    expect(raised(ring("(0,0) (4,0) (4,3) (0,3)", "  grid 2\n"))).toEqual(["W_LENGTH_IN_METRES"]);
+    // A coarse grid also rounds the ring to one point, which is an error of its own and stays beside the warning.
+    const coarse = compile(ring("(0,0) (4,0) (4,3) (0,3)", "  grid 100\n"), { noCache: true });
+    expect(coarse.diagnostics.map((d) => d.code).sort()).toEqual(["E_ROOM_POLY_DEGENERATE", "W_LENGTH_IN_METRES"]);
+    expect(stepsOf(wide("door", "0.9")) - stepsOf(wide("door", "900"))).toBe(DIAGNOSTIC_STEPS);
+    const r = (p: string) => stepsOf(ring(p));
+    expect(r("(0,0) (4,0) (4,3)") - r("(0,0) (4000,0) (4000,3000)")).toBe(DIAGNOSTIC_STEPS);
   });
 });
 

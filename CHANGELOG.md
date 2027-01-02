@@ -9,6 +9,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** A door, window or opening `width` under 10 mm, such as `width 0.9`, and a `polygon` room with every
+  coordinate under 100 mm now raise `W_LENGTH_IN_METRES`, as a room or furniture size does. They were drawn a few
+  millimetres wide and nothing named the unit as the cause. Where the lengths are written as numbers the hint gives the clause in millimetres (`width 900`).
+  A length written with its unit, such as `0.9m` or `8mm`, is not reported. One worked out from it can be (`width 2 * 4mm`). The
+  drawing doesn't change. A plan with such a length
+  can now fail `lint --strict`. See [`W_LENGTH_IN_METRES`](https://archlang.uk/error-codes#w_length_in_metres).
+- When no position fits a `sliding` or `glazed_sliding` door, `E_OPENING_NIB` no longer suggests a width under 1520 mm.
+  Only half of such a door opens, so a narrower one brought `W_PATH_TOO_NARROW` next. Where the wall has no room for 1520 mm,
+  no width is suggested. See [`E_OPENING_NIB`](https://archlang.uk/error-codes#e_opening_nib).
+- `swing inward` and `swing outward` work beside a rectangular room shallower than its wall is thick. They stopped
+  with `E_SWING_SIDE`, although `swing into <room>` worked. A `garage` door's open panel follows the same side there.
+  Doors beside rooms at least as deep as the wall is thick draw as before. See [`E_SWING_SIDE`](https://archlang.uk/error-codes#e_swing_side).
+- A three- or four-letter statement or clause word with two neighbouring letters swapped, such as `wlal` or `romo`, now gets a
+  "did you mean" hint and a fix. Longer words already did.
+- Where a statement that cannot be read was all a plan would have drawn, its `E_PARSE` no longer brings
+  `W_EMPTY_PLAN` as well. The warning stays where no drawing was lost: an empty plan, a broken setting such as `units cm`, or a
+  broken statement in a component that is never placed. See [`W_EMPTY_PLAN`](https://archlang.uk/error-codes#w_empty_plan).
+- **Behaviour change.** A wall written with `face` that stands against another wall, such as a lining or a
+  boxed-out front, now stops at the points you wrote. It used to run on for half its thickness, into a column
+  beside it in the reported plan (#2858). An end that runs into a third wall still joins it. Walls written by
+  their centreline draw as before. The room beside the wall gains that floor in its net area, and Plan JSON
+  writes `face` for the walls of such a plan. If you moved a point by half the thickness to make up for the extra
+  piece, take that out again, or the wall now stops short. One limit remains: an upstairs lining that stands over a
+  thicker exterior wall of the storey below still runs on.
+- **Behaviour change.** On a house drawn slightly off square, `dims auto` no longer runs its witness lines far past the
+  building: a 4 m square turned by 0.1 degrees came out on a page about 120 m wide. Beside a wall less than about
+  10 degrees off square, each witness line now starts on the wall faces as drawn. Witness lines that ran along such a
+  wall, or through it, to a corner on the far side now start at the near corner where the two corners are almost in
+  line, and otherwise at the corner they measure. No figure changes, and plans that are square or clearly sloped draw
+  as before.
+  [Language reference](https://archlang.uk/language-reference).
+- The SVG and the PNG now stack what is drawn in the same order as the PDF. A `void` over a stair lost its dashed
+  outline and cross behind the stair's fill when another `void` was written earlier in the plan, because the SVG
+  draws each CAD layer as one group. An element of any layer that belongs over something in a later group now goes in
+  a further group of its layer, such as `A-FLOR-OVHD-2` with the `inkscape:label` `A-FLOR-OVHD`, as ground surfaces
+  already did. A ground surface and its label stand where they stood, whatever is drawn over them.
+  A drawing with no such overlap is byte-identical, and the work is bounded. Of the examples, the upper floors of
+  `hillside-villa` and `showcase/library-pavilion` change.
+- `from walls at (x,y)` may start on a new line after `room id=…`, as every other placement may, and a line can break
+  between its words too. It stopped with `E_PARSE` unless all of it stood on the room's own line. Editor completion now
+  offers it on that new line. (#2613)
+- **Behaviour change.** An intent check understands more room labels. `dining-room` is now the same concept as `dining`,
+  so a room labelled just "Dining" meets it, and both are met by a room with `uses dining` beside another use, such as
+  "Cocina-comedor". `reception`, `meeting-room`, `consulting-room`, `private-office`, `suite`,
+  `unit` and `master-bedroom` read Spanish and Portuguese names, with or without accents: "Recepción", "Sala de reuniões",
+  "Apartamento". The name has to come first, so "Quarto de banho principal" is not the main bedroom. A brief that
+  failed on such a room can now pass, and one that sets a maximum can now count it. The least area
+  a brief asks of `dining-room` is now added to those of its other rooms, so a brief whose minimums pass its total now
+  reports `E_INTENT_INFEASIBLE`. `SYNONYMS_VERSION` is 2: never compare
+  scores or evaluation rates from before and after this change. Drawings, `describe` and `lint` are unchanged. See
+  [concept matching](https://github.com/ChanMeng666/archlang/blob/main/docs/intent.md#concept-matching).
 - Drawing a plan, finding where a label stands on a polygon, and indexing the walls and lines the labels keep
   off, are now bounded work: they count toward the room labels' existing limit, before they are done. No limit
   is raised, and no shipped example draws differently. Past the limit the plan still draws and warns
@@ -66,6 +117,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without `seating` is unchanged. See [stools at an island](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md#furniture).
 - `W_SEAT_SPACING`, and `W_FURN_CLEAR_FRONT` for the floor behind stools, name their island by the id you gave it, so two islands
   with ids can be told apart.
+- `suggest` gives the same first choice whatever order the rooms are written in. Where the way into the building was
+  already too narrow, pasting the right door could move that warning from one room to another, and `suggest` took it for a
+  new one and left the door out. A narrow door or passage is now known by what it is, not by the room its warning
+  names. `impact` no longer lists such a warning as new on one room and gone from the other. A passage that furniture
+  narrows is still compared room by room, so there the order of the rooms can still decide the first choice.
+- The first choices of one `suggest` answer no longer take the same stretch of wall. A bedroom with no door and no window
+  used to get both in the middle of one wall. The later one now goes to another place that is as good, with at least
+  `minMullionMm` of wall between the two, and where that is on another side of the room, the place it had stays in the
+  list. Where no place as good is left, or a work limit stopped the search before one was checked, it is offered as
+  before: the two can then overlap or stand closer than `minMullionMm`, and its `rationale` says so.
 - `archlang.compile()` of the Python package says how to choose a storey in Python. On a plan with `level` blocks the error
   gives `level=1` beside the command line's `--level 1`. It used to give only `--level <n>` and `-o <file>`. The `archlang`
   command that the package installs gives the same message when it is run as `archlang compile - -o -` with both outputs
@@ -141,7 +202,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   off the face. Beside such a room, floor at one face now wins over floor that starts off the other face in a
   thin wall, as it did in a thick one, so a door there can change sides. In a thin wall this reads the plan as
   drawn, in millimetres or in feet and inches alike. A `garage` door's open panel follows the same side.
-  Doors with only rectangular rooms beside them draw as before.
+  Doors with only rectangular rooms beside them draw as before, unless the room is shallower than its wall is
+  thick (see above).
 - `W_FURNITURE_WALL_COLLISION` now measures each part of a piece drawn with `polygon` by itself. A C-shaped
   piece about the end of a wall, with each arm 10 mm into the wall from its own face, was said to be 100 mm into
   it: the distance from one arm to the other. It is no longer reported, as two rectangles there are not; arms
@@ -273,6 +335,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A window can say where its frame stands in the thickness of its wall
+  ([#2859](https://github.com/ChanMeng666/archlang/issues/2859)). `reveal outside 100` is the distance from that face of
+  the wall to the near side of the frame (`outside`, `inside`, or the room on that side), and `frame 70` the frame's depth:
+  the glass and the mark of the window's kind move with them, and a written `frame` draws its two jambs. `describe()` gives the
+  depths as `windows[].reveal`, and Plan JSON, `diff` and `impact` carry the clauses. A face the plan does not single out is
+  `E_REVEAL_SIDE`, and a distance and a frame deeper than the wall `E_REVEAL_DEPTH`. A plan without the clauses
+  is drawn as before. Doors and cased openings do not take them yet, and the 3D preview does not build them yet.
 - A tall cabinet can list what it holds from the floor up, such as a wall oven with a microwave over it:
   `furniture tall_cabinet … sections height 2400 { drawer height 300 oven height 600 microwave height 450 cabinet
   height 1050 }`. A section is a `drawer`, an `oven`, a `microwave` or a `cabinet`, and a `tall_cabinet`, `pantry` or

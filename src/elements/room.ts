@@ -74,6 +74,7 @@ import { roomStamp, type StampContext } from "../room-stamp.js";
 import { fmt3, fmtMessage, fmtOutOfRange, MODEL_RANGE_MM, outOfRangeDiagnostic, plainDigits } from "../num-format.js";
 import {
   noteMetres,
+  noteRingMetres,
   notePointSnap,
   noteSnap,
   noteSnapLength,
@@ -860,16 +861,10 @@ export const room: ElementDef = {
       parseTail(ctx, node, kw.start);
       return node;
     }
+    // —— `from walls at (x,y)`: a room without a shape is an error, so the three words
+    // together are this clause on whichever lines they stand. ——
     const from = ctx.peek();
-    if (
-      from.type === "ident" &&
-      from.value === "from" &&
-      ctx.peek(-1).line === from.line &&
-      ctx.peek(1).line === from.line &&
-      ctx.peek(2).line === from.line &&
-      ctx.peek(1).value === "walls" &&
-      ctx.peek(2).value === "at"
-    ) {
+    if (from.type === "ident" && from.value === "from" && ctx.peek(1).value === "walls" && ctx.peek(2).value === "at") {
       ctx.next();
       ctx.eatKeyword("walls");
       const clause = ctx.spanFrom(from.start);
@@ -883,6 +878,7 @@ export const room: ElementDef = {
         line: kw.line,
       };
       parseTail(ctx, node, kw.start);
+      // Only an `at` on the same line: on the next one it may call a component of that name.
       if (node.clear || node.faces || (ctx.isKeyword("at") && ctx.peek().line === ctx.peek(-1).line))
         ctx.fail("A room from walls takes only one shape", from);
       return node;
@@ -1296,14 +1292,16 @@ function resolvePolygon(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
   const written: Point[] = [];
   let closes = false;
   const points = n.polygon!;
+  const read = points.map((p) => ctx.evalPt(p));
+  const metres = noteRingMetres(ctx, points, read, !!n.arcs, n.span);
   for (let i = 0; i < points.length; i++) {
     const p = points[i]!;
-    const point = ctx.evalPt(p);
+    const point = read[i]!;
     const at = ctx.snapPt(point);
     // The arc back to the first corner uses that vertex once, in both the ring and its reports.
     if (i >= 2 && i === points.length - 1 && n.arcs?.[i - 1] !== undefined)
       closes = at.x === written[0]!.x && at.y === written[0]!.y;
-    if (!closes) notePointSnap(ctx, "Room", i, point, at, wordSpanOf(p) ?? n.span, snaps);
+    if (!closes && !metres) notePointSnap(ctx, "Room", i, point, at, wordSpanOf(p) ?? n.span, snaps);
     written.push(at);
   }
   noteSnapSummary(ctx, snaps, n.span);

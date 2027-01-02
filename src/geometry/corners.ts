@@ -72,6 +72,7 @@ export type CornerWall = BandWall &
   Pick<BoundaryWall, "_derived"> & {
     status?: string;
     _step?: RWall["_step"];
+    _measured?: true;
     openings?: readonly CornerOpening[];
   };
 

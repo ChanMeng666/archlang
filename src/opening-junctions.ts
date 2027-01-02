@@ -37,6 +37,15 @@ export const requiredOpeningNib = (
 /** Nominal passage width below which a suggested door would trigger W_DOOR_CLEARANCE. */
 export const MIN_DOOR_WIDTH_MM = 700;
 
+/** The narrowest open half of a bypass door (`sliding`) worth suggesting: the 700 mm route `W_PATH_TOO_NARROW` asks for
+ *  and the 60 mm a doorway's width loses to its frame, so the suggestion never raises that warning. The defaults, as
+ *  above; a test holds it to `passableDoorWidthMm`. */
+export const MIN_BYPASS_HALF_MM = 760;
+
+/** Is a suggested door wide enough? Half of a bypass door stays shut, so it is held to what a route needs. */
+export const doorWideEnough = (d: { width: number; doorKind?: string }): boolean =>
+  activeLeafWidth(d) >= (isBypass(d.doorKind) ? MIN_BYPASS_HALF_MM : MIN_DOOR_WIDTH_MM);
+
 /**
  * The width a person passes through: a `double` door's one active leaf, half its width (the
  * ADA 2010 Standards 404.2.3: "for a pair of doors, at least one of the active leaves" gives the

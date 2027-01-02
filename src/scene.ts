@@ -550,7 +550,8 @@ export function cadTurnOf(dir: Point): CadTurn {
  * The joinery reads it to clear a crossing and uses `whole` at a measured step.
  * Its underscore means what it means on the IR: no
  * public promise (ADR 0031).
- * `_step` marks a change of thickness on a shared measured face for the same re-join.
+ * `_step` marks a change of thickness on a shared measured face for the same re-join, and `_measured` a wall
+ * written by its `face`, where an end of one only lies against another wall.
  * `status` is present only when the plan wrote one, and `loadBearing` only on a wall annotated
  * `load_bearing` (RM9.63). `_capped`, no promise either, names the ends that keep their square cap for a
  * wall that is not in this list or not joined with this one (the storey below, or a standing wall beside a
@@ -562,6 +563,7 @@ export type SceneWall = Pick<
   | "status"
   | "loadBearing"
   | "_step"
+  | "_measured"
   | "_derived"
   | "thickness"
   | "points"

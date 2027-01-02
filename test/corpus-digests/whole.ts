@@ -76,7 +76,8 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.949 (was 6c495a0c): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was 6c495a0c): overall size rounded to 0.01 mm.
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 59752d6b).
-  ["7e9c174da20760cfd68ec9b8320ecbc537aca8d7109fa6ee83830f387b981c5c", "examples/hillside-villa.arch"],
+  // RM9.1069: the opening over a stair is drawn over it (was 7e9c174d).
+  ["bad5c7d32a6da71c9bae456a51954e28ee8b9422143727041ea615f5a1b89e68", "examples/hillside-villa.arch"],
 
   // net room stamps and basis note (was 5a91a382); CV11-examples (was 3aa7b2d5): example source edited (hob landings added)
   ["949341c0b02b21c01e40ff3974bc5209daeb71fb31802ffd63dec43f74ed9dfa", "examples/imports.arch"],
@@ -303,7 +304,8 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 5b1d2ad0). RM9.516: a default sill is marked `sill_default` (was fea2963c); RM9.299: fridge redrawn (was ab9bf8a5); Net stamp precision (was 68dd8974). single rounding of room stamps (was ab9bf8a5); net room stamps and basis note (was bb81252a); SR7.1a: `dims auto all` replaces the hand dims; section A lengthened; three chairs a reading table; the room label placed (was 33ab4ccb); SR7.2: upper storey drops the lot line and its frame (was 02a33d4c); SR7.37 (was 757767d0; label mask); SR2: new showcase file, measured on this tree. RM9.45 round 4: half-up net rounding (was b8b0bc48)
   // RM9.630: parallel jambs on curved doorways (was 1065abb2).
   // RM9.667: round deducted stamps once (was ca825cbf).
-  ["5ca58b98b7c37fe145026bdbdc1bd28bc9d9e4bfe2fd48c2016c16c7ae25ff33", "examples/showcase/library-pavilion.arch"],
+  // RM9.1069 (was 5ca58b98): the opening over a stair is drawn over it.
+  ["a002e12ed147fe2003931c7e8f73d4d4cc6507e3bf9f26c8ca9952fc7f7e03a7", "examples/showcase/library-pavilion.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2e17a312). RM9.516: a default sill is marked `sill_default` (was 848a7c7d); RM9.438: example source edited (was bb22ad57); RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was df63aca9). net room stamps and basis note (was a907341f); SR7.1a: `dims auto all` replaces the hand dims (was 77bcc192); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 2021a6aa); SR7.32 (was ef2b5e8a; re-taken in review: the in-line infill drawn its own length); SR7.37 (was 536fdcf6; label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): a 600 mm fridge and sink (were 700), a 400 mm counter either side of the stove (was 1c774ce9)
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was f7c74932).
@@ -1755,8 +1757,9 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM1.5a: the on-void hint quotes the gap from its room (was f1ea90d6)
+  // RM9.1069 (was 4bcedc16, RM-D508): the void's dashes lie over the stair's edge where both stand on y=3500.
   [
-    "4bcedc16f0e0e26405b03b5b7b2ab27c7aaa16d98e39675250fe081bd1340409",
+    "3693c1cb8b7f282bf6d7bd319143e49917ee9b6288e69d613e95174088b68399",
     "table:void-rail-plans#VOID_INLINE_ROWS[inline:void-rectangles]",
   ],
 

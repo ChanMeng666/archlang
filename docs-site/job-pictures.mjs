@@ -33,7 +33,7 @@ import { join } from "node:path";
 // The plan and the element of its own that the page the extend job links to is written from (gen:doors).
 import { deskpad, workshopPlan } from "../tools/extend-without-fork/installed_proof.mjs";
 import { outlinePoints, reframe } from "./features.mjs";
-import { EMPHASIS, emphasise, emphasisCss, layers, STYLE, token, viewBoxOf } from "./words.mjs";
+import { EMPHASIS, emphasise, emphasisCss, layerLeaves, layers, STYLE, token, viewBoxOf } from "./words.mjs";
 
 /** Where the pictures are served (`docs-site/public/job-pictures/`). */
 export const PICTURE_ROUTE = "/job-pictures";
@@ -352,7 +352,7 @@ export function jobPictures(repo, core, jobs, table = JOB_PICTURES) {
       // The compiler draws the walls of one status as one shape: dashed when they come out, solid when
       // new (filled with the colour other walls have as their line).
       const drawn = drawing(source, show.plan);
-      const walls = layers(drawn).find((g) => g.id === "A-WALL")?.leaves ?? [];
+      const walls = layerLeaves(layers(drawn), "A-WALL");
       const out = walls.filter((l) => l.includes(" stroke-dasharray="));
       const added = walls.filter((l) => l.includes(` fill="${DEFAULT_THEME.wallStroke}"`));
       if (out.length !== 1 || added.length !== 1)
@@ -536,7 +536,7 @@ const FRAMING = ["A-WALL", "A-ANNO-DIMS", "A-ROOF"];
  */
 function tight(svg, pad = 150) {
   const pts = [];
-  for (const g of layers(svg).filter((x) => FRAMING.includes(x.id)))
+  for (const g of layers(svg).filter((x) => FRAMING.includes(x.name)))
     for (const l of g.leaves) pts.push(...(extent(l) ?? []));
   if (pts.length === 0 || pts.some((p) => !p.every(Number.isFinite)))
     throw new Error("job-pictures: a drawing has no outline to frame");

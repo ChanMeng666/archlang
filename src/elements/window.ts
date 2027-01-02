@@ -1,5 +1,5 @@
 /**
- * `window [id=] [<kind>] at (x,y) width N [wall ref] [hinge <side>]` — opening + double glazing +
+ * `window [id=] [<kind>] at (x,y) width N [wall ref] [hinge <side>] [reveal <face> <mm>] [frame <mm>]` — opening + double glazing +
  * exterior sill, plus the kind's mark (see {@link kindMarks}).
  *
  * Step meter (`MAX_EVAL_STEPS`, `src/expr.ts`): a corner window's settle pass is charged five
@@ -39,7 +39,7 @@ import {
   windowKindClauseFix,
 } from "../fix-producers.js";
 import { canAttach, offWallHint, reprint } from "./reprint.js";
-import { notePointSnap, noteSnapLength, noteSquare, parseSnapLength } from "../ir/silent-accepts.js";
+import { notePointSnap, noteWidth, noteSquare, parseSnapLength } from "../ir/silent-accepts.js";
 import {
   heightsInOrder,
   type OpeningHeightClauses,
@@ -58,6 +58,8 @@ import { arcPrims, arrowHead, spanSectorLoop } from "./glyph-lib.js";
 import { type Arc, type ArcOpeningSpan, arcOpeningSpan, arcPieceCount, polarPoint, spanArc } from "../geometry/arc.js";
 import { hasColumnBox } from "../plugin-shape.js";
 import { pushAll } from "../many.js";
+import { fmtMessage } from "../num-format.js";
+import { placedReveal, resolveReveal, type RevealClauses, revealClauses, revealInOrder, sameReveal } from "./reveal.js";
 
 /**
  * How far apart the two glass lines are, as a fraction of the host wall's thickness: 50 mm
@@ -75,6 +77,8 @@ export const GLAZING_GAP = 0.25;
  */
 export const SILL_PROJECTION = 0.2;
 const SILL_HORN = 0.2;
+/** A written frame's width along the wall, mm (the 3D preview's `FRAME_WIDTH_MM`), and at most a tenth of the window. */
+const FRAME_WIDTH_MM = 40;
 
 /**
  * The hinge mark, as fractions of the wall thickness: a chevron with its point on the hinged jamb
@@ -341,6 +345,22 @@ function settleCorner(w: RWindow, own: readonly ResolvedElement[], diag: (d: Dia
     ]);
     return;
   }
+  if (!sameReveal(partner._reveal, w._reveal)) {
+    refuse(
+      `and "${partner.id}" meet at a corner with different frames: they must share their \`reveal\` and \`frame\``,
+      ["Give both windows the same `reveal` and `frame`, or take one off the corner."],
+    );
+    return;
+  }
+  if (w._reveal?.from !== undefined && w.host?.thickness !== partner.host!.thickness) {
+    refuse(
+      `and "${partner.id}" are measured from one face, in walls ${fmtMessage(partner.host!.thickness)} and ${fmtMessage(w.host?.thickness ?? 0)} mm thick, so their glass does not meet at the corner`,
+      [
+        `Leave \`reveal\` out of both: \`frame ${fmtMessage(w._reveal.frame)}\` alone puts each frame in the middle of its wall.`,
+      ],
+    );
+    return;
+  }
   const box = w.host ? cornerBlock(corner.at, w.host, corner.other) : null;
   const column = own.find(
     (e) =>
@@ -400,9 +420,19 @@ function renderOnArc(wn: RWindow, arc: Arc, out: Point | null, n: Point, ctx: Re
     },
   ];
   for (const off of [h, -h]) pushAll(nodes, strokes(spanArc(span, rOf(off)), theme.wallStroke));
-  const g = (GLAZING_GAP * t) / 2;
-  for (const off of wn.windowKind === "fixed" ? [0] : [g, -g])
-    pushAll(nodes, strokes(spanArc(span, rOf(off)), theme.windowPane));
+  const { off: o0, depth, frame } = frameLine(wn, t);
+  if (frame !== undefined) {
+    const half = Math.min(FRAME_WIDTH_MM, wn.width / 10) / arc.r / 2;
+    for (const s of [-1, 1]) {
+      const block = withHalf({ ...span, thc: span.thc + s * (span.half - half) }, half);
+      nodes.push({
+        layer: "windows",
+        prim: { t: "path", loops: [spanSectorLoop(block, rOf(o0 + frame / 2), rOf(o0 - frame / 2))] },
+        paint: { fill: theme.opening, stroke: theme.wallStroke, width: sizes.thin },
+      });
+    }
+  }
+  for (const off of glassLines(wn, t)) pushAll(nodes, strokes(spanArc(span, rOf(off)), theme.windowPane));
   if (out) {
     const side = innerProduct(out, n) > 0 ? 1 : -1;
     const sill = withHalf(span, Math.min(Math.PI, span.half + (SILL_HORN * t) / arc.r));
@@ -413,8 +443,42 @@ function renderOnArc(wn: RWindow, arc: Arc, out: Point | null, n: Point, ctx: Re
       paint: { fill: "none", stroke: theme.wallStroke, width: sizes.thin },
     });
   }
-  if (wn.windowKind) pushAll(nodes, kindMarks(wn, { span, rOf, strokes }, wn.width / 2, t, theme, sizes));
+  if (wn.windowKind)
+    pushAll(
+      nodes,
+      kindMarks(
+        wn,
+        { span: { ...span, r: rOf(o0) }, rOf: (off) => rOf(o0 + off), strokes },
+        // Measured along the radius the marks stand on, as the jambs run to it.
+        (o0 ? rOf(o0) / arc.r : 1) * (wn.width / 2),
+        depth,
+        theme,
+        sizes,
+      ),
+    );
   return nodes;
+}
+
+/**
+ * The line across a wall `t` thick a window's glass and marks stand about: `off` its centreline, which is where they
+ * stand unless `reveal` puts the frame elsewhere. `depth` is the thickness of a wall centred there that stays within
+ * this one, which the marks take their size from; `frame` the written frame's depth, which is drawn.
+ */
+function frameLine(wn: RWindow, t: number): { off: number; depth: number; frame?: number } {
+  const r = wn._reveal;
+  if (r?.off === undefined) return { off: 0, depth: t };
+  return { off: r.off, depth: t - 2 * Math.abs(r.off), ...(r.drawn ? { frame: r.frame } : {}) };
+}
+
+/** Where a window's glass lines stand, off the centreline: a {@link GLAZING_GAP} apart and at most half the frame,
+ *  or one line for a `fixed` window, which has no sash and nothing that opens. At a corner the gap is the same share of
+ *  each wall, by the frame's in the thicker one: the two walls' lines meet on the mitre only then. */
+function glassLines(wn: RWindow, t: number): number[] {
+  const { off } = frameLine(wn, t);
+  const r = wn._reveal;
+  const thicker = Math.max(t, wn._corner?.other.thickness ?? 0);
+  const g = (t * (r?.off === undefined ? GLAZING_GAP : Math.min(GLAZING_GAP, r.frame / (2 * thicker)))) / 2;
+  return wn.windowKind === "fixed" ? [off] : [off + g, off - g];
 }
 
 /** `span` about the same centre angle with half-angle `half`. */
@@ -471,10 +535,23 @@ function drawWindow(wn: RWindow, ctx: RenderCtx, curved: boolean): SceneNode[] {
       paint: { stroke: theme.wallStroke, width: sizes.thin },
     });
   }
-  // Double glazing: two panes centred on the wall, `GLAZING_GAP` of its thickness apart. A
-  // `fixed` window draws one glass line on the centreline instead: no sash, nothing that opens.
-  const g = (GLAZING_GAP * seg.thickness) / 2;
-  for (const off of wn.windowKind === "fixed" ? [0] : [g, -g]) {
+  // A written frame's two jambs, then the glass (`glassLines`).
+  const { off: o0, depth, frame } = frameLine(wn, seg.thickness);
+  if (frame !== undefined) {
+    const face = Math.min(FRAME_WIDTH_MM, wn.width / 10);
+    for (const end of [-1, 1]) {
+      // No jamb stands at a corner the window runs to.
+      if (mitre && mitre.atEnd === end > 0) continue;
+      const at = (along: number, across: number): Point =>
+        translated(translated(wn.at, d, end * along), n, o0 + (across * frame) / 2);
+      nodes.push({
+        layer: "windows",
+        prim: { t: "polygon", pts: [at(hw, -1), at(hw, 1), at(hw - face, 1), at(hw - face, -1)] },
+        paint: { fill: theme.opening, stroke: theme.wallStroke, width: sizes.thin },
+      });
+    }
+  }
+  for (const off of glassLines(wn, seg.thickness)) {
     const [a, b] = across(off);
     nodes.push({
       layer: "windows",
@@ -503,7 +580,7 @@ function drawWindow(wn: RWindow, ctx: RenderCtx, curved: boolean): SceneNode[] {
   }
   if (wn.windowKind) {
     const { at, hw: half, free } = mitre?.clear ?? { at: wn.at, hw, free: undefined };
-    pushAll(nodes, kindMarks(wn, { at, d, n, free }, half, seg.thickness, theme, sizes));
+    pushAll(nodes, kindMarks(wn, { at: o0 ? translated(at, n, o0) : at, d, n, free }, half, depth, theme, sizes));
   }
   return nodes;
 }
@@ -535,6 +612,7 @@ export const windowEl: ElementDef = {
     const wall: Pick<WindowNode, "wall"> = {};
     const hinge: Pick<WindowNode, "hinge"> = {};
     const heights: OpeningHeightClauses = {};
+    const reveal: RevealClauses = {};
     readClauses(ctx, "window", [
       kindClause(ctx, "window", WINDOW_KINDS, kindTok, (k) => (windowKind = k)),
       {
@@ -561,6 +639,7 @@ export const windowEl: ElementDef = {
       },
       // The vertical datum: `sill` then `head`, last in the old order.
       ...openingHeightClauses(ctx, heights, { sill: true }, 4),
+      ...revealClauses(ctx, reveal, 6),
     ]);
     if (width === undefined) missingClause(ctx, { what: "window", id, start: kw.start }, "width", "width <mm>");
     // A later grid or an importing plan can move this pair.
@@ -574,7 +653,7 @@ export const windowEl: ElementDef = {
       ...(at ? { at } : {}),
       ...(attach ? { attach } : {}),
     };
-    Object.assign(node, wall, hinge, heightsInOrder(heights));
+    Object.assign(node, wall, hinge, heightsInOrder(heights), revealInOrder(reveal));
     return noteOpeningLines(node, ctx.peek(-1).line);
   },
 
@@ -587,7 +666,7 @@ export const windowEl: ElementDef = {
     const wv = evaluateIn(ctx, n.width);
     noteSquare(ctx, `Window "${id}"`, "a window's width", n.width, wv, n.span);
     const width = ctx.snap(wv) || wv;
-    noteSnapLength(ctx, "Window", n.width, wv, width, n.span);
+    noteWidth(ctx, "Window", n.width, wv, width, n.span);
     if (width <= 0) {
       ctx.diag({
         severity: "error",
@@ -664,6 +743,7 @@ export const windowEl: ElementDef = {
       ...kindFacts,
       ...(host?.arc ? { jambs: "radial" as const } : {}),
       ...heights(host),
+      ...resolveReveal(n, ctx),
       span: n.span,
       ...lead?.measured,
       ...lead?.attached,
@@ -720,10 +800,12 @@ export const windowEl: ElementDef = {
     return [w.at.x, w.at.y, w.width, across, along, at.x - x, at.x + x, at.y - y, at.y + y];
   },
 
-  /** At most 6 primitives (the drawing budget, `MAX_DRAW_UNITS`): the opening cover, the two wall-face lines, the two glazing lines and the exterior sill. A kind adds at most 5: two chevrons of two lines and a circle ({@link kindMarks}). On a curve each line along the wall is one arc per started 120° of its span, so each piece past the first adds one to each of those four lines, and to a sliding mark's run. */
+  /** At most 6 primitives (the drawing budget, `MAX_DRAW_UNITS`): the opening cover, the two wall-face lines, the two glazing lines and the exterior sill. A kind adds at most 5: two chevrons of two lines and a circle ({@link kindMarks}). On a curve each line along the wall is one arc per started 120° of its span, so each piece past the first adds one to each of those four lines, and to a sliding mark's run. A written `frame` adds its two jambs, one shape each. */
   drawCost: (resolved) => {
     const w = resolved as RWindow;
-    return (w.windowKind ? 11 : 6) + extraArcPieces(w) * (w.windowKind === "sliding" ? 5 : 4);
+    return (
+      (w.windowKind ? 11 : 6) + (w._reveal?.drawn ? 2 : 0) + extraArcPieces(w) * (w.windowKind === "sliding" ? 5 : 4)
+    );
   },
 
   render(resolved, ctx: RenderCtx): SceneNode[] {
@@ -753,6 +835,7 @@ export const windowEl: ElementDef = {
       id,
       at: t.point(el.at),
       host: el.host ? t.segment(el.host) : null,
+      ...(el._reveal ? { _reveal: placedReveal(el._reveal, t.nsId) } : {}),
       ...(corner
         ? {
             _corner: {

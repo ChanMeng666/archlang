@@ -71,6 +71,23 @@ it("draws a long text cut off until the chunk comes, and again once it has, howe
   ]);
 });
 
+it("asks for the chunk only where one layer may stand over a later one, and without it hides that part", () => {
+  const draw = (source: string, cut = false) =>
+    compile(source, { noCache: true }, undefined, undefined, keepMeasuresNow(), sheetRenderersNow(cut));
+  const well = (x: number) =>
+    plan(`void at (500,500) size 800x800
+  stair at (${x},100) size 1000x2500 dir down
+  void at (2500,100) size 1000x2500`);
+  const ids = (source: string, cut?: boolean) =>
+    [...draw(source, cut).svg.matchAll(/<g id="(A-FLOR-[^"]+)"/g)].map((m) => m[1]);
+  expect(() => draw(well(2500))).toThrow(DRAWING_PENDING);
+  expect(ids(well(2500), true)).toEqual(["A-FLOR-OVHD", "A-FLOR-STRS"]);
+  expect(needsSheetRenderers(well(2500))).toBe(true);
+  // Clear of each other, the plan needs nothing more, and is the package's own drawing.
+  const clear = well(6000);
+  expect(draw(clear).svg).toBe(full(clear, { noCache: true }).svg);
+});
+
 it("shares a single load and never caches a sheet missing a table or ground layer", async () => {
   const draw = (source: string) => compile(source, {}, undefined, undefined, keepMeasuresNow(), sheetRenderersNow());
   const indoor = plan("");
@@ -121,15 +138,29 @@ it("shares a single load and never caches a sheet missing a table or ground laye
   expect(provisional.errors).toEqual([]);
   expect(provisional.svg).toContain("Check the sill");
   expect(provisional.windowsUnchecked).toBe(true);
+  const opening = plan(`void at (500,500) size 800x800
+  stair at (2500,100) size 1000x2500 dir down
+  void at (2500,100) size 1000x2500`);
   const crossed = plan(
     "outdoor deck at (9000,0) size 1000x1000\noutdoor lawn at (4000,0) size 4000x3000\nfence { (4500,1000) (6500,1000) }",
   );
-  for (const source of [notes, lawn, plan("schedule rooms"), plan("legend all"), tags, chain, crossed, words]) {
+  for (const source of [
+    notes,
+    lawn,
+    plan("schedule rooms"),
+    plan("legend all"),
+    tags,
+    chain,
+    crossed,
+    words,
+    opening,
+  ]) {
     const preview = draw(source);
     expect(preview.errors).toEqual([]);
     expect(preview.svg).toContain("<svg");
     expect(preview.svg).toBe(full(source, { noCache: true }).svg);
   }
+  expect(draw(opening).svg).toContain('<g id="A-FLOR-OVHD-2"');
   const layers = [...draw(crossed).svg.matchAll(/<g id="(L-[^"]+)"/g)].map((match) => match[1]);
   expect(layers).toEqual(["L-SITE", "L-PLNT", "L-SITE-2"]);
   expect(draw(tags).svg).toContain("W01");

@@ -395,3 +395,21 @@ describe("no preferred fix over the grammar's own words leaves an error or moves
     60_000,
   );
 });
+
+it("SR.5: two neighbouring letters swapped in a three- or four-letter word are one slip", () => {
+  const swapped: [line: string, fixed: string][] = [
+    ["wlal exterior thickness 200 { (0,0) (4000,0) }", "wall"],
+    ["romo at (0,0) size 3000x3000", "room"],
+    ["orom at (0,0) size 3000x3000", "room"],
+    ["odor on w1 at 50% width 900", "door"],
+    ["doro on w1 at 50% width 900", "door"],
+  ];
+  for (const [line, word] of swapped) {
+    const src = plan([line]);
+    expect(errors(src)[0]!.hints, line).toEqual([`did you mean \`${word}\`?`]);
+    expect(codes(preferred(src)!.out), line).toEqual([]);
+  }
+  // Two slips, or a letter that moved further, are still none: the answer would be a guess.
+  for (const word of ["lwla", "droo"])
+    expect(errors(plan([`${word} at (0,0) width 900`]))[0]!.hints, word).toBeUndefined();
+});

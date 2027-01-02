@@ -17,6 +17,9 @@
 - A `glazed_sliding` door with `slide both`, which the plan draws as four panels, is built as four closed panels.
   The preview does not open its middle two yet: its panels stand still in the walk, and with `--doors plan` it stays closed
   and `assumptions` has a `door-pose-plan-no-swing` row for it (card RM9.1063).
+- `assumptions` has a `window-reveal-omitted` row for each window that writes `reveal` or `frame`: the preview does not
+  build them yet, so the frame stands in the middle of its wall. Where the core cannot write the plan as Plan JSON, which
+  says which windows these are, each window has a `window-reveal-unknown` row instead (card RM9.1112).
 
 ### Fixed
 

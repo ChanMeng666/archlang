@@ -188,3 +188,75 @@ it("every door's look at the rooms is charged, past a fixed amount for the group
   // 101 rooms looked at by each of 40 more doors, at 14 reads a step.
   expect(perDoors(true) - perDoors(false)).toBeGreaterThanOrEqual(Math.floor((40 * 101) / 14));
 });
+
+it("RM9.1066: a rectangle shallower than its wall is thick, in the eight frames", () => {
+  const box = (f: Frame, [u0, v0]: XY, [u1, v1]: XY): string => {
+    const at = ([u, v]: XY) => f.at(u, v).slice(1, -1).split(",").map(Number) as [number, number];
+    const [p, q] = [at([u0, v0]), at([u1, v1])];
+    const [x, y] = [Math.min(p[0], q[0]), Math.min(p[1], q[1])];
+    return `at (${x},${y}) size ${Math.abs(p[0] - q[0])}x${Math.abs(p[1] - q[1])}`;
+  };
+  let read0 = 0;
+  for (const f of frames(false))
+    for (const t of THICK)
+      for (const side of [1, -1])
+        for (const [from, to] of [
+          // Inside the wall's half, to its face, past it, and from the face on.
+          [0, t / 4],
+          [0, t / 2],
+          [0, (3 * t) / 4],
+          [0, t - 1],
+          [0, t + 1],
+          [t / 2, t / 2 + 20],
+        ] as const) {
+          const wall = `wall id=w exterior thickness ${t} { ${f.at(0, 0)} ${f.at(4000, 0)} }`;
+          const room = `room id=r ${box(f, [0, side * from], [4000, side * to])}`;
+          const name = `${f.i} ${t} ${side} ${from}..${to}`;
+          check(wall, room, "on w at 50%", (side === 1) !== f.flip, name);
+          read0++;
+        }
+  expect(read0).toBe(8 * THICK.length * 2 * 6);
+});
+
+it("RM9.1066: floor on both faces still has no inside, and a room beside the doorway gives none", () => {
+  const wall = "wall id=w exterior thickness 200 { (0,0) (4000,0) }";
+  const inward = (rooms: string) =>
+    read(`  ${wall}\n  ${rooms}\n  door on w at 2000 from start width 800 swing inward`);
+  expect(inward("room at (0,0) size 4000x150\n  room at (0,-150) size 4000x150").codes).toEqual(["E_SWING_SIDE"]);
+  expect(inward("room at (0,0) size 1950x150").codes).toEqual(["E_SWING_SIDE"]);
+  expect(inward("room at (0,-75) size 4000x150").codes).toEqual(["E_SWING_SIDE"]);
+  // A curved wall: the normal at the door, not the chord's. The room lies in the wall's half, above its crown.
+  const arc = "wall id=w exterior thickness 400 { (0,3000) arc (6000,3000) radius 3000 cw }";
+  const on = (y: number) =>
+    read(`  ${arc}\n  room at (2000,${y}) size 2000x150\n  door on w at 50% width 800 swing inward`);
+  const [above, below] = [on(-150), on(0)];
+  expect([above.codes, below.codes]).toEqual([[], []]);
+  expect(above.swing).not.toBe(below.swing);
+});
+
+/** The door's side in a plan, and in the same plan drawn through a component placed in each frame `turn` names. */
+const sides = (body: string): (string | undefined)[] => [
+  read(body).swing,
+  ...["", " rotate 90", " rotate 180", " rotate 270"].map(
+    (turn) => read(`  component c() {\n${body}\n  }\n  place c() as u at (20000,20000)${turn}`).swing,
+  ),
+];
+
+it("RM9.1066: a garage door follows a rectangle that ends short of the probe, and no other", () => {
+  const wall = "wall id=w exterior thickness 200 { (0,0) (6000,0) }";
+  const garage = (room: string) => `  ${wall}\n  room ${room}\n  door garage on w at 50% width 2400`;
+  // A wall drawn to the right has its `out` side above it, so a shallow room there takes the panel.
+  expect(sides(garage("at (0,-150) size 6000x150"))).toEqual(Array(5).fill("out"));
+  expect(sides(garage("at (0,0) size 6000x150"))).toEqual(Array(5).fill("in"));
+  // A deep room stands 250 off the wall's line, past the point 200 off it that is read: as before, no side.
+  const off = "at (0,-3250) size 6000x3000";
+  expect(sides(garage(off))).toEqual(Array(5).fill("in"));
+  expect(read(`  ${wall}\n  room ${off}\n  door on w at 50% width 900 swing inward`).codes).toEqual(["E_SWING_SIDE"]);
+});
+
+it("RM9.1066: a four-panel glazed_sliding door reads the same side", () => {
+  const wall = "wall id=w exterior thickness 200 { (0,0) (6000,0) }";
+  const patio = (room: string) => `  ${wall}\n  room ${room}\n  door glazed_sliding on w at 50% width 2700 slide both`;
+  expect(sides(patio("at (0,-150) size 6000x150"))).toEqual(Array(5).fill("out"));
+  expect(sides(patio("at (0,-3250) size 6000x3000"))).toEqual(Array(5).fill("in"));
+});

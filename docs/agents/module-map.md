@@ -37,7 +37,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
-| `adapt.ts` | `.arch` source → Scene3D, or a NAMED refusal. The one input path is the core's `resolvePlan(source, { world })` (ADR 0031): parse → link → resolve, so imported and placed content is present. Four facts the resolved plan keeps only in… | none |
+| `adapt.ts` | `.arch` source → Scene3D, or a NAMED refusal. The one input path is the core's `resolvePlan(source, { world })` (ADR 0031): parse → link → resolve, so imported and placed content is present. Some facts the resolved plan keeps only in… | none |
 
 ## `packages/archlang-3d/src/check/`
 
@@ -574,6 +574,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `opening-measure.ts` | Opening measurements in the author's frame. The embed loads this with other measurements only when requested. Ordinary positions never enter this path. The step meter pays for wall points, meeting intervals and printed spans. | charges the step meter; Prepay at most two moves and one width against the run, host and neighbours. |
 | `opening-refusals.ts` | Why an opening placed by relation is refused, with the positions, widths and walls offered in its place, and the one placement few plans write: a window run to a corner. `src/opening-relation.ts` states the rules and places every other… | charges the step meter |
 | `opening-relation.ts` | Openings by relation (ADR 0028 §5): where a `door\|window\|opening` stands when its position is written against the rooms rather than against a wall. | charges the step meter |
+| `opening-reveal.ts` | Which face of its wall a window's `reveal` names, and so where its frame stands (card RM9.1112; the clauses: `src/elements/reveal.ts`). | charges the step meter |
 | `opening-run.ts` | What an opening's placement on a run is read with: the run, the datum lines, the walls lying on it and the nibs they leave (`src/opening-relation.ts` states the rules). Both the placement and its refusals (`src/opening-refusals.ts`) use… | charges the step meter |
 | `opening-schedule.ts` | **`schedule openings`** — the door and window TAGS drawn beside each opening, and the rows of the DOOR & WINDOW SCHEDULE table the sheet carries (`sheet-tables.ts` lays the table out and lowers it; this module derives what it says and… | charges the step meter |
 | `optional-import.ts` | Load the optional packages, which may not be installed. | none |
@@ -581,6 +582,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `pair-openings.ts` | Doors, windows and cased openings with no written id, paired by the place they stand (RM9.509), for `impact` and `diffPlans` alike (RM9.575). What only an order pairs is marked `by_number`. The step meter pays for comparing the openings… | charges the step meter |
 | `parser.ts` | Recursive-descent parser: tokens -> PlanNode. Registry-driven element dispatch. | none |
 | `pdf-path.ts` | A build entry, not a package export (backlog U.18), the playground's sixth (after `src/compile-path.ts`, `src/describe-path.ts`, `src/first-use-path.ts`, `src/actions-path.ts` and `src/lint-path.ts`): the vector PDF exporter, which the… | none |
+| `pinch-compare.ts` | Is a warning of one report already in another, where the plan was edited in between (RM9.1073)? One `W_PATH_TOO_NARROW` stands for every room a narrow door or passage holds, and the room it is put on follows the way in, so such a warning… | none |
 | `pipeline.ts` | The one `compile()` pipeline: parse → link → resolve → render. | none |
 | `plan-json.ts` | Structured JSON I/O for ArchLang plans — the machine-native channel an LLM uses to author and read a floor plan without touching `.arch` syntax. | none |
 | `plan-keeps.ts` | The keeps of a source as measured, for {@link NextInput.keeps}: what `archlang validate` hands `nextDiagnostic`, for a caller that holds only the source (the MCP `validate` tool, PS4.10). | none |
@@ -814,6 +816,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `error-svg-public.ts` | The public error-card renderer, `renderErrorSvg` (the card itself is `backends/error-svg.ts`). A module of its own (card NR.10): it reads every catalogue code's fix, the intent violations' (`E_INTENT_*`) too, so a consumer's card for a… | none |
 | `error-svg.ts` | Error-card SVG backend — a pure, deterministic serializer of a list of {@link Diagnostic}s into a self-describing "error card" SVG. | none |
 | `font.ts` | The fonts every Node-only backend embeds, resolved once. | none |
+| `paint-order.ts` | The SVG's layer groups, kept in the order the drawing is painted (card RM9.1069). | none |
 | `png-defaults.ts` | The page width, in pixels, of a PNG meant to be LOOKED AT (on a screen, or by a model's vision) when the caller names none. The native render is thousands of pixels wide; this keeps the image legible and small. `archlang preview` and the… | none |
 | `png.ts` | PNG backend — a **deterministic raster** serializer of the {@link Scene}. | none |
 | `svg-drawing.ts` | SVG backend — a pure serializer of the {@link Scene}. | none |
@@ -913,6 +916,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `outdoor-steps.ts` | Entrance steps: the `steps` clause of an `outdoor` surface (card RM9.432). | none |
 | `outdoor.ts` | `outdoor [id=] <kind> (at (x,y) size WxH \| polygon (x,y) …) [label "…"] [rail <edges>] [steps …]` — a ground surface OUTSIDE the building: lawn, planting, paving, deck, gravel, water, driveway, patio, balcony, sand, soil. | none |
 | `reprint.ts` | The memo and step charge for a fix that re-prints its whole statement (door, window, opening, and the endpoint-swapped text a `dim` carries for `W_DIM_INSIDE`). | charges the step meter |
+| `reveal.ts` | Where an opening's frame stands in the thickness of its wall (card RM9.1112, design `docs/plans/product-roadmap/design/opening-depth.md`): `reveal outside\|inside\|<room> <mm>`, the distance from that face of the wall to the near side of… | none |
 | `roof-body.ts` | What `roof` reads and works out (`src/elements/roof.ts` says what a roof is): its clauses, its outline, its declared planes and lining, and a frame's action on them. | charges the step meter |
 | `roof-dormer-exterior.ts` | The outside of a dormered roof and its height at a point, for `lint()`. Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this. | charges the step meter |
 | `roof-dormers.ts` | Wall dormers on a gable (`roof overhang … ridge x\|y … dormer <side> <from> <to> eaves <mm> pitch <deg> [ceiling <mm>]`, card RM9.430; the design is § 6 of `docs/plans/product-roadmap/design/rm9.78-combined-roofs.md`): a front standing on… | charges the step meter |
@@ -934,7 +938,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `wall-soil-band.ts` | The soil band of `wall … retaining left\|right` (BW15.5; design `docs/plans/product-roadmap/design/terrain-and-retaining.md` § 3.4): on the written side only, a band one wall thickness wide along that face, from half a thickness to 1.5… | none |
 | `wall.ts` | `wall <category> thickness N { (x,y)… [close] }` — poché fill + crisp faces. | none |
 | `walls-from-rooms.ts` | `walls from rooms exterior <t_ext> partition <t_int> [{ except <room> … }]` — derive the whole wall set of a group from its rooms (ADR 0028 §3, plan decision D5). | charges the step meter |
-| `window.ts` | `window [id=] [<kind>] at (x,y) width N [wall ref] [hinge <side>]` — opening + double glazing + exterior sill, plus the kind's mark (see {@link kindMarks}). | charges the step meter |
+| `window.ts` | `window [id=] [<kind>] at (x,y) width N [wall ref] [hinge <side>] [reveal <face> <mm>] [frame <mm>]` — opening + double glazing + exterior sill, plus the kind's mark (see {@link kindMarks}). | charges the step meter |
 
 ## `src/error-catalog/`
 

@@ -1241,6 +1241,8 @@ storey, it stays. This closes gaps at corners and T-junctions.
 The extra piece can touch a wall's side, a bend, a curve, another end's extra piece or
 another part of the same wall. On the same storey, a gap of up to 0.015 mm between the
 extra piece and the wall counts as contact. Columns and duplicate walls don't count.
+A wall written with [`face`](#a-wall-against-another-wall) has one exception: where the extra
+piece touches only a wall its own side already stands against, the end is free.
 
 Two walls that meet end to end on a straight line make no corner. Both ends stay square
 and each extends half its own thickness past the meeting point.
@@ -1291,8 +1293,8 @@ The top axis lies at y = 360. The east axis lies at x = 7190, half of 660 back
 from the east face. Both go to (7190,360). Check the signed points with
 `archlang describe house.arch --json --facts walls`. The top centreline starts
 at (360,360), so the window centre is at x = 3775. Opening offsets and percentages
-use that centreline. Plan JSON exports it too, with the measured run beside it where two
-walls change thickness on one face. Formatting preserves the measured face.
+use that centreline. Plan JSON exports it too, with the measured run beside it where
+centrelines cannot say how a `face` wall ends. Formatting preserves the measured face.
 
 - Write one side and exactly two distinct points on a horizontal or vertical line.
   Extra points, `arc`, `close`, `between` and `around` are incompatible with `face`
@@ -1318,6 +1320,33 @@ walls change thickness on one face. Formatting preserves the measured face.
   and keeps it. Its hint gives the common vertex (7520,0). Start the east face there.
   For a placed component the message uses storey coordinates. The hint identifies
   the component coordinates to edit in its definition.
+
+#### A wall against another wall
+
+A lining or a boxed-out front stands with its side against another wall. Written with
+`face`, it stops at the points you wrote. Here the 160 mm lining stands against the east
+wall. It starts exactly at y = 2000, and its other end still joins the bottom wall.
+
+```arch
+plan "Lining" {
+  units mm
+  dims auto walls
+  wall id=east exterior thickness 400 face left { (4000,0) (4000,4000) }
+  wall id=bottom exterior thickness 400 face right { (0,4000) (4000,4000) }
+  wall id=lining partition thickness 160 material tile face left { (3600,2000) (3600,3600) }
+}
+```
+
+Each end is checked separately. An end that runs into a third wall, or into the
+other leg where the wall beside it turns, still joins it. Written by its centreline, a lining extends half its
+thickness past both points, as any wall that touches another does.
+
+A wall drawn into the one beside it by more than a few hundredths of a millimetre doesn't
+stand against it: the two are joined as before. So is an end of an upstairs lining that
+stands over an exterior wall of the storey below, where that wall is thick enough to reach
+under it. That end extends half the lining's thickness.
+
+#### Materials and the other clauses
 
 **Materials** select the hatch pattern: `poche` (default), `concrete`, `brick`,
 `insulation`, `tile`, `none`. An unknown material warns and uses the default.
@@ -1950,9 +1979,9 @@ A rectangle — or [any simple polygon](#polygonal-rooms-v123), or a
 (m²). Rooms describe space; walls are drawn separately.
 
 **Find a room inside existing walls.** Draw the walls once. Put one point
-on the floor of each room you want to name. Keep `from walls at` together
-on the room line. Move the point anywhere on the same floor and the outline
-stays put.
+on the floor of each room you want to name. Move the point anywhere on the
+same floor and the outline stays put. Like the other placements, `from walls at`
+may start on a new line, and so may each of its words.
 
 ```arch
 plan "Two rooms" {
@@ -2201,7 +2230,7 @@ The fallback never adds to a label that already classified: "Kitchen Store" is a
 them with `uses`; `lint --json` lists rooms left unclassified in its `coverage` block.
 
 Besides English, a small closed list of Spanish and Portuguese room words classifies, compared
-whole-word and, in this classification alone, without accents ("Baño" and "Bano" are one word):
+whole-word and without accents ("Baño" and "Bano" are one word):
 "Dormitorio", "Quarto", "Baño", "Banheiro", "Cocina", "Cozinha", "Comedor", "Sala de estar",
 "Pasillo", "Corredor", "Garaje", "Despensa", "Lavandería" and others like them; "Habitación",
 "Aseo" and "Lavabo" through an alias. A bare "Sala", "Salón", "Suíte", "Estudio", "Oficina" and
@@ -2646,6 +2675,10 @@ the span at its outer edge when it has a room of its own. A wall on the
 chord of the arc it closes is no such facade, and the arc ends the span. Walls that meet
 end to end are read as one run, whether or not the outline has a gap elsewhere.
 
+On a house that is not quite square to the page, as a survey often is, the overall figures are still the full
+width and height of the drawn outline. Beside a wall less than about 10 degrees off square, the witness lines start
+on the wall faces as drawn, so they are never longer than the house and the distance the chain stands off it.
+
 The `φ` call-out sits **on** the diameter, through the centre,
 where a room name would otherwise be. Move the *name* with `label "…" at (x,y)`, since the compiler
 never relocates a dimension to make room for a label. A `dim radius` or `dim diameter` you wrote
@@ -2950,7 +2983,8 @@ and `slide` because the leaf travels **up**, not around a jamb and not along the
 `swing` because the panel parks overhead *inside the building*, and which side that is is a
 fact about the plan. For walls at least 400 mm thick, the resolver looks for floor 1 mm
 past each face. If both sides give the same answer, it checks again one wall thickness
-from the centreline. On thinner walls it uses only that second distance. (When neither side is a room — a garage door in
+from the centreline. On thinner walls it uses that second distance, and where it finds no floor there, a
+rectangular room that ends before it. (When neither side is a room — a garage door in
 a garden wall — the projection falls back to the wall's own `+normal` side.) And `open`
 because a sectional door retracts **vertically, out of the plan's cut plane**: there is no
 intermediate position a plan can draw, so a clause that changed nothing would be silent-error
@@ -3072,8 +3106,8 @@ plan "Door kinds" {
 ### Window
 
 ```
-window [id=<id>] [<kind>] at (x,y) width <mm> [wall <ref>] [hinge left|right]
-window [id=<id>] [<kind>] on <wall> at <pos> width <mm> [hinge left|right]
+window [id=<id>] [<kind>] at (x,y) width <mm> [wall <ref>] [hinge left|right] [reveal <face> <mm>] [frame <mm>]
+window [id=<id>] [<kind>] on <wall> at <pos> width <mm> [hinge left|right] [reveal <face> <mm>] [frame <mm>]
 ```
 
 An opening drawn the way a window block is: both wall faces carried across it,
@@ -3127,6 +3161,51 @@ plan "Window kinds" {
   door glazed_sliding on a.bottom at center width 2400 slide right
 }
 ```
+
+#### Where the frame stands in the wall
+
+Without these clauses a window stands in the middle of its wall. In a thick wall the frame often stands near one face,
+and two clauses say where:
+
+- `reveal outside|inside|<room> <mm>` is the distance from that face of the wall to the near side of the frame.
+  `inside` is the face with floor beside it (a room or a `void`), `outside` the other, as for the sill. A room's id names
+  the face that room is on, which is how to write it in a wall between two rooms.
+- `frame <mm>` is the depth of the frame across the wall. Where `reveal` is written without it, the frame is taken as
+  60 mm deep. Written alone, it stands in the middle of the wall.
+
+The distance before the frame, the frame and what is left behind it add up to the wall's thickness, so measure to the
+frame, not to the glass. In a 480 mm wall, `reveal outside 100 frame 70` leaves 310 mm inside.
+
+```arch
+plan "Frames in a thick wall" {
+  units mm
+  room id=a at (0,0) size 5000x4000 label "Living" uses living
+  room id=b at (5000,0) size 4000x4000 label "Study" uses office
+  walls from rooms exterior 480 partition 300
+  window on a.top at center width 1200 reveal outside 100 frame 70
+  window on b.top at center width 1200 reveal inside 0 frame 70
+  window on b.right at center width 1000 frame 90
+  door on a.left at center width 1000 swing into a
+  door between a and b at 1000 from start width 900
+}
+```
+
+The glass and the mark of the window's kind move with the frame, and a written `frame` also draws its two jambs. The sill
+stays at the exterior face. The marks are drawn smaller near a face, since nothing is drawn outside the wall. In a component, `<room>` is a
+room of that component, and the faces follow a mirrored or turned `place`. Two windows that meet `at corner` must write the
+same `reveal` and `frame`, and with a `reveal` their walls must be equally thick. A window that writes
+either clause and whose wall is marked `status demolish` is drawn in the standing wall that takes it, whose thickness its frame must fit.
+
+| Code | When |
+|------|------|
+| [`E_REVEAL_SIDE`](error-codes.md#e_reveal_side) | `outside` or `inside` in a wall with floor on both faces or on neither, or a room that is not on exactly one side of the wall |
+| [`E_REVEAL_DEPTH`](error-codes.md#e_reveal_depth) | a distance below 0, a frame of 0 or less, or the two together deeper than the wall. Equal is allowed |
+
+`describe --json` gives the three depths as [`windows[].reveal`](analysis.md), and Plan JSON carries
+the clauses as `reveal: { from, mm }` and `frame`. Both clauses are read only on the window's own line, and only as far as
+they are not followed by `=` or `(`, so a binding or a component may have either name. They change nothing but the drawing and
+these facts: no lint rule reads them. `transform --scale` leaves them as they are, as it leaves the wall's thickness. Doors and cased openings do
+not take them yet, and the 3D package still builds the frame in the middle of the wall.
 
 ### Opening (v1.3)
 
@@ -4500,7 +4579,8 @@ over a flat tint** (a `balcony`: tint and railing, no hatch).
 Three CAD layers, not one, because a CAD user freezes by trade: planting is the landscape
 architect's, hard landscape is the site's, and a balcony is part of the building's floor
 plate rather than of the site at all. In SVG, one layer can span several groups such
-as `L-SITE` and `L-SITE-2`, all with the same `inkscape:label` (`L-SITE`).
+as `L-SITE` and `L-SITE-2`, all with the same `inkscape:label` (`L-SITE`). Other layers
+do the same where an element stands over something in a later group, such as a `void` over a stair.
 
 **The hatches are scale-aware.** Every pattern dimension steps off the drawing's reference
 dimension, so a pattern is the same size *on the sheet* at 1:50 and at 1:200 — which is
@@ -5719,9 +5799,10 @@ A wall's `arc`, the `paper`, the ground (`outdoor[]`), the fences (`fences[]`) a
 than the one that added them reads such a document without a word, as the chord, with no sheet and
 no ground, because it ignores keys it does not know.
 
-Where two measured walls change thickness on one face, every `face` wall of that plan, storey or
+Where two measured walls change thickness on one face, or the end of one
+[stands against another wall](#a-wall-against-another-wall), every `face` wall of that plan, storey or
 component body also has a `face`: its `side` and the two `points` as written. Centrelines cannot
-say where such a step stops. An instance the document only flattens (a nested `place`, a component
+say where such a step or end stops. An instance the document only flattens (a nested `place`, a component
 from an `import`) has no `face`, and `dropped` lists it under `place`. On input `face` sets the wall
 and `points` is not read. To move the wall or change its thickness, edit `face.points` or
 `thickness`, then make `points` agree: `W_JSON_IGNORED_FIELD` names a row where they differ. To work
@@ -6852,8 +6933,9 @@ The returned `PlanDiff` reports:
   clear width in mm, and what they sit `between`), or `rehosted` when the width held but the
   wall or the spaces it joins changed. A different placement rule on the same wall between
   the same spaces gives `changed`, even if the centre stays put. A move that changes only the rule's numbers
-  has no row: [`impact`](analysis.md) lists it as `moved`, and a lock reports it. A `changed` row carries
-  `placementChanged: true`. A `resized` row whose rule also changed carries it too.
+  has no row: [`impact`](analysis.md) lists it as `moved`, and a lock reports it. Such a `changed` row carries
+  `placementChanged: true`. A window whose `reveal` or `frame` changed is `changed` too, with `revealBefore` and
+  `revealAfter` (`reveal outside 100 frame 70`, or `none`). A `resized` row whose rule also changed carries it too.
   `hostBefore`/`hostAfter` name the wall as a
   person would (`wall "p"`, `the partition between "a" and "b"`,
   `the exterior wall derived from the rooms`, `no wall`), `relationBefore`/`relationAfter`

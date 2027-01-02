@@ -53,6 +53,7 @@ export const SHEET_RENDERERS: Tools["SHEET_RENDERERS"] = {
   place: settleAnnotations,
   sheetTableNodes: (...args) => need().SHEET_RENDERERS.sheetTableNodes(...args),
   startGroundOrder: (...args) => need().SHEET_RENDERERS.startGroundOrder(...args),
+  paintOrder: (...args) => need().SHEET_RENDERERS.paintOrder(...args),
   openingTagNodes: (...args) => need().SHEET_RENDERERS.openingTagNodes(...args),
   openingRows: (...args) => need().SHEET_RENDERERS.openingRows(...args),
   keepOnPage: (...args) => need().SHEET_RENDERERS.keepOnPage(...args),

@@ -395,7 +395,7 @@ describe("the diagnostic cap keeps the root", () => {
   room id=a at (0, 0) size 6000x3000 label "A"
   room id=b at (5999, 0) size 3000x3000 label "B"
   for i in 0..${n} {
-    window on a.top at 100 + i * 10 from start width 5
+    window on a.top at 100 + i * 10 from start width 10
   }
   walls from rooms exterior 150 partition 100
 }

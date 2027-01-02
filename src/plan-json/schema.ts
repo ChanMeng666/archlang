@@ -471,7 +471,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             additionalProperties: false,
             required: ["side", "points"],
             description:
-              "`face left|right`: the two points measured along one face of a straight wall. Written beside the centreline in `points` where measured walls change thickness on one face, which centrelines cannot state. On input it sets the wall and `points` is not read: move the wall in `face.points`, then make `points` agree. To work with centrelines alone, remove `face` from every wall, not from some.",
+              "`face left|right`: the two points measured along one face of a straight wall. Written beside the centreline in `points` where measured walls change thickness on one face or the end of one only lies against another wall, which centrelines cannot state. On input it sets the wall and `points` is not read: move the wall in `face.points`, then make `points` agree. To work with centrelines alone, remove `face` from every wall, not from some.",
             properties: {
               side: {
                 enum: [...RETAINING_SIDES],
@@ -630,6 +630,31 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             items: { enum: ["head", "id"] },
             description:
               "The fields of this opening whose value the plan did not write: `head` here is the default that applied, reported for a reader. On input a field named here is not written back, so it stays the default; to set it, remove its name from `defaults`. `id` named here is the one the plan gave a statement that wrote none; on input it is not written back where the plan would give the same id again.",
+          },
+          reveal: {
+            type: "object",
+            additionalProperties: false,
+            required: ["from", "mm"],
+            description:
+              "WINDOW ONLY: where the frame stands in the thickness of its wall, as written (`reveal outside 100`). Absent, it stands in the middle.",
+            properties: {
+              from: {
+                type: "string",
+                description:
+                  "The face of the wall the distance is measured from: `outside`, `inside` or the id of a room beside it.",
+              },
+              mm: {
+                type: "number",
+                minimum: 0,
+                description: "Distance in millimetres from that face to the near side of the frame.",
+              },
+            },
+          },
+          frame: {
+            type: "number",
+            exclusiveMinimum: 0,
+            description:
+              "WINDOW ONLY: the frame's depth across the wall, in millimetres, as written. With `reveal`, the two together are at most the wall's thickness.",
           },
         },
       },

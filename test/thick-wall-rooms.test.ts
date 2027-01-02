@@ -568,8 +568,11 @@ room id=r at (0,${inset}) size 6000x3000 uses bedroom`,
           pose,
         );
         const text = suggestTopology(src).find((s) => s.code === "W_BEDROOM_NO_WINDOW")?.candidates[0]?.insertText;
-        expect(text).toMatch(/^window on (u\.)?w at 50% width 1200$/);
-        for (const line of [text!, text!.replace("50%", "60%")]) {
+        expect(text).toMatch(/^window on (u\.)?w at 20\.417% width 1200$/);
+        // The entrance door is offered in the middle. 30% is clear of it too.
+        const aside = text!.replace("20.417%", "30%");
+        expect(aside).not.toBe(text);
+        for (const line of [text!, aside]) {
           const fixed = src.slice(0, -1) + line + "\n}";
           expect(diagnostics(fixed).map((d) => d.code)).not.toContain("W_BEDROOM_NO_WINDOW");
           expect(describe(fixed).windows[0]!.room).toBe(pose === "as drawn" ? "r" : "u.r");

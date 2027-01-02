@@ -1171,6 +1171,21 @@ function validateOpening(
   if (o.head !== undefined && !(isNum(o.head) && isDrawableHeight(o.head)))
     val.err(`${path}/head`, `expected a number greater than 0 and no more than ${MAX_HEIGHT}`);
   validateDefaults(o.defaults, `${path}/defaults`, ["head", "id"], val);
+  // Whether the two fit the wall is the resolver's to say (`E_REVEAL_DEPTH`): it knows the wall.
+  for (const key of ["reveal", "frame"] as const)
+    if (o[key] !== undefined && o.kind !== "window")
+      val.err(`${path}/${key}`, `only a window takes \`${key}\` for now`);
+  if (o.reveal !== undefined) {
+    if (!isObj(o.reveal)) val.err(`${path}/reveal`, "expected an object { from, mm }");
+    else {
+      if (o.reveal.from === undefined) val.err(`${path}/reveal/from`, "expected `outside`, `inside` or a room id");
+      else reqWord(o.reveal.from, `${path}/reveal/from`, "`outside`, `inside` or a room id", val);
+      if (!isNum(o.reveal.mm)) val.err(`${path}/reveal/mm`, "expected a number");
+      else nonNegative(o.reveal.mm, `${path}/reveal/mm`, val);
+    }
+  }
+  if (o.frame !== undefined && !(isNum(o.frame) && o.frame > 0 && o.frame <= MODEL_RANGE_MM))
+    val.err(`${path}/frame`, `expected a number greater than 0 and no more than ${MODEL_RANGE_MM}`);
 }
 
 /** `seating`: printed as the clause, so its one row names a side of a rectangle or both ends of a polygon's edge. */

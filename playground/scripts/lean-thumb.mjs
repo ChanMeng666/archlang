@@ -7,7 +7,8 @@
  * A thumbnail keeps what reads at card size: walls, doors, windows, room fills, stairs and lifts.
  *
  * NOTHING HERE DRAWS. The input is the SVG `compile()` returned; this parses it and keeps whole
- * CAD layers by the ids the renderer wrote (`<g id="A-WALL" inkscape:groupmode="layer">`), so every
+ * CAD layers by the names the renderer wrote (`<g inkscape:groupmode="layer" inkscape:label="A-WALL">`; a layer may
+ * have further groups, `A-WALL-2` and on by id, with the same label), so every
  * shape in a thumbnail is a shape the compiler drew. What changes is only how the kept shapes are
  * written down:
  *
@@ -56,15 +57,15 @@ export function decimalsFor(widthMm) {
 }
 
 /** The CAD layers a thumbnail keeps: room fills, walls, doors, windows, stairs and lifts. */
-export function keepsLayer(id) {
+export function keepsLayer(name) {
   return (
-    id === "A-FLOR" ||
-    id === "A-FLOR-STRS" ||
-    id === "A-FLOR-EVTR" ||
-    id === "A-WALL" ||
-    id.startsWith("A-WALL-") ||
-    id === "A-DOOR" ||
-    id === "A-GLAZ"
+    name === "A-FLOR" ||
+    name === "A-FLOR-STRS" ||
+    name === "A-FLOR-EVTR" ||
+    name === "A-WALL" ||
+    name.startsWith("A-WALL-") ||
+    name === "A-DOOR" ||
+    name === "A-GLAZ"
   );
 }
 
@@ -375,7 +376,11 @@ export function leanThumb(svg) {
     if (!("tag" in k)) throw new Error("thumbnail: text directly under the root");
     if (k.tag === "defs") defs.push(...k.kids.filter((c) => "tag" in c));
     else if (k.tag === "rect" && !background) background = scaleAttrs(k, places);
-    else if (k.tag === "g" && k.attrs.get("inkscape:groupmode") === "layer" && keepsLayer(k.attrs.get("id") ?? "")) {
+    else if (
+      k.tag === "g" &&
+      k.attrs.get("inkscape:groupmode") === "layer" &&
+      keepsLayer(k.attrs.get("inkscape:label") ?? "")
+    ) {
       const id = /** @type {string} */ (k.attrs.get("id"));
       /** @type {{ tag: string, attrs: Map<string, string> }[]} */
       const items = [];

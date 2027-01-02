@@ -22,6 +22,7 @@ import {
   polygonsOverlap,
   VERTEX_EPS,
 } from "../geometry/polygon.js";
+import { paintOrder } from "./paint-order.js";
 import { effWidth, type LayerGroup, renderSvgWith } from "./svg-drawing.js";
 
 export {
@@ -37,7 +38,7 @@ export {
 } from "./svg-drawing.js";
 
 export function renderSvg(scene: Scene, opts: CompileOptions = {}, room?: DrawRoom): string {
-  return renderSvgWith({ startGroundOrder, annotateSvg, accessibleSvg }, scene, opts, room);
+  return renderSvgWith({ startGroundOrder, annotateSvg, accessibleSvg, paintOrder }, scene, opts, room);
 }
 
 type GroundFill = {
