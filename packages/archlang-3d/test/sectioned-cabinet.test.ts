@@ -2,7 +2,7 @@
  * A tall cabinet divided from the floor up into a drawer, an oven, a microwave and doors (card RM9.958,
  * issue #2782), built inside the package: no `.arch` text asks for it yet. The sizes are the issue's: a
  * 915 mm front, 650 mm deep, turned 90° so it faces left, 300 + 600 + 450 + 1050 = 2400 mm high. The
- * second half pins what the card must not move: every family's GLB as `main` built it.
+ * second half pins what the card must not move: every family's furniture nodes as `main` built them.
  */
 import { describe, expect, it } from "vitest";
 import { checkGlb, checkShells } from "../src/check/verify.js";
@@ -205,7 +205,137 @@ describe("RM9.958 the issue's tall cabinet", () => {
   });
 });
 
+type V3 = [number, number, number];
+type Face = { shell: number; at: V3[] };
+
+/** Every triangle by its plane and the side it faces, exact: the normal in lowest terms and its offset. */
+function byPlane(shells: readonly Shell[]): Map<string, Face[]> {
+  const gcd = (a: bigint, b: bigint): bigint => (b ? gcd(b, a % b) : a < 0n ? -a : a);
+  const out = new Map<string, Face[]>();
+  for (const [shell, s] of shells.entries()) {
+    for (let t = 0; t < s.indices.length; t += 3) {
+      const at = [0, 1, 2].map((k) => {
+        const i = 3 * (s.indices[t + k] as number);
+        return s.positions.slice(i, i + 3) as V3;
+      });
+      const [a, b, c] = at.map((p) => p.map(BigInt)) as [bigint[], bigint[], bigint[]];
+      const e = (p: bigint[], k: number) => (p[k % 3] as bigint) - (a[k % 3] as bigint);
+      const n = [0, 1, 2].map((k) => e(b, k + 1) * e(c, k + 2) - e(b, k + 2) * e(c, k + 1));
+      const g = n.reduce(gcd, 0n);
+      if (g === 0n) continue;
+      const unit = n.map((v) => v / g);
+      const key = [...unit, unit.reduce((sum, v, k) => sum + v * (a[k] as bigint), 0n)].join();
+      const faces = out.get(key);
+      if (faces) faces.push({ shell, at });
+      else out.set(key, [{ shell, at }]);
+    }
+  }
+  return out;
+}
+
+/** The area two triangles of one plane share, in µm² of the coordinate plane they lie flattest to. */
+function shared(p: V3[], q: V3[]): number {
+  let most = 0;
+  for (const [u, v] of [
+    [0, 1],
+    [1, 2],
+    [2, 0],
+  ] as const) {
+    type P2 = [number, number];
+    const flat = (r: V3[]): P2[] => r.map((c) => [c[u], c[v]]);
+    const area = (r: P2[]) =>
+      r.reduce((sum, [x, y], i) => {
+        const [x1, y1] = r[(i + 1) % r.length] as P2;
+        const [ox, oy] = r[0] as P2;
+        return sum + ((x - ox) * (y1 - oy) - (x1 - ox) * (y - oy)) / 2;
+      }, 0);
+    const wound = (r: P2[]) => (area(r) < 0 ? r.reverse() : r);
+    const knife = wound(flat(q));
+    if (area(knife) === 0) continue;
+    let left = wound(flat(p));
+    for (const [i, a] of knife.entries()) {
+      const b = knife[(i + 1) % 3] as P2;
+      const side = ([x, y]: P2) => (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
+      left = left.flatMap((c, k) => {
+        const d = left[(k + 1) % left.length] as P2;
+        const [sc, sd] = [side(c), side(d)];
+        const t = sc / (sc - sd);
+        const cut: P2[] = sc * sd < 0 ? [[c[0] + t * (d[0] - c[0]), c[1] + t * (d[1] - c[1])]] : [];
+        return sc >= 0 ? [c, ...cut] : cut;
+      });
+    }
+    if (left.length > 2) most = Math.max(most, area(left));
+  }
+  return most;
+}
+
+/** The pairs of shells with a face in one plane, turned the same way, over the same place: they would flicker. */
+function flickering(shells: readonly Shell[]): string[] {
+  const out = new Set<string>();
+  for (const [plane, faces] of byPlane(shells))
+    for (const [i, a] of faces.entries())
+      for (const b of faces.slice(i + 1))
+        if (a.shell !== b.shell && shared(a.at, b.at) > 1) out.add(`${a.shell}/${b.shell} on ${plane}`);
+  return [...out];
+}
+
+describe("RM9.958 faces that would flicker", () => {
+  const LISTS = [
+    ISSUE,
+    list(["cabinet", 700], ["microwave", 400], ["oven", 600], ["drawer", 700]),
+    list(["oven", 1200], ["oven", 600], ["microwave", 600]),
+    list(["drawer", 2300], ["microwave", 60], ["oven", 40]),
+  ];
+
+  for (const turn of [0, 90, 180, 270] as const) {
+    it(`has no two parts with a face in the same plane, the same way and the same place, turned ${turn}°`, () => {
+      for (const [W, D] of [
+        [915, 650],
+        [600, 600],
+        [500, 80],
+        [64, 40],
+      ] as const) {
+        const [w, d] = turn % 180 ? [D, W] : [W, D];
+        const f = { ...piece(turn), size: { w: w * MM, d: d * MM } };
+        for (const [i, sections] of LISTS.entries())
+          expect(flickering(build(f, sections).shells.map((p) => p.s)), `${W} × ${D}, list ${i}`).toEqual([]);
+      }
+    });
+  }
+
+  it("would see one: a second top board 1 mm to the side, but not one turned over or standing on it", () => {
+    const at = (x: number, y: number): Shell => {
+      const s = partShell({ x0: x, x1: x + 100, y0: y, y1: y + 18, z0: 0, z1: 100 });
+      if (!s) throw new Error("no shell");
+      return s;
+    };
+    // The tops, the undersides and the two long sides of one overlap the other's.
+    expect(flickering([at(0, 0), at(1, 0)])).toHaveLength(4);
+    expect(flickering([at(0, 0), at(100, 0)])).toEqual([]);
+    expect(flickering([at(0, 0), at(20, 18)])).toEqual([]);
+  });
+});
+
 describe("RM9.958 other lists", () => {
+  it("draws a pane only over its dark inside: a cabinet under 100 mm deep has neither", () => {
+    const appliances = list(["oven", 600], ["microwave", 450]);
+    for (const D of [40, 60, 66, 67, 70, 75, 80, 90, 95, 99, 99.999, 100, 100.001, 101, 120, 650]) {
+      const { parts, defaults } = sectionedCabinet(915, D, 1050 * MM, appliances);
+      const panes = parts.filter((p) => p.mat === "glass");
+      if (D < 100) expect(panes, `${D} deep`).toEqual([]);
+      if (D > 100) expect(panes, `${D} deep`).toHaveLength(2);
+      for (const g of panes)
+        expect(
+          parts.filter(
+            (p) => p.mat === "screen" && p.z1 === g.z0 && p.x0 > g.x0 && p.x1 < g.x1 && p.y0 > g.y0 && p.y1 < g.y1,
+          ),
+          `${D} deep`,
+        ).toHaveLength(1);
+      for (const { field, value } of defaults.filter((r) => r.field.startsWith("front_mm")))
+        expect("glass" in (value as object), `${D} deep, ${field}`).toBe("window" in (value as object));
+    }
+  });
+
   it("takes a kind twice: two ovens, each with its own pane, bar and knobs", () => {
     const f = piece(0);
     const { shells } = build(f, list(["drawer", 300], ["oven", 600], ["oven", 600], ["cabinet", 900]));
@@ -299,155 +429,154 @@ describe("RM9.958 other lists", () => {
   });
 });
 
-/** The `asset.generator` the pins are taken with, so a version bump moves none. */
-const GENERATOR = "archlang-3d 0.0.0";
-
 /**
- * Each family's GLB, the first 16 hex digits of its SHA-256 written with a fixed `GENERATOR`: one plan with every
- * word of the family at the four turns, two of them in a second size. Taken from `main` at 25232920, before the card. A
- * card that changes a family on purpose moves that family's row, with its reason here. `mystery` is a word
- * outside the catalogue (a grey box).
+ * Each family's furniture nodes in the Mesh3D, the first 16 hex digits of the SHA-256 of their JSON: one plan with
+ * every word of the family at the four turns, two of them in a second size. Only the furniture is hashed, so a change to
+ * walls, floors or the GLB writer moves no row. Taken by running this file's own plan and hash over `main` at
+ * 25232920, before the card. A card that changes a family on purpose moves that family's row, with its reason here.
+ * `mystery` is a word outside the catalogue (a grey box).
  */
-const FAMILY_GLBS: Readonly<Record<string, string>> = {
-  bed: "4dc46e1d5bc7b0be",
-  sofa: "963b820abe291038",
-  table: "c660d8b3b6804d55",
-  rug: "a57d2387ac63cb34",
-  wardrobe: "de3e92161ff55174",
-  fridge: "47eccdd2d7e8ff92",
-  counter: "54ee68ae729a9426",
-  kitchen_sink: "ab569b8be32fde6d",
-  stove: "bf4414ec3ded267c",
-  cooktop: "c7afd7126658e18c",
-  shower: "786ec05e78044179",
-  wc: "7bc38d5b0f4232a2",
-  basin: "15e1ddd40d5bd24c",
-  nightstand: "86ba1d2cb224dbcd",
-  armchair: "9b054b8a1c0135ae",
-  loveseat: "4f7e41a0f2d1a4c1",
-  dining_table: "fe51669eecd842bd",
-  coffee_table: "8c81a03b95f95be5",
-  tv_unit: "11f2f4bf1bbd382c",
-  chair: "de712dd5a757c193",
-  stool: "a53a4f457025c05c",
-  bench: "543678cc4a48335a",
-  desk: "43910a2bb2d10e70",
-  office_chair: "20a84faba91fb822",
-  bookshelf: "313ab9978773564a",
-  sofa_l: "34e190a8e173da7f",
-  chaise: "8e16c3c8412d4c88",
-  piano: "60bd405ba1b406f6",
-  bunk_bed: "3789bece5df0f855",
-  crib: "9c524fb900144ab8",
-  dresser: "e302d0247029959c",
-  vanity: "d349e820fcbbc032",
-  fireplace: "da50b5aa4d6c5041",
-  radiator: "073cfb59872bf5d1",
-  sideboard: "48a79d43d26b390e",
-  tv: "8d3062990210725f",
-  coat_rack: "246d6aa4fd9e319e",
-  shoe_cabinet: "15b84957225b0548",
-  mirror: "3b8c08e46c721250",
-  floor_lamp: "5f64ab8d00606bc7",
-  side_table: "83f1d0d178c92fb6",
-  console_table: "355e9ed38b0021a7",
-  ottoman: "71ba4a7694ac2976",
-  bean_bag: "a21f4d5165896077",
-  display_cabinet: "d2ffec1aa6d0d16c",
-  folding_screen: "63e92c090bacb484",
-  daybed: "41bbc489a02b73b7",
-  wall_art: "0685a79f7a6dfd40",
-  bathtub: "ddd8f043edd9ff10",
-  oven: "a7d2a3a9144c39b1",
-  dishwasher: "3cfad50e7d948a04",
-  island: "3424b07fd995ffe5",
-  upper_cabinet: "916f122a80855356",
-  washer: "1e10ac7b25ba648a",
-  dryer: "321a330ac51d399d",
-  bidet: "8dfcd7aa1105d2b4",
-  urinal: "841492deeb2ae2ee",
-  laundry_sink: "8b40a992a17b8f7b",
-  water_heater: "9cb0c65f99c262f8",
-  range_hood: "336523bc4f59d824",
-  microwave: "df4eb65e016e2a42",
-  bar_counter: "d85594e5cc4742ee",
-  pantry: "7f1ef8500c02c0ad",
-  towel_rail: "75f7542335775088",
-  wall_ac: "f94e840439336d5a",
-  condenser: "ec6ebbdcb8a462ea",
-  chest_freezer: "d9cdea7b4c04a137",
-  wine_fridge: "c05965d6a20b1cf0",
-  plant: "4fe2a52b7a53a08b",
-  tree: "90095a0cc186d6e8",
-  conifer: "1e9696a15f861975",
-  shrub: "889b4322d2b14792",
-  hedge: "c4190c5170d45a50",
-  bbq: "5f70f9f937204aaf",
-  outdoor_table: "a45d4eeeebfca099",
-  outdoor_chair: "659738711587e86b",
-  umbrella: "82b80ce5d4053df1",
-  sun_lounger: "eecf21e7410d3e70",
-  car: "6003f44001ba7683",
-  bicycle: "1671f41f3fbccc5d",
-  motorcycle: "8c5a6814d256dc2f",
-  hot_tub: "df8f0d0dd4468613",
-  swing: "e1698939342efd35",
-  trampoline: "1448bbe12dca5d49",
-  bin: "5abc9a850dbdabb8",
-  mailbox: "8533c3191fb7e5e1",
-  ev_charger: "3148c81169914363",
-  pergola: "296f299d6f96baaa",
-  sandpit: "88c2dbf1ec806b3e",
-  fire_pit: "8994d7cc94a77b10",
-  shed: "886fbcae609f5848",
-  clothesline: "ad8f99724f4c0869",
-  palm: "2921f16c9f2d6617",
-  flower_bed: "f268e06301caba8d",
-  boulder: "e6a0ac7f800a5942",
-  picnic_table: "b65408cf7d37bc47",
-  slide: "64cf75e0e657fc9a",
-  bollard: "45e08c69ea9cfa00",
-  bike_rack: "f33342e724dbc09a",
-  raised_bed: "41d9223702274813",
-  pool: "31836febfb518c6b",
-  garden_gate: "ef80cf74b54e6384",
-  gazebo: "ebf5e1865c40ea6f",
-  greenhouse: "1d542a7ad0a5391d",
-  climber: "3f44c8950203a891",
-  bamboo: "a541cfc501662028",
-  potted_tree: "ed031a7797276349",
-  stepping_stones: "725a03d013d86984",
-  meeting_table: "6e8ce06dfbea8c22",
-  reception_desk: "3587586317f32458",
-  filing_cabinet: "fd20890042defda2",
-  locker: "4826942426bdd7cd",
-  pool_table: "4f4548b37e05cdc1",
-  treadmill: "ffbc419b720afa8c",
-  whiteboard: "52b695eb355c689b",
-  printer: "f0ff831edbceb008",
-  server_rack: "8aa854d8f2ef64d6",
-  hospital_bed: "03d15ee042ff2e70",
-  workstation: "f463140000c38a42",
-  mystery: "2b1e6a036fe66895",
+const FAMILY_NODES: Readonly<Record<string, string>> = {
+  bed: "5b49116e1d189cf0",
+  sofa: "3cefaf57fc3347b0",
+  table: "1bc523b507a7c3e0",
+  rug: "c8ac34a3b9df8a8c",
+  wardrobe: "46f8ab64019924f3",
+  fridge: "5f86bd8aea818987",
+  counter: "7a2fbdb4fed82bc5",
+  kitchen_sink: "1ac8903ba42f7acf",
+  stove: "5d66c9d2dc32f207",
+  cooktop: "9543af9fcaf0d2b4",
+  shower: "f61ad4f943ff9bc6",
+  wc: "46b68f39217bd069",
+  basin: "be6f8b9998b92005",
+  nightstand: "a90ca0a8e3ec36ca",
+  armchair: "c774b5b8e81678d7",
+  loveseat: "6ebaf4460dc98192",
+  dining_table: "5c3d389e900e778b",
+  coffee_table: "f33ca6d498a2a5f0",
+  tv_unit: "20bae48dd0e28b03",
+  chair: "00f71aef07baeddb",
+  stool: "a29ae3c537340a15",
+  bench: "a72f9d04e62b6528",
+  desk: "c5c44457e3cf6dd7",
+  office_chair: "717bfee4389ae7fd",
+  bookshelf: "2faca541cd5de225",
+  sofa_l: "0dacfcba2a404ba6",
+  chaise: "0e01f073f2949756",
+  piano: "63fe26cf05688e13",
+  bunk_bed: "73ed7d704b9849ad",
+  crib: "829aacaceb22b96e",
+  dresser: "40f7262c8f29b3fc",
+  vanity: "b05f69517fd5c5a7",
+  fireplace: "19657b25ffd5f935",
+  radiator: "18b006c91bc322d4",
+  sideboard: "1d69600a13c3d453",
+  tv: "883fb138d366aa4b",
+  coat_rack: "7973c15717903a47",
+  shoe_cabinet: "9bae3a61f30f5587",
+  mirror: "b2d9909508a56e42",
+  floor_lamp: "5e333784312c33d1",
+  side_table: "e39c67c0f42a7364",
+  console_table: "a1b844da3c69fe89",
+  ottoman: "069754a339cc1dde",
+  bean_bag: "d33cf32df2a149ea",
+  display_cabinet: "50ae54306218f3ce",
+  folding_screen: "1d646e1ffec482fd",
+  daybed: "f086583b24b328cd",
+  wall_art: "78fb2420f096bac2",
+  bathtub: "dfc319c60ebdab91",
+  oven: "6e06e5904328d5f7",
+  dishwasher: "78facf05a822d0cd",
+  island: "4abe204d7eb2581a",
+  upper_cabinet: "b4b3ae88235f362d",
+  washer: "9a0e548c9110fbd3",
+  dryer: "117921b176dff4b8",
+  bidet: "d77573784ceae524",
+  urinal: "ef3676a8b72f67cc",
+  laundry_sink: "ec475a87eebcc7b4",
+  water_heater: "a16205b1e17000e4",
+  range_hood: "49457fef0890d819",
+  microwave: "15ce5c54473e2263",
+  bar_counter: "8be1b6f4b6e43d54",
+  pantry: "0877daa18693e516",
+  towel_rail: "92fd119e5dd278b7",
+  wall_ac: "fe78e32c7fb53a13",
+  condenser: "a2bce459a3744e49",
+  chest_freezer: "c8eb08aa17859da9",
+  wine_fridge: "c34f9bed54f927c4",
+  plant: "ce9ce7204737403d",
+  tree: "f887e8ec3de05e29",
+  conifer: "03f9e0a75fa882ed",
+  shrub: "195a7505261a4568",
+  hedge: "caecfcf922c15af5",
+  bbq: "01f33be10b580fb2",
+  outdoor_table: "a7f2a6ee2353f792",
+  outdoor_chair: "f28b568984fe470c",
+  umbrella: "07bc8cd64dbe7a05",
+  sun_lounger: "26a16decf5516f27",
+  car: "159621d564fb5f93",
+  bicycle: "66446b4ee90f1110",
+  motorcycle: "905fb9bcda9664e2",
+  hot_tub: "a5a28732c2272e98",
+  swing: "543c6df0b77004dd",
+  trampoline: "5c1653c67d5fc407",
+  bin: "145c762b288e60d1",
+  mailbox: "ae0a90e96d7eda79",
+  ev_charger: "ca710a70e2d623bd",
+  pergola: "97c20ffeed896dac",
+  sandpit: "0851c40f7f33baa9",
+  fire_pit: "d5d058cb768d3fa5",
+  shed: "c0c1961cf0079b77",
+  clothesline: "ef7e8a07a35dd996",
+  palm: "d817b48d0f61b3aa",
+  flower_bed: "8dce1ddd53f781a1",
+  boulder: "5b847d1236171ea6",
+  picnic_table: "2355c20313fb9d7f",
+  slide: "5d05f9c90cd3be49",
+  bollard: "1c3ba870f1426c12",
+  bike_rack: "7be7fbcb99263d69",
+  raised_bed: "5ae9efdf6ad1f819",
+  pool: "e17ad6ae910f5104",
+  garden_gate: "9e7108bc4ab28e7e",
+  gazebo: "dabef80d5286e413",
+  greenhouse: "fd8c6d775420ce01",
+  climber: "62cd3b366b150259",
+  bamboo: "a42b10539b008869",
+  potted_tree: "8a9280a5e3dbe74d",
+  stepping_stones: "5057b94594f2e35a",
+  meeting_table: "572d3b724b6d588e",
+  reception_desk: "f5dc894334274721",
+  filing_cabinet: "3696a5df7cf22cd0",
+  locker: "bd5241fca752d9bb",
+  pool_table: "de10485dc1280f86",
+  treadmill: "8b8f9113dba8d3eb",
+  whiteboard: "4c06144439146854",
+  printer: "a2b641904c175fa3",
+  server_rack: "98ea372247c7ec42",
+  hospital_bed: "07dee5c1d85a3909",
+  workstation: "49bc48fe478f48b9",
+  mystery: "31568e1ef9bf32ed",
 };
 
 describe("RM9.958 a piece with no section list", () => {
   const families: Readonly<Record<string, readonly string[]>> = { ...T0_FAMILIES, mystery: ["mystery"] };
 
   it("has a pin for every family", () => {
-    expect(Object.keys(FAMILY_GLBS).sort()).toEqual(Object.keys(families).sort());
+    expect(Object.keys(FAMILY_NODES).sort()).toEqual(Object.keys(families).sort());
   });
 
   for (const [family, names] of Object.entries(families)) {
-    it(`builds ${family} byte for byte as before`, async () => {
+    it(`builds ${family} exactly as before`, () => {
       const pieces = names.flatMap((name, i) =>
         [0, 90, 180, 270].map((turn, j) => {
           const size = j < 2 ? "900x600" : "1500x700";
           return `furniture ${name} id=f${i}_${j} at (${200 + 1700 * j},${200 + 1700 * i}) size ${size} rotate ${turn}`;
         }),
       );
-      const glb = await writeGlb(buildMesh(plan(pieces.join("\n"))), { generator: GENERATOR });
-      expect(sha256(glb).slice(0, 16)).toBe(FAMILY_GLBS[family]);
+      const nodes = buildMesh(plan(pieces.join("\n"))).nodes.filter((n) => n.kind === "furniture");
+      expect(nodes).toHaveLength(pieces.length);
+      expect(sha256(JSON.stringify(nodes)).slice(0, 16)).toBe(FAMILY_NODES[family]);
     });
   }
 });

@@ -10,6 +10,7 @@
  * and the urinal.
  */
 import { MATERIAL_SLOTS } from "../materials.js";
+import { pushAll } from "../many.js";
 import type { Um } from "../scene3d/types.js";
 import {
   boxOf,
@@ -192,7 +193,7 @@ const mm = (v: Um): string => `${v / 1000} mm`;
  *
  * The heights are the caller's, never stretched or padded: a list that does not add up to `height` throws.
  * `defaults` are the details this package assumed, as ledger rows: per section, each detail as built, its
- * width and height in mm (of one door, knob or key; one that had no room is not named).
+ * width and height in mm (of one door, knob or key; one that is not drawn for want of room is not named).
  *
  * Work and output grow with the number of sections only, at most `MAX_SECTIONS`.
  */
@@ -220,7 +221,8 @@ export function sectionedCabinet(
   // The front 40 mm: 20 of panel and 20 of handle, less on a cabinet too shallow for them.
   const e = Math.min(1, D / 200);
   const [back, zf, z] = [-hd + 18 * e, hd - 40 * e, hd - 20 * e];
-  // The case and the bodies are never clipped or left out, however small: they are what closes the stack.
+  // The case and the bodies close the stack, so they skip `clipPart`: none is left out for being under 1 mm thin.
+  // One is missing only where it has no size in whole micrometres, or is a body inside the top board's height.
   const parts: Part[] = [
     ...pair(P("paint", -hw, -hw + t, -hd, z, 0, H)),
     P("paint", -hw + t, hw - t, -hd, back, 0, roof),
@@ -245,8 +247,9 @@ export function sectionedCabinet(
     for (const [name, ...ps] of front(hw - t - Math.min(2, t), y0 + 2, y1 - 2, zf, z, hd)) {
       const kept = y1 - y0 > 4 ? ps.flatMap((p) => clipPart(p, hw, hd, y0 + 2, y1 - 2) ?? []) : [];
       const one = kept[0];
-      if (!one) continue;
-      parts.push(...kept);
+      // A pane with no dark inside behind it would stand off the door: on a shallow cabinet neither is drawn.
+      if (!one || (name === "glass" && !built.window)) continue;
+      pushAll(parts, kept);
       built[name] = [round3(one.x1 - one.x0), round3(one.y1 - one.y0)];
     }
     defaults.push({ field: `front_mm(${i + 1}:${kind})`, value: built, rule: "furniture-section-front-default" });
