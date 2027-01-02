@@ -16,10 +16,12 @@
  */
 import { type Mesh3D, nameOf, type Shell } from "../mesh/types.js";
 import { validateScene3D } from "../scene3d/validate.js";
+import { maxOf } from "../many.js";
 import type { Scene3D } from "../scene3d/types.js";
 import { type GlbNode, levelNodeName } from "../glb/write.js";
 import {
   bareMeshes,
+  fileFaults,
   type FileTree,
   fileTree,
   GLB_LIMITS,
@@ -28,6 +30,7 @@ import {
   glbTooLarge,
   meshSolids,
   said,
+  TooLarge,
 } from "./glb-file.js";
 
 export type CheckId = "V-SCH-01" | "V-GEO-02" | "V-GLTF-01" | "V-GLTF-02";
@@ -105,46 +108,49 @@ export function checkShells(mesh: Mesh3D): CheckResult {
 }
 
 const NAME = /^[a-z]+:[^:/\s]+(:[^:/\s]+)?$/;
-/** An absolute path (POSIX home or root dirs, a Windows drive, a file URL): never in an output (L7). */
-const PATH_LEAK = /(?:^|["\s(])(?:\/(?:home|Users|tmp|var|root)\/|[A-Za-z]:[\\/]|file:\/\/)/;
+/** An absolute path (POSIX home or root dirs, a Windows drive or share, a file URL): never in an output (L7). */
+const PATH_LEAK = /(?:^|["\s(])(?:\/(?:home|Users|tmp|var|root)\/|[A-Za-z]:[\\/]|file:\/\/|\\\\[^\\/\s]+\\[^\\\s])/;
 /**
  * The same in the scene's name, which is the plan's own title: only what names a file or a folder. `Option A:/ sea
- * view`, `Typ C:/D:/E` and `Haus (/home/ office)` are titles. A drive needs two names after it; inside a longer
- * title, where a path is less likely, so does a home folder, and a drive its backslashes.
+ * view`, `Typ C:/D:/E` and `Haus (/home/ office)` are titles; `D:/plan.arch`, `C:\plan` and `Haus (C:/Users/me)` hold
+ * a path. After a drive's `/` one bare word is not enough (`A:/B`): a second, or a file's ending, is.
  */
 const SEG = String.raw`[^\\/:*?"<>|\s][^\\/:*?"<>|]*`;
-const ROOT = String.raw`\/(?:home|Users|tmp|var|root)\/[^\s/]`;
 const TITLE_LEAK = new RegExp(
-  String.raw`^\s*(?:file:\/\/|${ROOT}|[A-Za-z]:[\\/]+${SEG}[\\/]+[^\s\\/])|` +
-    String.raw`["\s(](?:file:\/\/|${ROOT}[^\s/]*\/[^\s/]|[A-Za-z]:\\+${SEG}\\+[^\s\\/])`,
+  String.raw`(?<![\p{L}\p{N}])(?:file:\/\/|\/(?:home|Users|tmp|var|root)\/+[^\s/]|\\\\[^\\/\s]+\\+[^\\\s]|` +
+    String.raw`[A-Za-z]:(?:\/*\\[\\/]*${SEG}|\/+${SEG}[\\/]+[^\s\\/]|\/+[^\\/:*?"<>|\s][^\\/:*?"<>|]{0,200}\.[A-Za-z]\w{0,9}(?!\w)))`,
+  "u",
 );
 /** An ISO 8601 date, with or without its time: never in what the writer stamps (plan §3.7). */
 const TIME_LEAK = /\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?/;
 
+const PATH = "the GLB's JSON carries an absolute path (plan §8.5 L7)";
+const TIME = "the GLB's asset fields carry a date or time (plan §8.5 L7)";
+
 /**
  * Why a GLB's JSON chunk is not reproducible (plan §8.5 L7); empty when it is. A path is looked
- * for anywhere, in the scene's name as `TITLE_LEAK` says, and not there when it is `title`, the name the
- * plan is known to have. A date or time only in `asset` (generator, copyright, version, its extras: what
- * the WRITER stamps), because the scene, node and `extras.archlang` text is the plan's own, and a
- * plan may well be called "Survey 2026-10-28T09:30".
+ * for anywhere. In the scene's name, the plan's own title, it is looked for as `TITLE_LEAK` says; where the plan's
+ * `title` is known the name must be that title, and then may be anything. A date or time only in `asset` (generator,
+ * copyright, version, its extras: what the WRITER stamps), because the scene, node and `extras.archlang` text is the
+ * plan's own, and a plan may well be called "Survey 2026-10-28T09:30".
  */
 export function glbLeaks(json: string, title?: string): string[] {
-  const out: string[] = [];
-  const PATH = "the GLB's JSON carries an absolute path (plan §8.5 L7)";
   let root: unknown;
   try {
     root = JSON.parse(json);
   } catch {
     // not JSON: the validator reports that; look at all of it
-    return [
-      ...(PATH_LEAK.test(json) ? [PATH] : []),
-      ...(TIME_LEAK.test(json) ? ["the GLB's asset fields carry a date or time (plan §8.5 L7)"] : []),
-    ];
+    return [...(PATH_LEAK.test(json) ? [PATH] : []), ...(TIME_LEAK.test(json) ? [TIME] : [])];
   }
+  return leaksIn(root, title);
+}
+
+/** `glbLeaks` of a chunk already parsed. */
+function leaksIn(root: unknown, title?: string): string[] {
+  const out: string[] = [];
   const { asset, scenes } = (root ?? {}) as { asset?: unknown; scenes?: unknown };
   const named = new Set<unknown>(Array.isArray(scenes) ? scenes : []);
   let leak = false;
-  let titled = false;
   // No recursion: a file's nesting is its author's.
   const stack: unknown[] = [root];
   while (stack.length > 0) {
@@ -152,18 +158,22 @@ export function glbLeaks(json: string, title?: string): string[] {
     if (typeof v === "string") leak ||= PATH_LEAK.test(v);
     else if (typeof v === "object" && v !== null) {
       for (const [k, x] of Object.entries(v)) {
-        if (k === "name" && typeof x === "string" && named.has(v)) titled ||= x !== title && TITLE_LEAK.test(x);
-        else {
-          leak ||= PATH_LEAK.test(k);
-          stack.push(x);
-        }
+        if (k === "name" && typeof x === "string" && named.has(v)) continue;
+        leak ||= PATH_LEAK.test(k);
+        stack.push(x);
       }
     }
   }
   if (leak) out.push(PATH);
-  if (titled) out.push("the GLB's scene name, the plan's title, is or holds an absolute path (plan §8.5 L7)");
-  if (TIME_LEAK.test(JSON.stringify(asset ?? null)))
-    out.push("the GLB's asset fields carry a date or time (plan §8.5 L7)");
+  const names = [...named].map((s) => {
+    const name = (s as { name?: unknown } | null)?.name;
+    return typeof name === "string" ? name : "";
+  });
+  if (title === undefined) {
+    if (names.some((name) => TITLE_LEAK.test(name)))
+      out.push("the GLB's scene name, the plan's title, is or holds an absolute path (plan §8.5 L7)");
+  } else if (names.some((name) => name !== title)) out.push("the GLB's scene name is not the plan's title");
+  if (TIME_LEAK.test(JSON.stringify(asset ?? null))) out.push(TIME);
   return out;
 }
 
@@ -266,10 +276,14 @@ export async function checkValidator(glb: Uint8Array, maxIssues = 0): Promise<Ch
  * that mesh a material. The building's nodes share one origin (`placement`, `glb/write.ts`), so one moved alone shows.
  */
 export function checkPlacing(tree: FileTree, parts: GlbParts): string[] {
-  const bad: string[] = [];
+  const bad = fileFaults(parts);
   if (tree.groups.length === 0) bad.push("the file has no storey");
+  const moved = (name: string, by: readonly string[]): void => {
+    if (by.length > 0) bad.push(`${name} carries ${by.map((x) => said(x)).join(", ")}, which can move or hide it`);
+  };
   for (const g of tree.groups) {
     const name = `group "${said(g.name)}"`;
+    moved(name, g.moves);
     if (g.moved) bad.push(`${name} is moved, turned or scaled`);
     if (g.mesh) bad.push(`${name} has a mesh of its own`);
     if (g.children === 0) bad.push(`${name} has no nodes`);
@@ -284,10 +298,11 @@ export function checkPlacing(tree: FileTree, parts: GlbParts): string[] {
   const place = (n: FileTree["nodes"][number]): string => n.translation.slice(0, 3).join(",");
   const fixed = (n: FileTree["nodes"][number]): boolean => n.extras.kind !== "furniture";
   for (const n of tree.nodes) if (fixed(n)) places.set(place(n), (places.get(place(n)) ?? 0) + 1);
-  const most = Math.max(0, ...[...places.values()]);
+  const most = maxOf([...places.values()]);
   const home = [...places].find(([, c]) => c === most)?.[0];
   for (const n of tree.nodes) {
     const name = `node "${said(n.key)}"`;
+    moved(name, n.moves);
     if (!n.direct) bad.push(`${name} is not directly under its storey`);
     if (!levelIs(n.extras.level, n.group)) bad.push(`${name}: extras.archlang says level ${said(n.extras.level)}`);
     if (n.turned) bad.push(`${name} is turned or scaled`);
@@ -301,42 +316,94 @@ export function checkPlacing(tree: FileTree, parts: GlbParts): string[] {
 }
 
 /**
- * For a file with no plan beside it: an opening and no wall at all. One wall can be cut away whole by its opening,
- * so a single absent host is no fault the file shows.
+ * For a file with no plan beside it: the openings whose wall is not in the file. A window with its sill piece or its
+ * board shows that the wall under it was built (both lie on it, and an opening that overlaps another gets neither, so
+ * nothing else opens the wall there). Any other opening can have taken its whole wall away, as a door as wide and as
+ * high as its wall does, and the file cannot say which it was.
  */
-function wallsGone(nodes: FileTree["nodes"]): string[] {
-  const hosted = nodes.find((n) => typeof n.extras.host === "string");
-  if (!hosted || nodes.some((n) => n.extras.kind === "wall")) return [];
-  return [`node "${said(hosted.key)}" stands in a wall and the file has no wall`];
+function wallsGone(nodes: FileTree["nodes"]): { bad: string[]; notRun: NotRun[] } {
+  const wall = (n: FileTree["nodes"][number], id: unknown): string => JSON.stringify([n.group, id]);
+  const walls = new Set(nodes.filter((n) => n.extras.kind === "wall").map((n) => wall(n, n.extras.id)));
+  const gone = new Map<string, { first: FileTree["nodes"][number]; shown: boolean }>();
+  for (const n of nodes) {
+    if (typeof n.extras.host !== "string") continue;
+    const key = wall(n, n.extras.host);
+    if (walls.has(key)) continue;
+    const shown = n.extras.kind === "window" && (n.extras.part === "sill" || n.extras.part === "board");
+    const g = gone.get(key);
+    if (!g) gone.set(key, { first: n, shown });
+    else if (shown && !g.shown) gone.set(key, { first: n, shown });
+  }
+  const all = [...gone.values()];
+  const bad = all
+    .filter((g) => g.shown)
+    .map((g) => `node "${said(g.first.key)}" stands on wall "${said(g.first.extras.host)}", which is not in the file`);
+  const open = all.filter((g) => !g.shown);
+  const one = open[0]?.first;
+  return {
+    bad,
+    notRun: one
+      ? [
+          {
+            id: "V-GLTF-02",
+            what: `whether ${open.length} ${open.length === 1 ? "wall is" : "walls are"} missing: "${said(one.extras.host)}" of node "${said(one.key)}" ${open.length === 1 ? "is" : "and others are"} not in the file`,
+            reason: "an opening as wide and as high as its wall leaves no wall, and no plan was given",
+          },
+        ]
+      : [],
+  };
 }
 
 const levelIs = (level: unknown, group: string): boolean =>
   typeof level === "number" && Number.isInteger(level) && levelNodeName(level) === group;
 
 /** V-GEO-02 over the solids read back from a GLB: every node's closed, facing out and of positive volume. */
-export function checkSolids(tree: FileTree, parts: GlbParts): CheckResult {
+export function checkSolids(tree: FileTree, parts: GlbParts): { check: CheckResult; notRun: NotRun[] } {
   const solids = meshSolids(parts);
   const bad: string[] = [];
+  const skipped = new Map<string, { first: string; nodes: number }>();
   let shells = 0;
+  let flatShells = 0;
   for (const n of tree.nodes) {
     const m = n.mesh === undefined ? undefined : solids[n.mesh];
     if (!m) continue; // no mesh: V-GLTF-02 says so
     shells += m.closed;
+    flatShells += m.flat;
     const name = said(n.key);
-    if (m.unread) bad.push(`${name}: cannot be read (${m.unread})`);
+    if (m.skipped) {
+      const s = skipped.get(m.skipped);
+      if (s) s.nodes++;
+      else skipped.set(m.skipped, { first: name, nodes: 1 });
+    }
+    if (m.fault) bad.push(`${name}: cannot be read (${m.fault})`);
     if (m.open > 0) bad.push(`${name}: ${m.open} open edges`);
     if (m.inward > 0) bad.push(`${name}: ${m.inward} of ${m.closed} shells inside out`);
     // The exporter counts the faces single precision flattened on the node (`float32LostFaces`).
-    if (m.flat > 0 && !(Number(n.extras.float32LostFaces) > 0)) bad.push(`${name}: ${m.flat} faces enclose no volume`);
+    const excused = Number(n.extras.float32LostFaces) > 0;
+    if (m.flat > 0 && !excused) bad.push(`${name}: ${m.flat} shells enclose no volume`);
+    if (m.closed === 0 && !m.fault && !m.open && !m.skipped && (m.flat === 0 || excused))
+      bad.push(`${name}: no closed shell`);
   }
-  return { id: "V-GEO-02", ok: bad.length === 0, failures: capped(bad), facts: { shells } };
+  return {
+    check: {
+      id: "V-GEO-02",
+      ok: bad.length === 0,
+      failures: capped(bad),
+      facts: { shells, ...(flatShells ? { flatShells } : {}) },
+    },
+    notRun: [...skipped].map(([why, s]) => ({
+      id: "V-GEO-02" as const,
+      what: `the shells of ${s.nodes === 1 ? "one node" : `${s.nodes} nodes, the first`} "${s.first}"`,
+      reason: why,
+    })),
+  };
 }
 
-function checkNodes(tree: FileTree, parts: GlbParts, json: string, mesh?: Mesh3D): CheckResult {
+function checkNodes(tree: FileTree, parts: GlbParts, mesh?: Mesh3D, more: readonly string[] = []): CheckResult {
   const groups = tree.groups.map((g) => g.name);
   const naming = checkNaming(tree.nodes, groups, mesh);
-  const more = [...checkPlacing(tree, parts), ...(mesh ? [] : wallsGone(tree.nodes)), ...glbLeaks(json, mesh?.name)];
-  return { ...naming, ok: naming.ok && more.length === 0, failures: [...naming.failures, ...capped(more)] };
+  const rest = [...checkPlacing(tree, parts), ...more, ...leaksIn(parts.json, mesh?.name)];
+  return { ...naming, ok: naming.ok && rest.length === 0, failures: [...naming.failures, ...capped(rest)] };
 }
 
 /** What a GLB alone cannot answer. */
@@ -346,6 +413,21 @@ const PLAN_ONLY: readonly NotRun[] = [
     id: "V-GLTF-02",
     what: "the nodes and their places against the plan: a wall left out, or one whose corners were moved, is not seen",
     reason: "no plan was given; build the plan again and compare the two files",
+  },
+  {
+    id: "V-GEO-02",
+    what: "how many shells a node should have: one left out is not seen",
+    reason: "the file does not say how many it was written with",
+  },
+  {
+    id: "V-GEO-02",
+    what: "the normals a viewer shades by: turned round, they are not seen",
+    reason: "a face's side is read from the order of its corners",
+  },
+  {
+    id: "V-GLTF-02",
+    what: "which material a part has: a wrong one is not seen",
+    reason: "only that it has one is read",
   },
 ];
 
@@ -368,7 +450,7 @@ const TOO_LARGE = "the file is too large";
 /** The report on a GLB of more bytes than the checks read, or nothing: asked before the file is read, too. */
 export const glbOversize = (bytes: number): GlbReport | undefined =>
   bytes > GLB_LIMITS.bytes
-    ? unread(`the GLB is ${bytes} bytes; the checks read at most ${GLB_LIMITS.bytes}`, TOO_LARGE)
+    ? unread(`the GLB is over ${GLB_LIMITS.bytes} bytes, the most the checks read`, TOO_LARGE)
     : undefined;
 
 /**
@@ -381,17 +463,23 @@ export async function checkGlbFile(glb: Uint8Array): Promise<GlbReport> {
   let valid: CheckResult;
   let parts: GlbParts;
   try {
-    parts = glbParts(glb);
+    parts = glbParts(glb, GLB_LIMITS.json);
     const large = glbTooLarge(parts);
     if (large) return unread(large, TOO_LARGE);
     valid = await checkValidator(glb, 10_000);
   } catch (e) {
-    return unread(said((e as Error).message, 400), "the file cannot be read");
+    return unread(said((e as Error).message, 400), e instanceof TooLarge ? TOO_LARGE : "the file cannot be read");
   }
-  if (!valid.ok) return unread(valid, "the file is not valid glTF");
+  // Warnings alone fail the check, and the rest can still be read.
+  if (valid.facts?.errors !== 0) return unread(valid, "the file is not valid glTF");
   try {
     const tree = fileTree(parts);
-    return { checks: [checkSolids(tree, parts), valid, checkNodes(tree, parts, glbJson(glb))], notRun: [...PLAN_ONLY] };
+    const solids = checkSolids(tree, parts);
+    const gone = wallsGone(tree.nodes);
+    return {
+      checks: [valid, checkNodes(tree, parts, undefined, gone.bad), solids.check],
+      notRun: [...PLAN_ONLY, ...gone.notRun, ...solids.notRun],
+    };
   } catch (e) {
     return unread(said((e as Error).message, 400), "the file cannot be read");
   }
@@ -401,5 +489,5 @@ export async function checkGlbFile(glb: Uint8Array): Promise<GlbReport> {
 export async function checkGlb(glb: Uint8Array, mesh?: Mesh3D): Promise<CheckResult[]> {
   if (!mesh) return (await checkGlbFile(glb)).checks;
   const parts = glbParts(glb);
-  return [await checkValidator(glb), checkNodes(fileTree(parts), parts, glbJson(glb), mesh)];
+  return [await checkValidator(glb), checkNodes(fileTree(parts), parts, mesh)];
 }

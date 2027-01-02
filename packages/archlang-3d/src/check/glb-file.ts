@@ -13,6 +13,8 @@
 export const GLB_LIMITS = {
   /** The whole file, bytes. */
   bytes: 256 * 1024 * 1024,
+  /** Its JSON chunk alone, asked before it is parsed: parsed, a byte of it costs many. */
+  json: 16 * 1024 * 1024,
   nodes: 100_000,
   /** Elements of all accessors together: a vertex, a normal, an index each count one. */
   elements: 12_000_000,
@@ -50,12 +52,17 @@ export interface GlbParts {
   bin: Uint8Array;
 }
 
-/** The two chunks of a GLB. Throws a plain message on bytes that are none. */
-export function glbParts(glb: Uint8Array): GlbParts {
+/** A GLB the checks do not read for its size, not for what it is. */
+export class TooLarge extends Error {}
+
+/** The two chunks of a GLB. Throws a plain message on bytes that are none, or on a JSON chunk over `most` bytes. */
+export function glbParts(glb: Uint8Array, most = Number.POSITIVE_INFINITY): GlbParts {
   const view = new DataView(glb.buffer, glb.byteOffset, glb.byteLength);
   if (glb.byteLength < 20 || view.getUint32(0, true) !== MAGIC) throw new Error("not a GLB (no glTF magic)");
-  const end = 20 + view.getUint32(12, true);
+  const length = view.getUint32(12, true);
+  const end = 20 + length;
   if (end > glb.byteLength) throw new Error("the GLB ends inside its JSON chunk");
+  if (length > most) throw new TooLarge(`the GLB's JSON chunk is ${length} bytes; the checks read at most ${most}`);
   let json: unknown;
   try {
     json = JSON.parse(new TextDecoder().decode(glb.subarray(20, end)));
@@ -114,6 +121,8 @@ export interface FileNode {
   translation: readonly number[];
   /** A rotation, a scale or a matrix that is not the identity. */
   turned: boolean;
+  /** What else could put the node, or its shape, somewhere else than it says: a skin, an extension. */
+  moves: string[];
 }
 
 export interface FileGroup {
@@ -122,6 +131,7 @@ export interface FileGroup {
   moved: boolean;
   mesh: boolean;
   children: number;
+  moves: string[];
 }
 
 export interface FileTree {
@@ -140,6 +150,29 @@ const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const facts = (n: Obj): Obj => (isObj(n.extras) && isObj(n.extras.archlang) ? n.extras.archlang : {});
 const turned = (n: Obj): boolean =>
   !same(n.rotation, [0, 0, 0, 1]) || !same(n.scale, [1, 1, 1]) || !same(n.matrix, IDENTITY);
+
+/** The exporter writes no extension and no skin on a node: one can move, repeat or hide what the node holds. */
+const moves = (n: Obj): string[] => [
+  ...(n.skin === undefined ? [] : ["a skin"]),
+  ...(n.weights === undefined ? [] : ["morph weights"]),
+  ...(isObj(n.extensions) ? Object.keys(n.extensions).slice(0, 4) : []),
+];
+
+/** What moves things for the whole file, as `moves` for a node; and the scene a viewer opens, when it is not the one. */
+export function fileFaults({ json }: GlbParts): string[] {
+  const bad: string[] = [];
+  const scenes = list(json.scenes);
+  if (scenes.length !== 1) bad.push(`the file has ${scenes.length} scenes, not one`);
+  if (json.scene !== 0) bad.push("the file's one scene is not its default scene");
+  if (list(json.animations).length > 0) bad.push("the file has animations: its nodes do not stay where they are");
+  if (list(json.skins).length > 0) bad.push("the file has skins: its shapes do not stay as they are");
+  const morphs = list(json.meshes).filter(
+    (m) => isObj(m) && (m.weights !== undefined || list(m.primitives).some((p) => isObj(p) && p.targets !== undefined)),
+  ).length;
+  if (morphs > 0) bad.push(`${morphs} ${morphs === 1 ? "mesh has" : "meshes have"} morph targets`);
+  for (const s of scenes) if (isObj(s) && isObj(s.extensions)) bad.push("the scene carries an extension");
+  return bad;
+}
 
 /** Every scene's groups and the nodes below them, depth first in file order (as `readGlbNodes`), each node once. */
 export function fileTree({ json }: GlbParts): FileTree {
@@ -168,6 +201,7 @@ export function fileTree({ json }: GlbParts): FileTree {
         moved: turned(group) || !same(group.translation, ZERO),
         mesh: group.mesh !== undefined,
         children: list(group.children).length,
+        moves: moves(group),
       });
       const stack = list(group.children)
         .map((i) => ({ i, direct: true }))
@@ -185,6 +219,7 @@ export function fileTree({ json }: GlbParts): FileTree {
           direct: next.direct,
           translation: same(n.translation, ZERO) ? ZERO : (list(n.translation) as number[]),
           turned: turned(n),
+          moves: moves(n),
         });
         const below = list(n.children);
         for (let k = below.length - 1; k >= 0; k--) stack.push({ i: below[k], direct: false });
@@ -208,22 +243,34 @@ export function bareMeshes({ json }: GlbParts): Map<number, { bare: number; all:
 
 const WIDTH: Record<number, number> = { 5121: 1, 5123: 2, 5125: 4, 5126: 4 };
 
-/** An accessor's numbers as the exporter writes them (plain, in the binary chunk), or why they cannot be read. */
-function numbers({ json, bin }: GlbParts, index: unknown, type: "VEC3" | "SCALAR"): Float64Array | string {
+/** Why a stream was not read: `fault` is the file's, and without it the file is valid in a form not read here. */
+interface Unread {
+  why: string;
+  fault: boolean;
+}
+const other = (why: string): Unread => ({ why, fault: false });
+const fault = (why: string): Unread => ({ why, fault: true });
+
+/** An accessor's numbers as the exporter writes them (plain, in the binary chunk), or why they were not read. */
+function numbers({ json, bin }: GlbParts, index: unknown, type: "VEC3" | "SCALAR"): Float64Array | Unread {
   const a = at(json.accessors, index);
   const n = count(a?.count);
-  if (!a || n === 0) return "no data";
-  if (a.sparse !== undefined || a.normalized === true || a.type !== type) return "not stored as plain numbers";
+  if (!a || n === 0) return fault("no data");
+  if (a.sparse !== undefined) return other("stored sparsely");
+  if (a.normalized === true || a.type !== type) return other("not stored as plain numbers");
   const code = a.componentType as number;
   const width = WIDTH[code];
-  if (!width || (type === "VEC3") !== (code === 5126)) return "not stored as plain numbers";
+  if (!width || (type === "VEC3") !== (code === 5126)) return other("not stored as plain numbers");
   const v = at(json.bufferViews, a.bufferView);
   const b = at(json.buffers, v?.buffer);
-  if (!v || !b || v.buffer !== 0 || b.uri !== undefined) return "not in the file";
+  // An accessor of no view is all zeros: nothing is stored.
+  if (!v || !b) return fault("no data");
+  if (v.extensions !== undefined) return other("compressed");
+  if (v.buffer !== 0 || b.uri !== undefined) return other("not in the binary chunk");
   const per = type === "VEC3" ? 3 : 1;
   const stride = count(v.byteStride) || per * width;
   const start = count(v.byteOffset) + count(a.byteOffset);
-  if (start + (n - 1) * stride + per * width > bin.byteLength) return "past the end of the file";
+  if (start + (n - 1) * stride + per * width > bin.byteLength) return fault("past the end of the file");
   const view = new DataView(bin.buffer, bin.byteOffset, bin.byteLength);
   const out = new Float64Array(n * per);
   for (let i = 0; i < n; i++) {
@@ -273,33 +320,35 @@ function welded(p: Float64Array): Float64Array {
 }
 
 export interface MeshSolids {
-  /** Closed pieces found. */
+  /** Closed pieces that hold a volume, whichever way they face. */
   closed: number;
   /** Edges with no matching reverse edge. */
   open: number;
   /** Closed pieces whose faces point in. */
   inward: number;
-  /** Faces left that hold no volume: a solid pressed flat. */
+  /** Closed pieces that hold no volume: a solid pressed flat, or to a point. */
   flat: number;
-  /** Why a primitive could not be read. */
-  unread?: string;
+  /** What is wrong with a stream that could not be read. */
+  fault?: string;
+  /** Why a part was not looked at, though nothing is wrong with it: a form the exporter does not write. */
+  skipped?: string;
 }
 
 /**
  * The solids of each mesh. A primitive's triangles keep the order of the closed shells they were written from
  * (`glb/write.ts`), so a piece ends where every edge so far has met its reverse, and each piece is measured alone:
- * one turned inside out is not hidden by a larger one beside it. Merging corners at one place keeps a closed
- * surface closed, so single-precision rounding opens nothing.
+ * one turned inside out or pressed flat is not hidden by a larger one beside it. Merging corners at one place keeps
+ * a closed surface closed, so single-precision rounding opens nothing.
  */
 export function meshSolids(parts: GlbParts): MeshSolids[] {
   // Streams are shared between primitives: each is read and welded once.
-  const streams = new Map<unknown, { p: Float64Array; ids: Float64Array } | string>();
-  const indexes = new Map<unknown, Float64Array | string>();
+  const streams = new Map<unknown, { p: Float64Array; ids: Float64Array } | Unread>();
+  const indexes = new Map<unknown, Float64Array | Unread>();
   const positions = (i: unknown) => {
     let s = streams.get(i);
     if (s === undefined) {
       const p = numbers(parts, i, "VEC3");
-      s = typeof p === "string" ? `positions ${p}` : { p, ids: welded(p) };
+      s = "why" in p ? { ...p, why: `positions ${p.why}` } : { p, ids: welded(p) };
       streams.set(i, s);
     }
     return s;
@@ -308,7 +357,7 @@ export function meshSolids(parts: GlbParts): MeshSolids[] {
     let s = indexes.get(i);
     if (s === undefined) {
       const p = numbers(parts, i, "SCALAR");
-      s = typeof p === "string" ? `indices ${p}` : p;
+      s = "why" in p ? { ...p, why: `indices ${p.why}` } : p;
       indexes.set(i, s);
     }
     return s;
@@ -322,8 +371,8 @@ export function meshSolids(parts: GlbParts): MeshSolids[] {
       known.set(key, one);
       const s = positions(position);
       const ix = indices === undefined ? undefined : corners(indices);
-      if (typeof s === "string") one.unread = s;
-      else if (typeof ix === "string") one.unread = ix;
+      if ("why" in s) note(one, s);
+      else if (ix && "why" in ix) note(one, ix);
       else solidsOf(s.p, s.ids, ix, one);
     }
     return one;
@@ -333,7 +382,12 @@ export function meshSolids(parts: GlbParts): MeshSolids[] {
     for (const prim of list(isObj(m) ? m.primitives : undefined)) {
       if (!isObj(prim)) continue;
       if (prim.mode !== undefined && prim.mode !== 4) {
-        out.unread = "it is not drawn as triangles";
+        out.skipped = "not drawn as single triangles";
+        continue;
+      }
+      // Another form of the same shape may be the one a viewer draws.
+      if (isObj(prim.extensions)) {
+        out.skipped = "drawn through an extension";
         continue;
       }
       const one = solids(prim);
@@ -341,13 +395,18 @@ export function meshSolids(parts: GlbParts): MeshSolids[] {
       out.open += one.open;
       out.inward += one.inward;
       out.flat += one.flat;
-      if (one.unread) out.unread = one.unread;
+      if (one.fault) out.fault = one.fault;
+      if (one.skipped) out.skipped = one.skipped;
     }
     return out;
   });
 }
 
 const none = (): MeshSolids => ({ closed: 0, open: 0, inward: 0, flat: 0 });
+const note = (out: MeshSolids, u: Unread): void => {
+  if (u.fault) out.fault = u.why;
+  else out.skipped = u.why;
+};
 
 function solidsOf(p: Float64Array, ids: Float64Array, ix: Float64Array | undefined, out: MeshSolids): void {
   const n = ids.length;
@@ -365,18 +424,16 @@ function solidsOf(p: Float64Array, ids: Float64Array, ix: Float64Array | undefin
   let area = 0; // twice
   let reach = 0;
   let from = -1;
-  let faces = 0;
   const reset = (): void => {
     volume = 0;
     area = 0;
     reach = 0;
     from = -1;
-    faces = 0;
   };
   for (let t = 0; t + 2 < total; t += 3) {
     const v = [0, 1, 2].map((k) => (ix ? (ix[t + k] as number) : t + k)) as [number, number, number];
     if (v.some((i) => i >= n)) {
-      out.unread = "an index names no vertex";
+      out.fault = "an index names no vertex";
       return;
     }
     if (from < 0) from = 3 * v[0];
@@ -389,24 +446,20 @@ function solidsOf(p: Float64Array, ids: Float64Array, ix: Float64Array | undefin
     volume += (a[0] as number) * f[0] + (a[1] as number) * f[1] + (a[2] as number) * f[2];
     area += Math.sqrt(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
     for (const i of v) for (let k = 0; k < 3; k++) reach = Math.max(reach, Math.abs(p[3 * i + k] as number));
-    faces++;
     const [x, y, z] = v.map((i) => ids[i] as number) as [number, number, number];
     edge(x, y);
     edge(y, z);
     edge(z, x);
     if (edges.size > GLB_LIMITS.openEdges) break;
     if (edges.size > 0) continue;
-    if (volume > 0) {
-      out.closed++;
-      reset();
-    } else if (volume < -3 * area * reach * 2 ** -23) {
+    if (volume < -3 * area * reach * 2 ** -23) {
       // Further in than single precision can carry a thin piece's faces.
       out.closed++;
       out.inward++;
-      reset();
-    }
-    // Else a closed piece of no volume (two faces that met by rounding): it belongs with what follows.
+    } else if (volume > area * reach * 1e-12) out.closed++;
+    // Under what the products themselves round to, or a hair inside out: no volume either way.
+    else out.flat++;
+    reset();
   }
   out.open += edges.size;
-  if (edges.size === 0 && area > 0) out.flat += faces;
 }

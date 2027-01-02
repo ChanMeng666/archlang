@@ -1,15 +1,16 @@
 /**
  * `archlang3d check model.glb` (card RM9.983): a GLB with no plan beside it is checked by what it holds. Every row of
- * the report's table is here, each made from studio's own GLB; the one row only the plan can answer (corners moved
- * together) is held to the report's "not run". Then the title that looks like a path, and the wall material's row.
+ * HUNT-61's table for F3 is here under its own words ("row: …"), each made from studio's own GLB; what only the plan
+ * can answer (a wall's corners moved together) is held to the report's "not run". Then the title that looks like a path, and the wall material's row.
  */
-import { mkdtempSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import { closeSync, mkdtempSync, openSync, rmSync, truncateSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Accessor, type Document, type Node, WebIO } from "@gltf-transform/core";
+import { type Accessor, type Document, type Node, type Primitive, VertexLayout, WebIO } from "@gltf-transform/core";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { fileTree, GLB_LIMITS, glbParts, glbTooLarge, meshSolids, said } from "../src/check/glb-file.js";
 import { checkPlacing, checkSolids } from "../src/check/verify.js";
+import { readBounded } from "../src/cli/commands.js";
 import { main } from "../src/cli/run.js";
 import { adaptPlan, buildMesh } from "../src/index.js";
 import { checkGlb, checkGlbFile, glbJson, glbLeaks, glbOmissions, writeGlb } from "../src/node.js";
@@ -49,9 +50,12 @@ beforeAll(async () => {
 });
 
 /** studio's GLB after `change`, every failure of its checks by id. */
-async function changed(change: (doc: Document, by: (kind: string) => Node[]) => void) {
-  const io = new WebIO();
-  const doc = await io.readBinary(studio);
+async function changed(
+  change: (doc: Document, by: (kind: string) => Node[]) => void,
+  { from = studio, layout = VertexLayout.INTERLEAVED }: { from?: Uint8Array; layout?: VertexLayout } = {},
+) {
+  const io = new WebIO().setVertexLayout(layout);
+  const doc = await io.readBinary(from);
   change(doc, (kind) =>
     doc
       .getRoot()
@@ -62,6 +66,39 @@ async function changed(change: (doc: Document, by: (kind: string) => Node[]) => 
   const failures = (id: string) => r.checks.find((c) => c.id === id)?.failures ?? [];
   return { ...r, failures, geo: failures("V-GEO-02").join("\n"), nodes: failures("V-GLTF-02").join("\n") };
 }
+/** studio's GLB with its JSON chunk changed by hand: what the library cannot write. */
+function edited(change: (json: any) => void, from = studio): Uint8Array {
+  const b = Buffer.from(from);
+  const end = 20 + b.readUInt32LE(12);
+  const json = JSON.parse(b.toString("utf8", 20, end));
+  change(json);
+  return pack(json, b.subarray(end));
+}
+/** A GLB of this JSON, and of a whole binary chunk when there is one. */
+function pack(json: unknown, rest: Uint8Array = new Uint8Array(0)): Uint8Array {
+  const text = Buffer.from(typeof json === "string" ? json : JSON.stringify(json));
+  const body = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, " ")]);
+  const head = Buffer.alloc(20);
+  head.write("glTF", 0, "latin1");
+  for (const [at, v] of [
+    [4, 2],
+    [8, 20 + body.length + rest.length],
+    [12, body.length],
+    [16, 0x4e4f534a],
+  ] as const)
+    head.writeUInt32LE(v, at);
+  return new Uint8Array(Buffer.concat([head, body, rest]));
+}
+const failuresOf = async (glb: Uint8Array) => (await checkGlbFile(glb)).checks.flatMap((c) => c.failures);
+/** Every corner of the node's parts moved by `to`, in streams of its own. */
+const reshape = (n: Node, to: (v: number, axis: number, corner: number) => number) => {
+  for (const p of n.getMesh()?.listPrimitives() ?? []) {
+    const own = (p.getAttribute("POSITION") as Accessor).clone();
+    own.setArray((own.getArray() as Float32Array).map((v, i) => to(v, i % 3, Math.floor(i / 3))));
+    p.setAttribute("POSITION", own);
+  }
+};
+
 /** The node's index streams, each made its own first: the writer shares equal streams between nodes. */
 const indices = (n: Node) =>
   (n.getMesh()?.listPrimitives() ?? []).map((p) => {
@@ -74,17 +111,43 @@ const turnOver = (n: Node) => {
 };
 
 describe("check model.glb reads the model back", () => {
-  it("passes studio re-saved by another writer, and says what it did not look at", async () => {
-    const r = await changed(() => {});
-    expect(r.checks.map((c) => [c.id, c.ok, c.failures])).toEqual([
-      ["V-GEO-02", true, []],
-      ["V-GLTF-01", true, []],
-      ["V-GLTF-02", true, []],
-    ]);
-    expect(r.notRun.map((n) => n.id)).toEqual(["V-SCH-01", "V-GLTF-02"]);
+  it("passes studio, and studio saved again with each stream stored apart, and says what it did not look at", async () => {
+    const apart = await changed(() => {}, { layout: VertexLayout.SEPARATE });
+    for (const r of [await checkGlbFile(studio), apart]) {
+      expect(r.checks.map((c) => [c.id, c.ok, c.failures])).toEqual([
+        ["V-GLTF-01", true, []],
+        ["V-GLTF-02", true, []],
+        ["V-GEO-02", true, []],
+      ]);
+      expect(r.notRun.map((n) => [n.id, n.what.split(":")[0]])).toEqual([
+        ["V-SCH-01", "the Scene3D against its schema"],
+        ["V-GLTF-02", "the nodes and their places against the plan"],
+        ["V-GEO-02", "how many shells a node should have"],
+        ["V-GEO-02", "the normals a viewer shades by"],
+        ["V-GLTF-02", "which material a part has"],
+      ]);
+    }
   });
 
-  it("half of one wall's triangles deleted", async () => {
+  it("what it says it does not see, it does not fail: normals turned round, a wrong material, a shell left out", async () => {
+    const normals = await changed((_, by) => {
+      for (const p of by("wall").flatMap((n) => n.getMesh()?.listPrimitives() ?? [])) {
+        const own = (p.getAttribute("NORMAL") as Accessor).clone();
+        p.setAttribute("NORMAL", own.setArray((own.getArray() as Float32Array).map((v) => -v)));
+      }
+    });
+    expect(normals.checks.flatMap((c) => c.failures)).toEqual([]);
+    const glass = await changed((doc, by) => {
+      const m = doc
+        .getRoot()
+        .listMaterials()
+        .find((x) => x.getName() === "window:glass");
+      for (const p of by("wall").flatMap((n) => n.getMesh()?.listPrimitives() ?? [])) p.setMaterial(m ?? null);
+    });
+    expect(glass.checks.flatMap((c) => c.failures)).toEqual([]);
+  });
+
+  it("row: half of one wall's triangles deleted", async () => {
     const r = await changed((_, by) => {
       const a = indices(by("wall")[0] as Node)[0];
       const all = a?.getArray() as Uint16Array;
@@ -93,7 +156,7 @@ describe("check model.glb reads the model back", () => {
     expect(r.geo).toMatch(/^L1\/wall:\S+: \d+ open edges$/);
   });
 
-  it("walls turned inside out, all or one, and furniture of many small shells", async () => {
+  it("row: all walls turned inside out; and one wall, and one piece of furniture", async () => {
     const all = await changed((_, by) => by("wall").forEach(turnOver));
     expect(all.failures("V-GEO-02")).toHaveLength(4);
     expect(all.failures("V-GEO-02").every((f) => f.includes("inside out"))).toBe(true);
@@ -103,18 +166,78 @@ describe("check model.glb reads the model back", () => {
     expect(piece.geo).toMatch(/^L1\/furniture:\S+: \d+ of \d+ shells inside out$/);
   });
 
-  it("a solid pressed flat", async () => {
-    const r = await changed((_, by) => {
-      const n = by("slab")[0] as Node;
-      for (const p of n.getMesh()?.listPrimitives() ?? []) {
-        const a = p.getAttribute("POSITION");
-        a?.setArray((a.getArray() as Float32Array).map((v, i) => (i % 3 === 1 ? 0 : v)));
-      }
+  it("a model pressed to a plane or to a point, one node or all, and one shell of several", async () => {
+    const all = await changed((doc) => {
+      for (const n of doc.getRoot().listNodes()) reshape(n, () => 0);
     });
-    expect(r.geo).toMatch(/slab\S*: \d+ faces enclose no volume/);
+    expect(all.checks.find((c) => c.id === "V-GEO-02")).toMatchObject({ ok: false, facts: { shells: 0 } });
+    const slab = await changed((_, by) => reshape(by("slab")[0] as Node, (v, k) => (k === 1 ? 0 : v)));
+    expect(slab.geo).toMatch(/^L1\/slab\S*: \d+ shells enclose no volume$/);
+    const shells = Number((await checkGlbFile(studio)).checks.find((c) => c.id === "V-GEO-02")?.facts?.shells);
+    for (const press of ["plane", "point"]) {
+      const one = await changed((_, by) => {
+        const wall = by("wall")[0] as Node;
+        const part = wall.getMesh()?.listPrimitives()[0] as Primitive;
+        const at = part.getAttribute("POSITION") as Accessor;
+        const where = (v: number) => at.getElement(v, []).join();
+        // The vertices of its first shell: triangles up to where each edge, by its ends, has met its reverse.
+        const own = new Set<number>();
+        const open = new Set<string>();
+        const ix = part.getIndices()?.getArray() as Uint16Array;
+        for (let t = 0; t < ix.length && (t === 0 || open.size > 0); t += 3)
+          for (const k of [0, 1, 2]) {
+            const [a, b] = [ix[t + k] as number, ix[t + ((k + 1) % 3)] as number];
+            own.add(a);
+            if (!open.delete(`${where(b)}>${where(a)}`)) open.add(`${where(a)}>${where(b)}`);
+          }
+        expect(own.size).toBeLessThan(at.getCount());
+        const first = at.getElement(ix[0] as number, []);
+        reshape(wall, (v, k, c) => (own.has(c) && (press === "point" || k === 1) ? Number(first[k]) : v));
+      });
+      const check = one.checks.find((c) => c.id === "V-GEO-02");
+      expect(one.geo, press).toMatch(/^L1\/wall:\S+: \d+ shells enclose no volume$/);
+      expect(check?.facts?.shells, press).toBe(shells - 1);
+    }
   });
 
-  it("one wall moved 5 m on two axes: by its node a failure; by its corners left to the plan, and said", async () => {
+  it("a node whose part has no triangles left", async () => {
+    const r = await changed((_, by) => {
+      for (const a of indices(by("slab")[0] as Node)) a.setArray(new Uint16Array([0, 0, 0]));
+    });
+    expect(r.geo).toMatch(/^L1\/slab\S*: /);
+  });
+
+  it("excuses a flat shell only on a node that says single precision flattened it, and not one with nothing left", async () => {
+    const { mesh } = built(`plan "Long" {
+      wall id=w exterior thickness 200 { (-33000000,0) (33000000,0) }
+      window on w at 501 width 1000
+      window on w at 65999499 width 1000
+    }`);
+    const glb = await writeGlb(mesh);
+    const r = await checkGlbFile(glb);
+    expect(r.checks.find((c) => c.id === "V-GLTF-02")?.facts?.float32LostFaces).toBe(12);
+    expect(r.checks.flatMap((c) => c.failures)).toEqual([]);
+    const facts = (n: Node) => n.getExtras().archlang as Record<string, unknown>;
+    // The wall's own flattened shells are what the count excuses.
+    const plain = await changed(
+      (doc) => {
+        for (const n of doc.getRoot().listNodes()) {
+          const { float32LostFaces: _, ...rest } = facts(n);
+          n.setExtras({ archlang: rest });
+        }
+      },
+      { from: glb },
+    );
+    const pressed = await changed((_, by) => {
+      const slab = by("slab")[0] as Node;
+      slab.setExtras({ archlang: { ...facts(slab), float32LostFaces: 1 } });
+      reshape(slab, () => 0);
+    });
+    expect(plain.geo).toBe("L1/wall:w: 6 shells enclose no volume");
+    expect(pressed.geo).toMatch(/^L1\/slab\S*: no closed shell$/);
+  });
+
+  it("row: one wall moved 5 m on two axes: by its node a failure; by its corners left to the plan, and said", async () => {
     const node = await changed((_, by) => (by("wall")[0] as Node).setTranslation([5, 0, 5]));
     expect(node.nodes).toMatch(/wall:\S+" is moved from the rest of the building/);
     const corners = await changed((_, by) => {
@@ -127,9 +250,102 @@ describe("check model.glb reads the model back", () => {
     expect(corners.notRun.find((n) => n.id === "V-GLTF-02")?.what).toContain("corners were moved");
   });
 
-  it("all wall nodes deleted", async () => {
+  it("row: all wall nodes deleted; and one wall that a window stands on", async () => {
     const r = await changed((_, by) => by("wall").forEach((n) => void n.dispose()));
-    expect(r.nodes).toContain("stands in a wall and the file has no wall");
+    expect(r.nodes).toMatch(/window:\S+" stands on wall "\S+", which is not in the file/);
+    const host = (n: Node) => (n.getExtras().archlang as { host?: string; id: string }).host;
+    const one = await changed((_, by) => {
+      const held = by("window").map(host)[0];
+      by("wall")
+        .find((n) => (n.getExtras().archlang as { id: string }).id === held)
+        ?.dispose();
+    });
+    expect(one.failures("V-GLTF-02")).toHaveLength(1);
+  });
+
+  it("does not fail a plan whose wall is all door, and says it cannot tell", async () => {
+    for (const [what, open] of [
+      ["a door", "door id=d at (1000,0) width 2000 wall w head 3000"],
+      [
+        "two doors",
+        "door id=d at (500,0) width 1000 wall w head 3000\n door id=e at (1500,0) width 1000 wall w head 3000",
+      ],
+    ] as const) {
+      const { mesh } = built(`plan "P" { units mm
+        wall id=w exterior thickness 200 height 3000 { (0,0) (2000,0) }
+        ${open} }`);
+      expect(
+        mesh.nodes.some((n) => n.kind === "wall"),
+        what,
+      ).toBe(false);
+      const r = await checkGlbFile(await writeGlb(mesh));
+      expect(
+        r.checks.flatMap((c) => c.failures),
+        what,
+      ).toEqual([]);
+      expect(r.notRun.map((n) => n.what).join("\n"), what).toMatch(/whether 1 wall is missing: "w" of node/);
+    }
+    // studio has every wall its openings name: no such line.
+    expect((await checkGlbFile(studio)).notRun.some((n) => n.what.startsWith("whether"))).toBe(false);
+  });
+
+  it("the scene a viewer opens: none, an empty one, a second one", async () => {
+    expect(await failuresOf(edited((j) => j.scenes.push({ name: "empty" })))).toEqual([
+      "the file has 2 scenes, not one",
+    ]);
+    const empty = await failuresOf(
+      edited((j) => {
+        j.scenes.push({ name: "empty" });
+        j.scene = 1;
+      }),
+    );
+    expect(empty).toEqual(["the file has 2 scenes, not one", "the file's one scene is not its default scene"]);
+    expect(await failuresOf(edited((j) => void delete j.scene))).toEqual([
+      "the file's one scene is not its default scene",
+    ]);
+  });
+
+  it("an animation, a skin, morph targets, an extension on a node: each can move what the file holds", async () => {
+    const wall = (j: any) => j.nodes.find((n: any) => n.name.startsWith("wall:"));
+    const cases: Array<[(j: any) => void, RegExp]> = [
+      [(j) => (j.animations = [{ channels: [], samplers: [] }]), /animations/],
+      [(j) => (j.skins = [{ joints: [0] }]), /skins/],
+      [(j) => (wall(j).skin = 0), /wall:\S+" carries a skin/],
+      [(j) => (wall(j).extensions = { EXT_mesh_gpu_instancing: {} }), /carries EXT_mesh_gpu_instancing/],
+      [
+        (j) => (j.nodes.find((n: any) => n.name === "level:L1").extensions = { X_y: {} }),
+        /group "level:L1" carries X_y/,
+      ],
+      [(j) => (j.meshes[0].primitives[0].targets = [{ POSITION: 0 }]), /1 mesh has morph targets/],
+      [(j) => (j.scenes[0].extensions = { X_y: {} }), /scene carries an extension/],
+    ];
+    for (const [change, what] of cases) {
+      const parts = glbParts(edited(change));
+      expect(checkPlacing(fileTree(parts), parts).join("\n")).toMatch(what);
+      expect(
+        (await checkGlbFile(edited(change))).checks.some((c) => !c.ok),
+        String(what),
+      ).toBe(true);
+    }
+  });
+
+  it("a form the exporter does not write is not run, never a failure of the shells", () => {
+    for (const [change, why] of [
+      [
+        (j: any) => (j.accessors[j.meshes[0].primitives[0].attributes.POSITION].sparse = { count: 1 }),
+        "positions stored sparsely",
+      ],
+      [(j: any) => (j.meshes[0].primitives[0].mode = 5), "not drawn as single triangles"],
+      [
+        (j: any) => (j.meshes[0].primitives[0].extensions = { KHR_draco_mesh_compression: {} }),
+        "drawn through an extension",
+      ],
+    ] as const) {
+      const parts = glbParts(edited(change));
+      const { check, notRun } = checkSolids(fileTree(parts), parts);
+      expect(check.failures, why).toEqual([]);
+      expect(notRun.map((n) => n.reason)).toEqual([why]);
+    }
   });
 
   it("wall nodes taken out of the tree and left in the file", async () => {
@@ -137,7 +353,7 @@ describe("check model.glb reads the model back", () => {
     expect(r.nodes).toContain("4 nodes in no scene");
   });
 
-  it("every mesh taken off its node, and a mesh of no parts", async () => {
+  it("row: every mesh taken off its node; and one", async () => {
     const r = await changed((doc) =>
       doc
         .getRoot()
@@ -149,7 +365,7 @@ describe("check model.glb reads the model back", () => {
     expect(one.failures("V-GLTF-02")).toHaveLength(1);
   });
 
-  it("level nodes scaled, lifted or turned; an element scaled", async () => {
+  it("row: level nodes scaled by 0.001; level node lifted 9 m; and one turned, an element scaled", async () => {
     const scaled = await changed((_, by) => by("level").forEach((n) => void n.setScale([0.001, 0.001, 0.001])));
     expect(scaled.nodes).toBe('group "level:L1" is moved, turned or scaled');
     const lifted = await changed((_, by) => by("level").forEach((n) => void n.setTranslation([0, 9, 0])));
@@ -160,7 +376,7 @@ describe("check model.glb reads the model back", () => {
     expect(wall.nodes).toMatch(/^node "L1\/wall:\S+" is turned or scaled$/);
   });
 
-  it("a storey in extras that is not the parent's, on an element and on the group", async () => {
+  it("row: a wall's extras level set to 7; and its storey group's", async () => {
     const level7 = (n: Node) => n.setExtras({ archlang: { ...(n.getExtras().archlang as object), level: 7 } });
     const wall = await changed((_, by) => level7(by("wall")[0] as Node));
     expect(wall.nodes).toMatch(/^node "L1\/wall:\S+": extras\.archlang says level 7$/);
@@ -168,7 +384,7 @@ describe("check model.glb reads the model back", () => {
     expect(group.nodes).toBe('group "level:L1": extras.archlang says level 7');
   });
 
-  it("all materials removed", async () => {
+  it("row: all materials removed", async () => {
     const r = await changed((doc) =>
       doc
         .getRoot()
@@ -179,15 +395,12 @@ describe("check model.glb reads the model back", () => {
     expect(r.failures("V-GLTF-02").length).toBe(21); // 20 lines and the count of the rest
   });
 
-  it("all nodes deleted", async () => {
-    const r = await changed((doc) =>
-      doc
-        .getRoot()
-        .listNodes()
-        .forEach((n) => void n.dispose()),
-    );
-    expect(r.checks.map((c) => [c.id, c.ok])).toEqual([["V-GLTF-01", false]]);
-    expect(r.notRun.map((n) => n.id)).toEqual(["V-SCH-01", "V-GEO-02", "V-GLTF-02"]);
+  it("row: all nodes deleted", async () => {
+    const r = await changed((doc) => {
+      for (const n of doc.getRoot().listNodes()) n.dispose();
+    });
+    expect(r.checks.every((c) => c.ok)).toBe(false);
+    expect(r.checks.find((c) => c.id === "V-GLTF-01")?.ok).toBe(false);
   });
 
   // The whole report over every example, glTF-Validator included, is `e2e/glb.e2e.ts`.
@@ -200,7 +413,7 @@ describe("check model.glb reads the model back", () => {
         if (!r.ok) throw new Error(name);
         const parts = glbParts(await writeGlb(buildMesh(r.scene, { doors: "plan" })));
         const tree = fileTree(parts);
-        const solids = checkSolids(tree, parts);
+        const solids = checkSolids(tree, parts).check;
         shells += Number(solids.facts?.shells);
         for (const f of [...solids.failures, ...checkPlacing(tree, parts)]) bad.push(`${name}: ${f}`);
       }
@@ -208,9 +421,13 @@ describe("check model.glb reads the model back", () => {
       expect(shells).toBeGreaterThan(1000);
     });
 
-  it("passes two storeys, a cellar and the full set of checks", async () => {
-    for (const name of ["two-storey.arch", "laneway-house.arch"]) {
-      const r = await checkGlbFile(await writeGlb(built(example(name)).mesh));
+  it("passes the whole report on two storeys, a cellar and a house", async () => {
+    const cellar = `plan "Keller" { units mm
+      level -1 "Keller" height 2500 { room id=k at (0,0) size 4000x3000 walls from rooms exterior 300 partition 100 }
+      level 0 "EG" height 2600 { room id=e at (0,0) size 4000x3000 walls from rooms exterior 300 partition 100 } }`;
+    for (const src of [example("two-storey.arch"), cellar, example("laneway-house.arch")]) {
+      const { mesh } = built(src);
+      const r = await checkGlbFile(await writeGlb(mesh));
       expect(r.checks.flatMap((c) => c.failures)).toEqual([]);
       expect(r.checks).toHaveLength(3);
     }
@@ -218,21 +435,7 @@ describe("check model.glb reads the model back", () => {
 });
 
 describe("a file from outside is read within limits", () => {
-  /** A GLB of this JSON and no binary chunk. */
-  const glb = (json: unknown): Uint8Array => {
-    const text = Buffer.from(typeof json === "string" ? json : JSON.stringify(json));
-    const body = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, " ")]);
-    const head = Buffer.alloc(20);
-    head.write("glTF", 0, "latin1");
-    for (const [at, v] of [
-      [4, 2],
-      [8, 20 + body.length],
-      [12, body.length],
-      [16, 0x4e4f534a],
-    ] as const)
-      head.writeUInt32LE(v, at);
-    return new Uint8Array(Buffer.concat([head, body]));
-  };
+  const glb = pack;
   const asset = { version: "2.0" };
 
   it("gives a failed check, never an exception, on bytes that are no model", async () => {
@@ -279,15 +482,60 @@ describe("a file from outside is read within limits", () => {
     expect(glbTooLarge(even)).toBeUndefined();
   });
 
+  it("refuses a JSON chunk by its length, before it is parsed", async () => {
+    // Not JSON: parsed first, it would be refused for that.
+    const r = await checkGlbFile(pack("x".repeat(GLB_LIMITS.json + 4)));
+    expect(r.checks.flatMap((c) => c.failures)).toEqual([
+      `the GLB's JSON chunk is ${GLB_LIMITS.json + 4} bytes; the checks read at most ${GLB_LIMITS.json}`,
+    ]);
+    expect(r.notRun.some((n) => n.reason === "the file is too large")).toBe(true);
+    expect(GLB_LIMITS.json * 4).toBeLessThan(GLB_LIMITS.bytes);
+  });
+
   it("refuses a file by its length without reading it", async () => {
     const big = join(tmp, "big.glb");
     writeFileSync(big, studio);
-    truncateSync(big, GLB_LIMITS.bytes + 1); // sparse
+    truncateSync(big, 2 ** 31 + 2 ** 20); // more than Node reads in one piece: reading it would exit 1
     const r = await cli(["check", big, "--json"]);
-    expect(r.code).toBe(2);
+    rmSync(big);
+    expect(r.code, r.err).toBe(2);
     expect(JSON.parse(r.out).verify.results[0].failures).toEqual([
-      `the GLB is ${GLB_LIMITS.bytes + 1} bytes; the checks read at most ${GLB_LIMITS.bytes}`,
+      `the GLB is over ${GLB_LIMITS.bytes} bytes, the most the checks read`,
     ]);
+  });
+
+  it("stops reading a stream once it is a GLB past the limit, and reads a plan whole", () => {
+    const read = (bytes: Uint8Array, most: number) => {
+      const file = join(tmp, "stream");
+      writeFileSync(file, bytes);
+      const fd = openSync(file, "r");
+      try {
+        return readBounded(fd, most);
+      } finally {
+        closeSync(fd);
+      }
+    };
+    expect(read(studio, studio.length - 1)).toBeUndefined();
+    expect(Buffer.compare(read(studio, studio.length) as Buffer, studio)).toBe(0);
+    const text = Buffer.alloc(200_000, "a");
+    expect(read(text, 1000)?.length).toBe(text.length);
+    expect(read(new Uint8Array(0), 1000)?.length).toBe(0);
+  });
+
+  it("stops at the validator's own cap, and says so", async () => {
+    const r = await checkGlbFile(edited((j) => j.nodes.push(...Array.from({ length: 12_000 }, () => ({ name: "" })))));
+    expect(r.checks[0]).toMatchObject({ id: "V-GLTF-01", ok: false });
+    expect(r.checks[0]?.failures.at(-1)).toBe("more than 10000 issues; the rest was not read");
+  });
+
+  it("goes on past a warning: the file is glTF, and the rest is read", async () => {
+    const r = await checkGlbFile(edited((j) => (j.asset.colour = "red"))); // a field glTF does not have
+    expect(r.checks.map((c) => [c.id, c.ok])).toEqual([
+      ["V-GLTF-01", false],
+      ["V-GLTF-02", true],
+      ["V-GEO-02", true],
+    ]);
+    expect(JSON.stringify(r.notRun)).not.toContain("not valid glTF");
   });
 
   it("walks a ring and a long chain of nodes once each", () => {
@@ -319,8 +567,8 @@ describe("archlang3d check --json", () => {
     const g = await cli(["check", model, "--json"]);
     expect(g.code, g.err).toBe(0);
     const verify = JSON.parse(g.out).verify;
-    expect(verify.checks).toEqual(["V-GEO-02", "V-GLTF-01", "V-GLTF-02"]);
-    expect(verify.notRun.map((n: { id: string }) => n.id)).toEqual(["V-SCH-01", "V-GLTF-02"]);
+    expect(verify.checks).toEqual(["V-GLTF-01", "V-GLTF-02", "V-GEO-02"]);
+    expect(verify.notRun).toHaveLength(5);
     expect(g.err).toContain("not run V-SCH-01");
     const p = await cli(["check", plan, "--json"]);
     expect(p.code, p.err).toBe(0);
@@ -334,7 +582,14 @@ describe("a title that looks like a path", () => {
   wall id=w exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
   room id=a at (0,0) size 4000x3000
 }`;
-  const TITLES = ["Option A:/ sea view", "Typ C:/D:/E", "Haus (/home/ office)", "A:/B", "Haus /home/office"];
+  const TITLES = [
+    "Option A:/ sea view",
+    "Typ C:/D:/E",
+    "Haus (/home/ office)",
+    "A:/B",
+    "Plan A:/Haus Nr. 5",
+    "Und/oder",
+  ];
 
   it("is built, and the file passes on its own", async () => {
     for (const title of TITLES) {
@@ -357,13 +612,30 @@ describe("a title that looks like a path", () => {
   });
 
   it("is built whatever the author calls the plan", async () => {
-    const { mesh } = built(plan("/home/me/plan"));
-    expect((await checkGlb(await writeGlb(mesh), mesh)).flatMap((c) => c.failures)).toEqual([]);
+    for (const title of ["/home/me/plan", "C:/Users/me/plan.arch", "Haus /home/office"]) {
+      const { mesh } = built(plan(title));
+      expect(
+        (await checkGlb(await writeGlb(mesh), mesh)).flatMap((c) => c.failures),
+        title,
+      ).toEqual([]);
+    }
   });
 
   it("still stops a path the file did not get from the plan", async () => {
     const { mesh } = built(plan("Haus"));
-    for (const path of ["/home/me/plan.arch", "C:\\Users\\me\\plan.arch", "D:/a/repo", "file:///x", "/tmp/x.arch"]) {
+    for (const path of [
+      "D:/plan.arch",
+      "C:\\plan.arch",
+      "Haus (C:/Users/me/plan.arch)",
+      "/home/me/plan.arch",
+      "Haus /home/me",
+      "C:\\Users\\me\\plan.arch",
+      "D:/a/repo",
+      "file:///x",
+      "/tmp/x.arch",
+      "\\\\server\\share\\plan.arch",
+      "Haus (\\\\server\\share)",
+    ]) {
       const glb = await writeGlb({ ...mesh, name: path });
       expect(
         (await checkGlb(glb, mesh)).some((c) => !c.ok),
@@ -382,6 +654,10 @@ describe("a title that looks like a path", () => {
     }
     expect(glbLeaks(JSON.stringify({ scenes: [{ name: "Haus /home/me/plan.arch" }] }))).toHaveLength(1);
     expect(glbLeaks(JSON.stringify({ scenes: [{ name: "Haus (C:\\Users\\me)" }] }))).toHaveLength(1);
+    // A name that is no path, and not the plan's either.
+    expect((await checkGlb(await writeGlb({ ...mesh, name: "Hof" }), mesh)).flatMap((c) => c.failures)).toEqual([
+      "the GLB's scene name is not the plan's title",
+    ]);
     // The plan's title excuses the scene's name alone.
     const title = "/home/me/x";
     expect(glbLeaks(JSON.stringify({ scenes: [{ name: title }] }), title)).toEqual([]);

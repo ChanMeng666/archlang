@@ -26,6 +26,7 @@ import {
   glbOversize,
   type NotRun,
 } from "../check/verify.js";
+import { GLB_LIMITS } from "../check/glb-file.js";
 import { glbOmissions } from "../glb/notes.js";
 import { writeGlb } from "../glb/write.js";
 import { TERRAIN_PART } from "../materials.js";
@@ -343,7 +344,8 @@ async function cmdCheck(p: Parsed): Promise<number> {
   let oversize: GlbReport | undefined;
   try {
     oversize = oversizeGlb(input);
-    if (!oversize) raw = readInput(input);
+    if (!oversize) raw = input === "-" ? readBounded(0) : readInput(input);
+    if (!raw) oversize ??= glbOversize(Number.POSITIVE_INFINITY);
   } catch (e) {
     say(`archlang3d: cannot read ${input}: ${(e as Error).message}`);
     return 1;
@@ -396,6 +398,28 @@ function oversizeGlb(input: string): GlbReport | undefined {
     closeSync(fd);
   }
   return isGlbHead(head) ? report : undefined;
+}
+
+/** All of `fd`, or nothing once what has come is a GLB of more than `most` bytes: the rest is not waited for. */
+export function readBounded(fd: number, most: number = GLB_LIMITS.bytes): Buffer | undefined {
+  const chunks: Buffer[] = [];
+  let bytes = 0;
+  let isGlb: boolean | undefined;
+  for (;;) {
+    const chunk = Buffer.allocUnsafe(1 << 16);
+    let n = 0;
+    try {
+      n = readSync(fd, chunk, 0, chunk.length, null);
+    } catch (e) {
+      // How Windows ends a pipe.
+      if ((e as NodeJS.ErrnoException).code !== "EOF") throw e;
+    }
+    if (n === 0) return Buffer.concat(chunks);
+    chunks.push(chunk.subarray(0, n));
+    bytes += n;
+    if (isGlb === undefined && bytes >= 4) isGlb = isGlbHead(Buffer.concat(chunks));
+    if (isGlb && bytes > most) return undefined;
+  }
 }
 
 /** A GLB by its magic, whatever its name. */

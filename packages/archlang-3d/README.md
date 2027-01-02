@@ -83,15 +83,22 @@ of the id is `%3A` and so on in the name, and as written in the facts. The shell
 glTF-Validator reports 0 errors and 0 warnings. The same plan and versions give the same bytes.
 
 `check plan.glb` has the file alone. It reads the shells back and fails one that is open, inside out or pressed
-flat; a storey that is moved, turned or scaled; a node with no mesh, with a part that has no material, turned or
-scaled, moved from the rest of the building, or whose facts name another storey; and a file whose doors or
-windows stand in walls and that has no wall. It cannot tell that one wall is missing, or that a wall's corners were moved:
-`--json` lists what was not looked at, and why, under `verify.notRun` (and the command prints it). To find those,
-build the plan again and compare the two files. A file of more than 256 MiB, 100,000 nodes, 12 million
-vertices, normals and indices, or 9 million triangle corners is not read, and fails.
+flat, and a node with no closed shell. It fails a file that has not one scene, the default one; a storey that is moved,
+turned or scaled; a node with no mesh, with a part that has no material, turned or scaled, moved from the rest of
+the building, or whose facts name another storey; animations, skins, morph targets and extensions on a node, which can
+move what the file holds; and a window with a sill piece or board whose wall is not in the file.
+
+It cannot tell everything. `--json` lists what was not looked at, and why, under `verify.notRun`, and the command prints
+it: a wall left out, or one whose corners were moved; a shell left out of a node; normals turned round; a wrong
+material; an opening whose wall is not in the file, where the opening can be as large as the wall was; and shells stored
+in a form the exporter does not write (sparse, compressed, strips). To find a missing or moved piece, build the plan
+again and compare the two files. A node that has `float32LostFaces` (below) is not failed for a flat shell.
+
+A file of more than 256 MiB, 16 MiB of JSON, 100,000 nodes, 12 million vertices, normals and indices, or 9 million
+triangle corners is not read, and fails.
 
 A title is the author's own text: `Option A:/ sea view` is built like any other. `check plan.glb`, which does not
-know the title, fails a scene name that is a whole path (`C:\Users\me\plan`).
+know the title, fails a scene name that holds a path to a file or folder (`C:\Users\me\plan`, `D:/plan.arch`).
 
 GLB positions use single precision. If rounding would flatten or reverse a face, the exporter tries
 local origins. All storeys, including their roofs, share one origin so common corners stay together.
