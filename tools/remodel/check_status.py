@@ -421,13 +421,26 @@ def verify(entry, folder):
     require(all(e["evidence"] for e in record["elements"]), f"{title}: a status without evidence")
 
 
-def check():
+def part_of(args):
+    """`--part 2/4`: the second of four shares of the cases, for a runner with a time limit per command."""
+    if not args:
+        return 1, 1
+    given = args[1].split("/") if len(args) == 2 and args[0] == "--part" else []
+    require(len(given) == 2 and all(n.isdecimal() for n in given) and 1 <= int(given[0]) <= int(given[1]) <= len(CASES),
+            "usage: check_status.py [--part <n>/<parts>]")
+    return int(given[0]), int(given[1])
+
+
+def check(part=1, parts=1):
+    share = [*enumerate(CASES, 1)][part - 1::parts]
     with tempfile.TemporaryDirectory() as name, ThreadPoolExecutor(4) as pool:
         folder = Path(name)
-        jobs = [pool.submit(verify, entry, folder / str(n)) for n, entry in enumerate(CASES)]
-        for job in jobs:
+        jobs = [(n, entry[0], pool.submit(verify, entry, folder / str(n))) for n, entry in share]
+        for n, title, job in jobs:
             job.result()
-        for n, (given, edit, reason) in enumerate([
+            if parts > 1:
+                print(f"case {n}: {title}")
+        for n, (given, edit, reason) in enumerate([] if part > 1 else [
             ("wall=9", None, "10 or more"), ("walls=60", None, "is not one of"), ("wall=nan", None, "millimetres"),
             ("wall=60 wall=70", None, "a kind twice"), ("wall=60", "d = [];", "not of the shape"),
             ("wall=60", "d = {}; process.exit(3);", "wrote no JSON")]):
@@ -436,8 +449,10 @@ def check():
             status, out, err = run(place, plan(SHELL), plan(SHELL), given, edit)
             require(status == 1 and not out and reason in err and "Traceback" not in err,
                     f"--tolerance {given} {edit}: exit {status} {err}")
-    print(f"Derived {len(CASES)} pairs of plans as written by hand. Refused four tolerances and two broken answers.")
+    of = f" of {len(CASES)}" if parts > 1 else ""
+    refused = " Refused four tolerances and two broken answers." if part == 1 else ""
+    print(f"Derived {len(share)}{of} pairs of plans as written by hand.{refused}")
 
 
 if __name__ == "__main__":
-    check()
+    check(*part_of(sys.argv[1:]))
