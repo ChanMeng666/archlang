@@ -1,5 +1,5 @@
 /**
- * Translucent colours in a PDF (cards RM9.834, RM9.899), checked with a reader of its own
+ * Translucent colours in a PDF (cards RM9.834, RM9.899) and the order of every PDF's operators (RM9.914), checked with a reader of its own
  * (`test/helpers/pdf-content.ts`): the header names a version that has transparency exactly when the
  * file sets an alpha, no operator stands between a path and its paint, and each mark carries its own alpha.
  */
@@ -103,6 +103,20 @@ describe.skipIf(!HAS_PDFKIT && !process.env.CI)("translucent colours in a PDF", 
     for (const { name, ops } of streams) expect(pdfOrderFaults(ops), name).toEqual([]);
   });
 
+  it.each([
+    ["the default theme", "", 4],
+    ["every colour", TRANSLUCENT.replace("#fffe", "#ffffffee").replaceAll(/(#\w{6})\w\w/g, "$1"), 4],
+    ["a fine sheet scale", "paper A4 scale 1:1000", 4],
+    // No pen, so no pattern: the page alone.
+    ["no line weight", "theme { lineWeight: 0 }", 1],
+  ])("nor in an opaque drawing, which keeps PDF 1.3: %s", async (_, head, least) => {
+    const { version, streams, paints, hasAlpha } = await read(everything(head));
+    expect([version, hasAlpha]).toEqual(["1.3", false]);
+    expect(streams.length).toBeGreaterThanOrEqual(least);
+    expect(paints.length).toBeGreaterThan(50);
+    for (const { name, ops } of streams) expect(pdfOrderFaults(ops), name).toEqual([]);
+  });
+
   it("writes an opaque colour with alpha digits as alpha 1, in the same order, under 1.4", async () => {
     for (const [digits, plain] of [
       ["#000f", "#000"],
@@ -137,6 +151,7 @@ describe.skipIf(!HAS_PDFKIT && !process.env.CI)("translucent colours in a PDF", 
     expect([off.version, on.version]).toEqual([offVersion, "1.4"]);
     // All but the closing restore.
     const before = off.ops.slice(0, -1);
+    expect(pdfOrderFaults(off.ops)).toEqual([]);
     expect(on.ops.slice(0, before.length)).toEqual(before);
     const run = on.ops.slice(before.length, -1);
     expect(run.filter((o) => o.op === "S").length).toBeGreaterThan(0);
