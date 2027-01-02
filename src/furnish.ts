@@ -122,7 +122,7 @@ import { type EdgeLine, extremeRuns, rectilinear, rectInRing, ringParts, runRect
 import { piecesOf, verticalsOf } from "./vertical.js";
 import { kindsWith } from "./elements/facets.js";
 import { maxOf, minOf, pushAll } from "./many.js";
-import { nameOrId } from "./element-name.js";
+import { echoName, nameOrId } from "./element-name.js";
 
 // ---------------------------------------------------------------------------
 // the table
@@ -194,13 +194,12 @@ export const MAX_SET_CHECKS_PER_ROOM = 4;
 /**
  * Compile checks spent on one room's upgrade ({@link upgradeOf}, CV-F1): the first proposal laid
  * out again so that a hob has a worktop either side and no piece stands in a WC's access zone,
- * kept only when it holds every piece the first proposal holds. One check, beside the room's own;
- * in a kitchen whose layout would raise `W_HOB_NO_LANDING` (CV11) each further layout it checks is
- * charged to the room's {@link MAX_PIECE_CHECKS_PER_ROOM}, so {@link MAX_CHECKS_PER_ROOM} holds.
+ * kept only when it holds every piece the first proposal holds. The upgrade has its own slot within
+ * the room allowance. Further layouts draw from the remaining piece checks.
  */
 export const MAX_UPGRADE_CHECKS_PER_ROOM = 1;
-/** Compile checks spent on one room: its pieces, its upgrade, then (a wet room left empty) its sets. */
-export const MAX_CHECKS_PER_ROOM = MAX_PIECE_CHECKS_PER_ROOM + MAX_UPGRADE_CHECKS_PER_ROOM + MAX_SET_CHECKS_PER_ROOM;
+/** ADR 0025 §6. Sets can use only what the pieces and upgrade left in the room allowance. */
+export const MAX_CHECKS_PER_ROOM = MAX_PIECE_CHECKS_PER_ROOM + MAX_SET_CHECKS_PER_ROOM;
 
 /** The most compile checks one run of the stage makes on a plan with `rooms` rooms. */
 export const furnishCheckBound = (rooms: number): number => 1 + rooms * MAX_CHECKS_PER_ROOM;
@@ -415,7 +414,7 @@ function walkGrades(source: string, env: AnalyzeOptions): Map<string, Walk> | nu
 }
 
 export interface FurnishStageResult extends FinishResult {
-  /** The compile checks this run made — at most {@link furnishCheckBound}. */
+  /** Candidate checks only. {@link furnishCheckBound} also includes the opening measurement. */
   checks: number;
   /** The rooms looked at, for the bound. */
   rooms: number;
@@ -640,7 +639,15 @@ export function furnishStage(
     conflicts = new Set(sourceConflicts(out, env, purse)?.conflicts.keys());
     pushAll(run.lines, texts);
     const level = levelOf.get(room);
-    for (const text of texts)
+    for (const [index, p] of placed.entries()) {
+      const text = p.text;
+      if (p.unchecked) {
+        const where = level === undefined ? "" : ` on level ${level}`;
+        note(
+          room,
+          `The extra wall check was incomplete for piece ${index + 1} (\`${wordOf(p)}\`) in "${echoName(room.id)}"${where}. Check ${p.unchecked} against the walls before using this layout.`,
+        );
+      }
       changes.push({
         stage: "furnish",
         kind: "added",
@@ -651,6 +658,7 @@ export function furnishStage(
         ...(level !== undefined ? { level } : {}),
         reason: `"${room.id}" (${uses.join(", ")}${level !== undefined ? `, level ${level}` : ""}) held no furniture`,
       });
+    }
   };
 
   /**
@@ -747,7 +755,16 @@ export function furnishStage(
       // A relational room (`right-of a …`) is furnished as an absolute one is: rooms are placed
       // before any furniture resolves (ADR 0028 §1), so `in <room> anchor` reads its final box.
       const offWalls = wallsFor(room);
-      const clearPiece = (p: Placed): boolean => offWalls(p.rect) && (!p.strip || offWalls(p.strip));
+      const clearPiece = (p: Placed): boolean => {
+        const body = offWalls(p.rect);
+        if (body === false) return false;
+        const front = p.strip ? offWalls(p.strip) : true;
+        if (front === false) return false;
+        if (body === undefined)
+          p.unchecked = front === undefined ? "its footprint and the space in front" : "its footprint";
+        else if (front === undefined) p.unchecked = "the space in front";
+        return true;
+      };
       const reportedUses = new Set<UseKind>();
       const groups = groupsFor(uses, (use, missing) => {
         reportedUses.add(use);
@@ -894,14 +911,20 @@ export function furnishStage(
         // footprint on this floor before accepting its more permissive placement.
         const result = resolvePlan(candidate, env);
         const floor = st.level === undefined ? result.ir : result.levels.find((l) => l.level === st.level)?.ir;
-        if (!floor || floor.elements.some((e) => e.kind === "furniture" && e.room === room.id && !offWalls(footOf(e))))
-          return "the hint did not pass the floor and wall checks";
-        // Only `text` and `use` are read from here on (accept, and the next settle question);
-        // the geometry fields describe no candidate of the stage's own and are left empty.
+        if (!floor) return "the hint did not pass the floor and wall checks";
+        // The room had no declarations. The hint is the last one inserted here.
+        let wall: boolean | undefined;
+        for (const e of floor.elements) {
+          if (e.kind !== "furniture" || e.room !== room.id) continue;
+          wall = offWalls(footOf(e));
+          if (wall === false) return "the hint did not pass the floor and wall checks";
+        }
+        // The hint has no geometry of the stage's own. Keep its check result alongside its text.
         return {
           item,
           use,
           text,
+          ...(wall === undefined ? { unchecked: "its footprint" } : {}),
           rect: { x: 0, y: 0, w: 0, h: 0 },
           strip: null,
           edge: null,
@@ -1271,11 +1294,10 @@ export function furnishStage(
    * lines inserted exactly where a second run inserts its own ({@link insertionPoint}: after the last
    * `furniture` statement), so a second run judges each the same way and changes nothing.
    *
-   * ADR 0025 §6 pays for 13 piece checks and four sets per room. A separate
-   * upgrade check also spends one of those 17 slots. Reserve a whole judgement
-   * for every room a round would revisit. The initial measure is outside checks.
+   * Reserve a whole judgement for every room a round would revisit.
+   * The initial measure is outside checks.
    */
-  const perRoom = MAX_PIECE_CHECKS_PER_ROOM + MAX_SET_CHECKS_PER_ROOM;
+  const perRoom = MAX_CHECKS_PER_ROOM;
   const paid = rooms * perRoom;
   for (
     let stale = turns;
@@ -1750,6 +1772,8 @@ interface Placed {
   use: UseKind;
   text: string;
   rect: BBox;
+  /** Which part of this candidate still needs a wall check, if it is kept. */
+  unchecked?: "its footprint" | "the space in front" | "its footprint and the space in front";
   /** The floor kept clear in front of it, or null. */
   strip: BBox | null;
   /** The room edge its back is on, or null for a centred piece. */
@@ -2364,12 +2388,11 @@ class Site {
 function clearOfWalls(
   segs: readonly WallSegment[],
   openings: readonly (RDoor | ROpening)[],
-): (room: RRoom) => (r: BBox) => boolean {
-  // When the allowance runs out, defer to the ordinary compile and lint
-  // checks. They can miss a partition up to 30 mm thick or the solid wall
-  // below a window. An unchecked candidate is not a known wall collision.
-  const defer = () => true;
-  if (!segs.length) return () => defer;
+): (room: RRoom) => (r: BBox) => boolean | undefined {
+  // Undefined defers to the ordinary compile and lint checks. Keep that distinction
+  // until the room accepts a layout, since most proposed pieces are never written.
+  const defer = () => undefined;
+  if (!segs.length) return () => () => true;
   const take = ownAllowance();
   const short = new Error("wall allowance");
   const pay = (n: number): void => {
