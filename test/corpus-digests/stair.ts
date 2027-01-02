@@ -88,7 +88,7 @@ export const STAIR = digestTable("STAIR", [
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was ef320bbc).
   // RM9.1069: the opening over a stair is drawn over it (was 6e67a928).
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 8fa6dc6e).
-  // RM9.1103: hints of one accessibility-advisory `W_DOORWAY_BLOCKED` name one lounger, not two; RM-D488: `detourRatio` counts from the door's inner wall face, on the tree joined with the third batch's paint order (RM9.1069) (was 989dd47c).
+  // RM9.1103: hints of one accessibility-advisory `W_DOORWAY_BLOCKED` name one lounger, not two; RM9.923 F2, the walk's cells stand in the middle of the plan (the circulation overlay); RM-D488: `detourRatio` counts from the door's inner wall face, on the tree joined with the third batch's paint order (RM9.1069) (was 989dd47c).
   ["339469eac6d45381517350a0e9c5dcfa1acccc2894a793095a8ddd5fce6d5bff", "examples/hillside-villa.arch"],
 
   // RM9.552: door hints offer only what fits (was d6ba2984); RM9.496: swing gap wording (was 1b98f00a). net room stamps and basis note (was 8fa9d598); CV11-examples (was 943cb8db): example source edited (hob landings added)
