@@ -220,6 +220,7 @@ import { plinthValue, STAIR_PLINTH_RULE, stairPlinth } from "./stair-plinth.js";
 import { climbFrom, climbsFromLower, stopAbove } from "./stair-climb.js";
 import { slabOver } from "./stair-rail-slab.js";
 import { railObstacles, STAIR_DETAIL, stairDetail, stairParts, winderSlabDepth } from "./stair.js";
+import { throughRoof, wallsBehind } from "./furniture-fit.js";
 import { assumedHeight, type ChimneyKind, flatHeight, type FlatHeight, gapUnder, ROOF_MM } from "./flat-roof.js";
 import {
   CORE_POST_PITCH_MM,
@@ -948,6 +949,8 @@ class Chimneys extends Map<Roof["ring"], Chimney[]> {
   readonly atPlinth = new SlabCuts();
   /** What parting the openings that overlap along their wall may cost (card RM9.968). */
   readonly atLaps: SlabCuts;
+  /** What telling which furniture stands through a roof, or over its wall, may cost (card RM9.982). */
+  readonly atPieces = new SlabCuts();
   constructor(curveTolMm?: number) {
     super();
     this.atSlab = new SlabCuts(curveTolMm);
@@ -3641,6 +3644,8 @@ function levelNodes(
   // The line a piece is checked against, so the ledger's "above walls" means above what is drawn.
   const tallestBuilt = lv.walls.reduce((m, w) => Math.max(m, builtTop(w)), 0) || lv.storeyHeight;
   const fitted = fittedFurniture(lv.furniture, floorTop);
+  const overPieces = field && lv.furniture.length ? localRoofProbes(covering, chimneys.atPieces) : undefined;
+  let untoldPieces = false;
   lv.furniture.forEach((f, i) => {
     const { down, outside } = pieceOn(f);
     if (outside && ground?.past(f.centre))
@@ -3782,6 +3787,43 @@ function levelNodes(
     // A T0 part built without a hole (degenerate, or touching its outline) is ledgered by `node`.
     if (parts) holesLeftOut += parts.holesDropped;
     const shells = parts ? parts.shells : [prism(box, floorTop + down, floorTop + down + h * MM)];
+    // Drawn whole where a pitched roof comes down into it, or where the wall it hangs on ends under its top, and said
+    // so (card RM9.982). A wall that follows a roof ends at that roof.
+    const lowRoof = field && (overPieces ? throughRoof(shells, box, e, overPieces) : null);
+    if (lowRoof)
+      ledger.push({
+        kind: "furniture",
+        id: f.id,
+        field: "top_mm",
+        value: { top: h, roof: lowRoof / MM },
+        provenance: "default",
+        rule: "furniture-through-roof",
+      });
+    const behind =
+      parts && family && isHung(family) ? wallsBehind(f, lv.walls, (n) => chimneys.atPieces.charge(n)) : undefined;
+    if (behind?.length && !behind.some((w) => following.has(w.id))) {
+      const wall = behind.reduce((a, b) => (builtTop(b) > builtTop(a) ? b : a));
+      const top = floorTop + down + h * MM;
+      if (top > e + builtTop(wall) && top <= e + tallestBuilt)
+        ledger.push({
+          kind: "furniture",
+          id: f.id,
+          field: "top_mm",
+          value: { top: h, wall: wall.id, wall_top: builtTop(wall) / MM },
+          provenance: "default",
+          rule: "furniture-hung-above-its-wall",
+        });
+    }
+    if ((lowRoof === null || behind === null) && !untoldPieces) {
+      untoldPieces = true;
+      ledger.push({
+        kind: "furniture",
+        field: `top_mm(L${lv.level})`,
+        value: "not compared with the roof over each piece or the wall behind it: past the limit on the work",
+        provenance: "default",
+        rule: "furniture-fit-not-compared",
+      });
+    }
     node("furniture", f.id, i, shells, {
       category: f.category,
       yaw_deg: f.yawDeg,

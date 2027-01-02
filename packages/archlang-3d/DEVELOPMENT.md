@@ -273,7 +273,7 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   and the square under each stool (`standsOn`), not one box round them.
   A wall-hung family hangs at a ledgered mount (`T0_MOUNT_MM`; a television by its top,
   `T0_HUNG_FROM_TOP`); a piece taller than its storey's walls (a tree) is built at its default
-  height and ledgered (`furniture-above-walls`, `furniture-hung-above-walls`); a handed one
+  height and ledgered (`furniture-above-walls`, `furniture-hung-above-walls`; `mesh/furniture-fit.ts` finds a piece through a pitched roof, `furniture-through-roof`, or over the wall it hangs on, `furniture-hung-above-its-wall`); a handed one
   (`T0_HANDED`: L-sofa, chaise, grand piano, reception desk; a bicycle or a motorcycle laid along
   its width, `handedAt`) is built reflected when the core's Plan JSON says the plan reflects it
   (`Furniture.mirror`, read by `adaptPlan` through `planToJson`).

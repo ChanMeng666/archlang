@@ -8,6 +8,10 @@
   under it, and a stool at each place the plan draws one. The island is 900 mm high with the worktop's underside at 870 mm
   and a stool is 650 mm high; `assumptions` lists the three. An outlined island with `seating` no longer stands as a
   plain block. Needs a core that reads `seating`; update the two packages together.
+- `assumptions` now says where a piece of furniture at its default height stands up through a pitched roof
+  (`furniture-through-roof`, with the roof's lowest underside over it), and where a hung piece goes over the top of the
+  wall right behind it though other walls are taller (`furniture-hung-above-its-wall`) (card RM9.982). Where there is too
+  much to compare, a `furniture-fit-not-compared` row names the storey. The pieces themselves are built as before.
 
 ### Fixed
 
