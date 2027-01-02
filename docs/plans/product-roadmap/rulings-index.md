@@ -513,3 +513,4 @@ the row. Who ruled (owner or delegated) is in the section heading.
 | RM-D502 | 两块屋面共用一道墙，墙跟哪一块（RM9.969） | 受托（2027-01-02，协调者，沿用 RM-D437）： | §6.169 |  |  | [↗](rulings.md#rm-d502) |
 | RM-D503 | 没人用的短包名要不要占（RM9.972） | 所有者决定（2027-01-02）： | §6.169 |  |  | [↗](rulings.md#rm-d503) |
 | RM-D504 | 组件里的门，怎样找到组件外的墙（RM9.996） | 受托（2027-01-02，协调者，沿用 RM-D437）： | §6.169 |  |  | [↗](rulings.md#rm-d504) |
+| RM-D505 | 要不要向 npm 申请取得未加作用域的包名 `archlang`（RM9.972） | 所有者决定（2027-01-03）： | §6.169 |  |  | [↗](rulings.md#rm-d505) |

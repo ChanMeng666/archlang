@@ -11440,7 +11440,7 @@ RM9.135 的余项。
 
 **不许。** 不发布；不申请争议取得未加作用域的 `archlang`；不新建账号。
 
-**已发布（2027-01-02，[RM-D503](rulings.md#rm-d503)）。** npm 的 `archlang-mcp`、`archlang-3d` 和 PyPI 的 `archlang` 是能用的短名包，源码在本仓库。npm 不收 `arch-lang`，因为和 `archlang` 太像。
+**已发布（2027-01-02，[RM-D503](rulings.md#rm-d503)）。** npm 的 `archlang-mcp`、`archlang-3d` 和 PyPI 的 `archlang` 是能用的短名包，源码在本仓库。npm 不收 `arch-lang`，因为和 `archlang` 太像。 `archlang` 这个名字不去申请（[RM-D505](rulings.md#rm-d505)）。
 
 <a id="rm9-973"></a>
 

@@ -1113,7 +1113,7 @@
     {"id":"RM9.1078","title":"需求文件的说明，仍说窗算给它碰到的每间房","status":"todo","depends":"依赖 RM9.946","rulings":[],"topic":"找错与复核留下的卡（2027-01-02）","anchor":"rm9-1078"},
     {"id":"RM9.970","title":"公开署名统一为 “ArchLang by Chan Meng”，并链到 archlang.uk","status":"done","depends":"依赖无","rulings":[],"topic":"影响力调研建议的卡片与排期（2027-01-02）","anchor":"rm9-970"},
     {"id":"RM9.971","title":"README 与网站写明与其他同名项目无关","status":"done","depends":"依赖 RM9.970","rulings":[],"topic":"影响力调研建议的卡片与排期（2027-01-02）","anchor":"rm9-971"},
-    {"id":"RM9.972","title":"准备指向正式包的占位包","status":"done","depends":"依赖所有者同意","rulings":["RM-D503"],"topic":"影响力调研建议的卡片与排期（2027-01-02）","anchor":"rm9-972"},
+    {"id":"RM9.972","title":"准备指向正式包的占位包","status":"done","depends":"依赖所有者同意","rulings":["RM-D503","RM-D505"],"topic":"影响力调研建议的卡片与排期（2027-01-02）","anchor":"rm9-972"},
     {"id":"RM9.973","title":"查清 archlang.uk 一次 5xx 集中出现的主机、路径与原因","status":"todo","depends":"依赖无；读 Cloudflare 面板需所有者登录","rulings":[],"topic":"影响力调研建议的卡片与排期（2027-01-02）","anchor":"rm9-973"},
     {"id":"RM9.974","title":"为 archlang-mcp 与 archlang-docs 打开 Workers 可观测性","status":"parked","depends":"依赖所有者同意","rulings":[],"topic":"影响力调研建议的卡片与排期（2027-01-02）","anchor":"rm9-974"},
     {"id":"RM9.975","title":"评审 luhtfiimanal 分支上的 `floor_offset` 三步实现，按步上游（#2693，接 RM9.796）","status":"doing","depends":"依赖 RM9.796（设计稿已定）","rulings":["RM-D475","RM-D496"],"topic":"影响力调研建议的卡片与排期（2027-01-02）","anchor":"rm9-975"},
