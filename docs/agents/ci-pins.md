@@ -33,7 +33,7 @@ step's condition can leave its command completely unchecked.
 | `actions/setup-node` and npm cache | Requires `check-latest: true` on setup steps. A cache input must use the main-only expression and the next step must restore under the same condition. | [workflow-setup-node](../../test/workflow-setup-node.test.ts) |
 | Browser system dependencies and `actions/cache` | Checks the `apt-debs` pair's guards and position around installs, package sets against the warm-up workflow, and cache action revisions against nightly and the local action. | [apt-debs-cache](../../test/apt-debs-cache.test.ts) |
 | Scripts chained by `check` | Looks for script names on non-comment `run:` lines anywhere in the file. `COVERED_OTHERWISE` checks the alternatives for lint and test. | [ci-runs-check-scripts](../../test/ci-runs-check-scripts.test.ts) |
-| Node and Windows Vitest shards | Checks the 1 through N matrix against the `--shard` denominator and direct `matrix.shard == N` guards. Checks Node 22 reporter and duration path strings. | [sequencer](../../test/sequencer.test.ts) and [ci-proven](../../test/ci-proven.test.ts) |
+| Node and Windows Vitest shards | Checks the 1..N matrix, `--shard` count and `matrix.shard == N` guards. Pins timing reporters, paths and uploads on Node 18, Node 22 and Windows. | [sequencer](../../test/sequencer.test.ts) and [ci-proven](../../test/ci-proven.test.ts) |
 
 ## By job
 
