@@ -384,9 +384,14 @@ test.describe("home on a phone", () => {
     await hydrated(page);
     await jobs.nth(2).locator("a").click();
     await page.waitForURL(`**${hrefs[2]}`);
-    const heading = page.locator(`${hrefs[2]!.slice(hrefs[2]!.indexOf("#"))} .job__title`);
-    await expect.poll(async () => (await heading.boundingBox())!.y).toBeGreaterThanOrEqual(0);
+    // The address changes before the page does, and the home page's card has the same id: wait for the
+    // list only /use-cases draws, and measure the heading in it.
+    const list = page.locator(".jobs--full");
+    await list.waitFor();
+    const heading = list.locator(`${hrefs[2]!.slice(hrefs[2]!.indexOf("#"))} .job__title`);
+    // The upper bound first: it waits for the jump, so the lower one then sees a stop past the heading.
     await expect.poll(async () => (await heading.boundingBox())!.y).toBeLessThan(844 / 2);
+    await expect.poll(async () => (await heading.boundingBox())!.y).toBeGreaterThanOrEqual(0);
     for (const href of hrefs) await expect(page.locator(href.slice(href.indexOf("#")))).toHaveCount(1);
   });
 });
