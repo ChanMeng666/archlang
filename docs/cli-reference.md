@@ -606,7 +606,7 @@ $ archlang fmt plan.arch --write
 
 explicit source-to-source corrector (furniture out of walls) + change log
 
-**Input:** `<file.arch|->` · **Output:** corrected source + change log on stderr. If the result fails to compile beside the input, exits 2 and leaves the output file untouched, or echoes the original source on stdout. A move that changes imports also exits 2 without writing. While isolating a failed batch, repair can leave moves that only work together in place. A stationary piece facing a moved target is reported even when its direction still works. --json reports the original source and unresolved reasons on an unparseable input (exit 0). For a repair, --json previews the exact source and output_hash of an in-place write, preserving line endings and literal carriage returns. If the changed plan fails to compile, --json returns the original source with ok: false and exits 2.
+**Input:** `<file.arch|->` · **Output:** corrected source + change log on stderr. On plans with multiple storeys, moves, turns and unresolved pieces include the level. If the result fails to compile beside the input, exits 2 and leaves the output file untouched, or echoes the original source on stdout. A move that changes imports also exits 2 without writing. While isolating a failed batch, repair can leave moves that only work together in place. A stationary piece facing a moved target is reported even when its direction still works. --json reports the original source and unresolved reasons on an unparseable input (exit 0). For a repair, --json previews the exact source and output_hash of an in-place write, preserving line endings and literal carriage returns. If the changed plan fails to compile, --json returns the original source with ok: false and exits 2.
 
 | Flag | Does |
 | --- | --- |
@@ -628,9 +628,9 @@ $ archlang repair plan.arch -o repaired.arch
 
 ### `archlang fix`
 
-apply the machine-applicable fix suggestions on a plan's diagnostics (bounded fixpoint)
+apply machine-applicable fixes in bounded passes
 
-**Input:** `<file.arch|->` · **Output:** fixed source (to the input file or -o) + a unified diff and change log on stderr; when no fix applies, each warning has a reason (unfixedWarnings in --json). When a pass is rolled back, --json reports why in stopReason. With --refactor, --json is { ok, refactor, kind, name, replaced, pages, mentions?, wrapped?, wrote, target, backup?, diff, source_hash, lossless?, written_hash?, output_hash }. A refusal has ok false with reason, message, refactor, wrote (false), source_hash, lossless? and error_kind, plus line, word, occurrences, side, diagnostics or difference where they apply. An invalid-text refusal includes error and lossless: false
+**Input:** `<file.arch|->` · **Output:** fixed source (to the input file or -o) + a unified diff and change log on stderr; when no fix applies, each warning has a reason (unfixedWarnings in --json). When a pass is rolled back, --json reports why in stopReason. At the pass limit, if another automatic edit is available, stderr suggests running fix again on the result and --json adds canContinue: true. A rerun need not resolve every problem. With --refactor, --json is { ok, refactor, kind, name, replaced, pages, mentions?, wrapped?, wrote, target, backup?, diff, source_hash, lossless?, written_hash?, output_hash }. A refusal has ok false with reason, message, refactor, wrote (false), source_hash, lossless? and error_kind, plus line, word, occurrences, side, diagnostics or difference where they apply. An invalid-text refusal includes error and lossless: false
 
 | Flag | Does |
 | --- | --- |
@@ -677,7 +677,7 @@ $ archlang fix plan.arch --expected-hash <source_hash> --json
 
 furnish the rooms that hold no furniture, then add the sheet statements a plan lacks (paper, scale, dims auto, title, schedule rooms, legend); deletes nothing
 
-**Input:** `<file.arch|->` · **Output:** finished source (to the input file or -o) + a unified diff and change log on stderr
+**Input:** `<file.arch|->` · **Output:** finished source (to the input file or -o) + a unified diff and change log on stderr. A new paper goes above the comment lines directly preceding a scale line. In --json, added sheet statements report original UTF-16 insertion offsets, including a title before the closing brace's indentation
 
 | Flag | Does |
 | --- | --- |
@@ -835,10 +835,11 @@ $ archlang diff old.arch new.arch --json
 
 advisory door/window statements for unreachable or windowless rooms
 
-**Input:** `<file.arch|->` · **Output:** suggestions (JSON or a summary). If the search stops at its step budget, --json includes `incomplete: true` and any completed suggestions. Exits 0 on a plan that does not parse or resolve. On such a plan --json returns `{ ok: false, suggestions: [], diagnostics, error_kind }` with source errors
+**Input:** `<file.arch|->` · **Output:** suggestions (JSON or a summary). If a work limit stops the search, --json includes `incomplete: true` and any completed suggestions, and what is missing was not looked at rather than absent. Exits 0 on a plan that does not parse or resolve. On such a plan --json returns `{ ok: false, suggestions: [], diagnostics, error_kind }` with source errors
 
 | Flag | Does |
 | --- | --- |
+| `--profile <residential-basic\|accessibility-advisory\|cn-residential-advisory\|uk-residential-advisory\|us-residential-advisory>` | try, size and rank the openings by this advisory ruleset, as `lint --profile` judges the plan; the default ruleset otherwise |
 | `--import-root <dir>` | read `import`ed .arch files up to 1 MiB under this directory (default: working directory) or the entry directory (working directory for stdin). Paths outside both roots, other extensions and larger files are refused |
 | `--json` | structured result on stdout, messages on stderr |
 | `--quiet, -q` | suppress human messages on stderr |
@@ -914,7 +915,7 @@ print the full bundled agent context (spec + workflow + CLI + errors)
 | Flag | Does |
 | --- | --- |
 | `--level <starter\|full>` | starter = one screen (at most 4000 characters) for a small model: the lead example, the statements a plan needs, the loop and five errors with their fixes; full = the whole 244 KB bundle (default, unchanged) |
-| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 244 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 66 KB; errors = the diagnostic catalog, 113 KB) |
+| `--section <spec\|workflow\|cli\|errors>` | print only one section of the bundle instead of all 244 KB of it (spec = the language, 30 KB; workflow = the agent loop, 33 KB; cli = every command, 67 KB; errors = the diagnostic catalog, 113 KB) |
 | `--for <topic,…>` | print up to 8 comma-separated spec topics by section (rules, start, structure, clauses, scripting, keywords, cli, examples) or element keyword (door, furniture, …). Openings, furniture, stairs and storeys include typed signatures. For rules,start alone, plain text adds a final score --taste tip. JSON omits it. Unknown names list all topics and suggest close matches. |
 | `--json` | structured result on stdout, messages on stderr |
 

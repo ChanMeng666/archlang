@@ -47,7 +47,8 @@ export interface StoreyGround {
    *  ({@link walledCourts}), whose keys name a surface or `@<connector>`. No gate is off a fence there, and
    *  {@link shutBy} answers nothing. */
   readonly courts: boolean;
-  /** Only after a probe actually needed the street reading and it exceeded MAX_GROUND_WORK. */
+  /** The street reading was made and exceeded MAX_GROUND_WORK. Whoever asked first made it, so a fact about
+   *  one door or one graph comes from {@link closedAt}'s `onUncertain` instead. */
   readonly closedGroundOmitted?: "budget";
   /** Ask about uncertain courts only when reporting the basis of an entrance. */
   mayClose(includeUncertain?: boolean): boolean;
@@ -56,15 +57,21 @@ export interface StoreyGround {
    * balcony, water, or not read (past the cap). Each closed region has a key of its own: the id of the
    * first of its surfaces in element order, and where one surface gives its name to several regions
    * (a fence cuts a lawn in two), `#1`, `#2` … after it. {@link groundName} is the id for a sentence.
+   * `onUncertain` is called where `p` could lie on closed ground a work limit left unread.
    */
   closedAt(p: Point, onUncertain?: () => void): string | undefined;
   /**
    * Which stretches of the straight line `a`–`b` lie in a closed region: `[from, to]` as parameters on
    * it, and the region's key. For a hint that sites a door nobody drew. Read only where the cap also
    * pays for {@link SITE_LINES} such lines a room edge, so the answer never depends on what was asked
-   * before; else empty.
+   * before; else empty, and `onUnread` is called where a stretch may be missing for it.
    */
-  closedAlong(a: Point, b: Point, pay?: (n: number) => void): ReadonlyArray<{ from: number; to: number; key: string }>;
+  closedAlong(
+    a: Point,
+    b: Point,
+    pay?: (n: number) => void,
+    onUnread?: () => void,
+  ): ReadonlyArray<{ from: number; to: number; key: string }>;
   /** The gates beside the closed ground `key` that open nothing, for they stand off its fence. */
   gatesOff(key: string): readonly GateOff[];
   /** What stands between the closed ground `key` and the ground a street or path reaches; `undefined`
@@ -182,7 +189,10 @@ export function storeyGroundOf(ir: ResolvedPlan): StoreyGround {
         if (onUncertain && read().uncertainAt?.(p)) onUncertain();
         return read().at(p);
       },
-      closedAlong: (a, b, pay) => read().along(a, b, pay),
+      closedAlong: (a, b, pay, onUnread) => {
+        if (onUnread && read().uncertainAt?.({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })) onUnread();
+        return read().along(a, b, pay, onUnread);
+      },
     };
   } else {
     let regions: Regions | undefined;
@@ -201,8 +211,12 @@ export function storeyGroundOf(ir: ResolvedPlan): StoreyGround {
       return key !== undefined && wetCourt(key) ? key : undefined;
     };
     const known = new Map<string, string | undefined>();
-    const closedAt = (p: Point): string | undefined => {
+    const closedAt = (p: Point, onUncertain?: () => void): string | undefined => {
       const key = `${p.x},${p.y}`;
+      if (onUncertain && read() === NO_REGIONS) {
+        const top = topmost(surfaces, p);
+        if (top !== undefined && isPlainGround(surfaces[top]!.o)) onUncertain();
+      }
       if (known.has(key)) return known.get(key);
       const top = topmost(surfaces, p);
       const on = top === undefined ? undefined : surfaces[top]!.o;
@@ -225,11 +239,11 @@ export function storeyGroundOf(ir: ResolvedPlan): StoreyGround {
       },
       mayClose: () => true,
       closedAt,
-      closedAlong: (a, b, pay) => {
-        const spans = read().along(a, b, pay);
+      closedAlong: (a, b, pay, onUnread) => {
+        const spans = read().along(a, b, pay, onUnread);
         const wet = wetCourts();
         if (!wet) return spans;
-        const more = wet.along(a, b, pay).filter((s) => wetCourt(s.key));
+        const more = wet.along(a, b, pay, onUnread).filter((s) => wetCourt(s.key));
         pay?.(spans.length * more.length);
         return [...spans, ...more.flatMap((s) => outsideSpans(s, spans))];
       },
@@ -271,7 +285,10 @@ interface Regions {
 
 const NO_REGIONS: Regions = {
   at: () => undefined,
-  along: NO_GROUND.closedAlong,
+  along: (_a, _b, _pay, onUnread) => {
+    onUnread?.();
+    return [];
+  },
   gatesOff: NO_GROUND.gatesOff,
   shutBy: NO_GROUND.shutBy,
 };
@@ -765,8 +782,12 @@ function closedRegions(ir: ResolvedPlan, surfaces: readonly Surface[]): Regions 
 
   const known = new Map<string, ReturnType<Regions["along"]>>();
   /** Every piece the line crosses says which face lies past it, so one ray places the line's start. */
-  const along: Regions["along"] = (a, b, pay) => {
-    if (!hints || closed.size === 0) return [];
+  const along: Regions["along"] = (a, b, pay, onUnread) => {
+    if (closed.size === 0) return [];
+    if (!hints) {
+      onUnread?.();
+      return [];
+    }
     // A retry can ask a different line. Pay for both the cuts and the ray.
     pay?.(2 * list.length);
     const key = `${a.x},${a.y},${b.x},${b.y}`;

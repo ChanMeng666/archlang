@@ -7,7 +7,8 @@
  *  - a curved wall that passes the host part-way along itself, with neither end there.
  *
  * `junctionSpans` is also what a relational opening is refused by, and that refusal stays as it was: a plan
- * that compiled still compiles, and `lint` reports the wall instead.
+ * that compiled still compiles, and `lint` reports the wall instead. The positions a refusal offers keep off
+ * these walls too (RM9.951, `obstacles` in `./wall-advice.ts`).
  *
  * A curve is read as the same curve with a vertex where it crosses the host's centreline is: by its tangent
  * there ({@link TANGENT_SLACK_MM}), and by its own two faces where a tangent would be far out. The same
@@ -18,7 +19,7 @@
  * opening of its own. So a bow that reaches into the host short of its centreline is not found (a known limit).
  *
  * Straight hosts only, as `junctionSpans` measures a curved one at its two ends. Kept off the compile path: no
- * drawing reads it. The caller charges for the scan.
+ * drawing reads it, and a compile loads it with the edits it offers. The caller charges for the scan.
  */
 
 import { difference, distanceBetween, pointAt } from "./algebra/coordinates.js";
@@ -101,7 +102,7 @@ interface Span {
 }
 
 /** The stretch of x a convex ring covers within `|y| <= h`, or null. */
-function ringIn(ring: readonly Point[], h: number): Span | null {
+export function ringIn(ring: readonly Point[], h: number): Span | null {
   const xs: number[] = [];
   for (const [i, p] of ring.entries()) {
     const q = ring[(i + 1) % ring.length]!;
@@ -323,3 +324,11 @@ function curveIn(arc: Arc, here: (p: Point) => Point, u: Point, half: number): C
   const c = here(arc.center);
   return { x: c.x, y: c.y, r: arc.r, start: arc.start - Math.atan2(u.y, u.x), sweep: arc.sweep, half };
 }
+
+/** One segment of one wall, as a key. */
+export const segKey = (s: WallSegment): string => `${s.wallId}#${s.index}`;
+
+/** The key a junction goes by, where a run's are read beside those of one of its segments: its wall's segment, and on one of a
+ *  curve's two feet the end it stands at. The feet can stand on two segments of the run. One {@link wallBodySpans} adds goes by its place. */
+export const junctionWallKey = ({ wall, meets, foot }: JunctionSpan): string =>
+  foot !== undefined ? `${segKey(wall)}~${foot}` : meets ? `${segKey(wall)}@${meets.x},${meets.y}` : segKey(wall);
