@@ -53,7 +53,7 @@ export function sharedFloor(p: FloorShape, q: FloorShape, admit: NetAreaAdmit): 
     undefined,
     splits,
     admit,
-    pieces,
+    { paid: pieces },
   );
   return Number.isFinite(area) ? Math.max(0, area) : undefined;
 }

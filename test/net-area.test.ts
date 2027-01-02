@@ -94,12 +94,13 @@ room id=r at (${100 + gap},100) size 5800x3800`);
 suite("shared cuts on a circular floor", () => {
   const R = 2900;
   const disk = Math.PI * R ** 2;
-  const hall = (x: number, seam: number, room: string, mirror = false) => {
+  const hall = (x: number, seam: number, room: string, mirror = false, separate = false) => {
     const ends = [`(${x - 3000},0)`, `(${x},3000)`, `(${x + 3000},0)`, `(${x},-3000)`];
     const a = ends[seam];
     const b = ends[(seam + 2) % 4];
     const dir = mirror ? "ccw" : "cw";
-    return plan(`wall exterior thickness 200 { ${a} arc ${b} radius 3000 ${dir} arc ${a} radius 3000 ${dir} }
+    const join = separate ? ` }\nwall exterior thickness 200 { ${b}` : "";
+    return plan(`wall exterior thickness 200 { ${a} arc ${b} radius 3000 ${dir}${join} arc ${a} radius 3000 ${dir} }
 room id=r ${room}`);
   };
   const read = (src: string) => {
@@ -115,20 +116,30 @@ room id=r ${room}`);
     // The chord is 4000 mm long and 2100 mm from the centre.
     const segment = R ** 2 * Math.acos(2100 / R) - 2100 * 2000;
     for (const y of ["2100.0000005", "2099.9999995"]) {
-      for (const seam of [0, 2]) {
+      for (const [seam, separate] of [
+        [0, false],
+        [0, true],
+        [2, true],
+      ] as const) {
         for (const mirror of [false, true]) {
           const x = mirror ? -2000 : 2000;
           const room = `polygon (${x},${y}) arc (${-x},${y}) radius 2900 ${mirror ? "cw" : "ccw"} major`;
-          const src = hall(0, mirror ? 2 - seam : seam, room, mirror);
+          const src = hall(0, mirror ? 2 - seam : seam, room, mirror, separate);
           const { wf, rooms } = read(src);
           const fixed = faceCover(wf, 0, rooms);
           const paid = faceCover(wf, 0, rooms, [], () => true);
           if (!fixed || !paid || paid === "unafforded") throw new Error(src);
           expect(fixed.unassigned, src).toBeCloseTo(segment, 1);
           expect(paid.unassigned, src).toBeCloseTo(segment, 1);
-          expect(roomInFace(wf, 0, rooms[0]!, () => true), src).toBeCloseTo(disk - segment, 1);
+          expect(
+            roomInFace(wf, 0, rooms[0]!, () => true),
+            src,
+          ).toBeCloseTo(disk - segment, 1);
           const warnings = lint(src).filter((d) => d.code === "W_FLOOR_UNASSIGNED");
-          expect(warnings.map((d) => d.message.split(" m²")[0]), src).toEqual(["2.2"]);
+          expect(
+            warnings.map((d) => d.message.split(" m²")[0]),
+            src,
+          ).toEqual(["2.2"]);
         }
       }
     }
@@ -138,7 +149,10 @@ room id=r ${room}`);
     for (let i = 0; i < 4; i++) {
       const src = hall(0.1, i, "circle at (0.1,0) radius 2900");
       const { wf, rooms } = read(src);
-      expect(roomInFace(wf, 0, rooms[0]!, () => true), src).toBeCloseTo(disk, 4);
+      expect(
+        roomInFace(wf, 0, rooms[0]!, () => true),
+        src,
+      ).toBeCloseTo(disk, 4);
       expect(faceCover(wf, 0, rooms)?.unassigned, src).toBeCloseTo(0, 4);
     }
   });
@@ -147,7 +161,10 @@ room id=r ${room}`);
     const room = "circle at (0.1,0) radius 1000";
     const a = hall(0.1, 0, room);
     const b = hall(0.1, 3, room);
-    for (const [before, after] of [[a, b], [b, a]] as const) {
+    for (const [before, after] of [
+      [a, b],
+      [b, a],
+    ] as const) {
       const left = read(before).wf.faces[0]!;
       const right = read(after).wf.faces[0]!;
       expect(sharedFloor(left, right, () => true)).toBeCloseTo(disk, 4);
@@ -156,20 +173,24 @@ room id=r ${room}`);
       expect(report.ok).toBe(true);
       expect(report.coverage.diagnostics.status).toBe("compared");
       expect(report.summary.join("\n")).not.toContain("Unassigned floors not compared");
-      expect([...report.diagnostics.broke, ...report.diagnostics.healed].filter((d) => d.code === "W_FLOOR_UNASSIGNED")).toEqual([]);
+      expect(
+        [...report.diagnostics.broke, ...report.diagnostics.healed].filter((d) => d.code === "W_FLOOR_UNASSIGNED"),
+      ).toEqual([]);
     }
   });
 
   it("reports an unaffordable floor before visiting the boundary", () => {
     const { wf, rooms } = read(hall(0.1, 0, "circle at (0.1,0) radius 2900"));
     const charges: number[] = [];
-    const cover = (left: number) => faceCover(wf, 0, rooms, [], (work) => {
-      charges.push(work);
-      left -= work;
-      return left >= 0;
-    });
+    const cover = (left: number) =>
+      faceCover(wf, 0, rooms, [], (work) => {
+        charges.push(work);
+        left -= work;
+        return left >= 0;
+      });
+    expect(cover(80)).toBe("unafforded");
     expect(cover(100)).toBe("unafforded");
-    expect(charges).toEqual([1, 80, 20]);
+    expect(charges).toEqual([1, 80, 1, 80, 20]);
     expect(wf.work.coverTests).toBe(0);
     expect(cover(101)).toMatchObject({ unassigned: 0 });
   });

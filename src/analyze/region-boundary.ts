@@ -2,40 +2,18 @@
 import type { Point } from "../ast.js";
 import {
   type BoundaryPiece,
+  compactArcCuts,
   type Curve,
   gridLine,
   type NetAreaAdmit,
   pieceCount,
   regionBoundary,
-  type SplitRows,
+  type Split,
   splitCurves,
 } from "./net-area.js";
 
 /** Fixed reservation for the original pairwise cuts, before sharing. */
 export const piecesBound = (c: number): number => c + 2 * c * Math.max(0, c - 1);
-
-// Each original row belongs to at most one group. Read its prepaid
-// cuts once, before projecting the group onto any of its members.
-// Equal coordinates have the same parameter on every sweep. Even very
-// close but distinct crossings must keep both positions.
-function compactCuts(splits: SplitRows): void {
-  if (!splits.shared) return;
-  for (const group of new Set(splits.shared.values())) {
-    if (!group.displaced) continue;
-    const points = new Set<string>();
-    const row = [];
-    for (const cuts of group.rows) {
-      for (const cut of cuts) {
-        const key = `${cut.p.x},${cut.p.y}`;
-        if (points.has(key)) continue;
-        points.add(key);
-        row.push(cut);
-      }
-    }
-    group.rows = [row];
-    group.count = row.length;
-  }
-}
 
 /** Measure floor with one prepaid comparison per piece. Only floor
  * readers use this scan policy. Takeoff lengths have separate budgets. */
@@ -44,19 +22,29 @@ export function floorBoundary(
   inS: (p: Point) => boolean,
   origin: Point,
   onPiece?: (piece: BoundaryPiece) => void,
-  splits: SplitRows = splitCurves(curves),
+  splits: readonly (readonly Split[])[] = splitCurves(curves),
   admit?: NetAreaAdmit,
-  paidPieces?: number,
+  probes?: { paid: number } | { refuse(): void },
 ): number {
   // An allowance for distance scans alone (courts) does not pay for
   // additional probes. Only a caller that paid for the actual split
   // can use its full count without a fixed reservation.
-  let pieces = paidPieces ?? pieceCount(splits);
+  const paid = probes && "paid" in probes ? probes.paid : undefined;
+  let pieces = paid ?? pieceCount(splits);
   const reserved = piecesBound(curves.length);
-  if (paidPieces === undefined && pieces > reserved) {
-    compactCuts(splits);
+  let scanLeft = 2 * reserved;
+  if (paid === undefined && pieces > reserved) {
+    // Reserve the raw rows and their entries, group lookup, copy and
+    // recount before allocation. Fixed readers use the scan allowance.
+    const work = reserved + 3 * curves.length;
+    if (admit ? !admit(work) : work > scanLeft) return Number.NaN;
+    scanLeft -= work;
+    splits = compactArcCuts(splits);
     pieces = pieceCount(splits);
-    if (pieces > reserved) return Number.NaN;
+    if (pieces > reserved) {
+      if (probes && "refuse" in probes) probes.refuse();
+      return Number.NaN;
+    }
   }
   let scan = false;
   if (pieces && !curves.every(gridLine)) {
@@ -66,7 +54,7 @@ export function floorBoundary(
     if (admit) {
       if (!admit(visits)) return Number.NaN;
       scan = true;
-    } else scan = visits <= 2 * reserved;
+    } else scan = visits <= scanLeft;
   }
   return regionBoundary(curves, inS, origin, onPiece, splits, { pieces, scan });
 }
