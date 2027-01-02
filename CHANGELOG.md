@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the ends of `dim faces`, under `geometry.wider` instead of reporting an error of 0 mm. A comment between `dim` and
   `faces` no longer makes it refuse. The arguments of a component called in a branch or loop that runs are no longer
   listed under `unchecked`.
+- A `finish` note about a room of an imported file no longer carries a `span`. Its offsets were of the imported file.
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
   wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's
   approach, 300 mm short. It now reads 200 mm and 100 mm short. The hint gives the distance that clears the
