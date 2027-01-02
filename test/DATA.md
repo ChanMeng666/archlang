@@ -21,6 +21,7 @@ list is a sample, not the whole set: `rg -l "<folder>" test scripts` finds every
 | `__snapshots__/` | Vitest snapshot files, one per snapshotting test | — | `accessible-svg.test.ts`, `annotate.test.ts`, `error-svg.test.ts`, `iso-snapshot.test.ts`, `scene.test.ts`, `snapshot.test.ts` |
 | `callout-fixtures/` | A plan with thickness call-outs for the net-area oracles | — | `dim-thickness-callout.test.ts`, `net-area.test.ts` |
 | `check-set/` | The public check set: plan pairs, each judged on one lint code | [README](check-set/README.md) | `check-set.test.ts`, `lint-report.test.ts` |
+| `claims/` | A small plan for each limit `docs/passed-check.md` states, with the result it must keep giving | — | `claims.test.ts` |
 | `community-canary/` | Fixture lock for the nightly community-package canary | [README](community-canary/README.md) | `scripts/community-canary.mjs` |
 | `corpus-digests/` | The digests several byte-identity laws read, a row per plan (`docs/testing.md` § 3) | — | `corpus-digests.test.ts`, `terrain-byte-identity.test.ts` |
 | `defect-corpus/` | Plans with one verified defect each, plus clean twins | [README](defect-corpus/README.md) | `defect-corpus.test.ts` |

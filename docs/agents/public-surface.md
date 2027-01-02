@@ -1020,7 +1020,7 @@ Totals: 828 exports (272 values, 556 types), 489 flagged (63 values).
 | `DEFAULT_RULESET` | value | `packages/archlang-3d`, `test` |
 | `LINT_PROFILES` | value | `test` |
 | `LINT_PROFILE_NAMES` | value | `packages/mcp`, `packages/mcp-worker`, `playground`, `src/cli`, `test` |
-| `LintOptions` | type | `playground` |
+| `LintOptions` | type | `playground`, `test` |
 | `LintRuleset` | type | `test` |
 
 ## `src/lint/shaft-climbs.ts`

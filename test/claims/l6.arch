@@ -1,0 +1,8 @@
+# `lint` does not ask for a name on every room. A room with no `label` prints its area alone, so give each room a `label` before you issue the drawing.
+# expect: ran rooms; ran classification
+plan "No name" {
+  room id=r1 at (0,0) size 4000x4000 uses living
+  walls from rooms exterior 200 partition 100
+  door on r1.bottom at center width 900
+  window on r1.top at center width 1500
+}

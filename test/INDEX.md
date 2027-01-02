@@ -114,6 +114,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/cite-coverage-rooms.test.ts` — Which findings of the room rule (`src/lint/rules/per-room.ts`) rest on a ruleset number they do not cite (card CR10b). Imports `src/lint.ts`, `test/helpers/cite-audit.ts`.
 - `test/cite-coverage.test.ts` — Which lint findings rest on a ruleset number they do not cite (card CR10b): the gaps in `cite()` (`src/lint/rule-ref.ts`), as lists held both ways, for every rule but the room rule (`test/cite-coverage-rooms.test.ts`,... Imports `src/lint.ts`, `test/helpers/cite-audit.ts`.
 - `test/cjk-table-width.test.ts` — Card RM9.556: Chinese and Japanese text in the sheet tables and the title block is measured at the em it draws, so it stays inside its column or is reported, and a sheet in Latin letters is measured as it always was. Imports `src/chrome-layout.ts`, `src/index.ts`, `src/sheet-tables.ts`, `src/text-metrics.ts`, `src/title-fit.ts`.
+- `test/claims.test.ts` — Every limit `docs/passed-check.md` states has a plan in `test/claims/` that still shows it, or a reason here why no plan can (card AF121). Imports `src/index.ts`, `test/helpers/claims.ts`.
 - `test/claude-plugin.test.ts` — The Claude Code plugin is a slim, self-contained folder, `plugins/archlang/`: the plugin directory rejects any plugin folder holding a file over 5 MiB, and the repo root carries an 11 MB font.
 - `test/clause-order-byte-identity.test.ts` — Order-free trailing clauses (`src/clause-order.ts`): the byte-identity law, the reordered forms, the duplicate diagnostic `E_DUP_CLAUSE`, and a permutation property over the examples. Imports `src/clause-order-lists.ts`, `src/clause-order.ts`, `src/cli/io.ts`, `src/grammar/tokens.ts`, `src/index.ts`, `src/lexer.ts`, `src/parser.ts`, `src/world.ts`, `test/corpus-digests/whole.ts`, `test/helpers/byte-identity-digest.ts`, `test/helpers/byte-identity-payload.ts`, `test/helpers/clause-order-law.ts`, `test/tables/wrapped-wall-plans.ts`.
 - `test/clear-of-floor-furniture.test.ts` — `FixtureSpec.clearOfFloor`, `FixtureSpec.low` and `FixtureSpec.carries` — a wall-hung TV over a low unit (showcase-redesign SR7.4). Imports `src/fixtures-catalog-facts.ts`, `src/fixtures-catalog.ts`, `src/index.ts`, `src/repair.ts`.
@@ -271,6 +272,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/docs-nav-groups.test.ts` — The docs site's Docs menu and sidebar are grouped by what a visitor wants to do (card RM9.231): try it, have your AI draw a plan, change a plan, put a plan on a website, look something up, with the contributors' "Desi...
 - `test/docs-page-meta.test.ts` — The docs site's PER-PAGE METADATA gate.
 - `test/docs-page-pictures.test.ts` — Pictures on the content pages that showed none (card RM9.245). Imports `src/index.ts`.
+- `test/docs-passed-check.test.ts` — `docs/passed-check.md` says what a passed check means (card AF120). Imports `src/index.ts`, `src/lint.ts`, `test/helpers/cli.ts`, `test/helpers/corpus.ts`, `test/helpers/tmp.ts`.
 - `test/docs-related-work.test.ts` — Related work links each design idea to its reading and each open question to a public backlog entry.
 - `test/docs-repair-lesson.test.ts` — `docs/repair-a-room.md` (card RM9.211) teaches one plan through three saves, and this keeps the lesson true. Imports `src/index.ts`.
 - `test/docs-says-no.test.ts` — `docs/says-no.md` shows the compiler's real answers to small wrong plans. Imports `src/index.ts`.
@@ -1179,6 +1181,7 @@ Every other `.ts` file under `test/` (a helper, a table, a baseline) that import
 - `test/helpers/byte-identity-payload.ts` — imports `src/index.ts`, `src/world.ts`.
 - `test/helpers/charge-order.ts` — imports `src/draw-meter.ts`, `src/expr.ts`, `src/geometry/grid-index.ts`, `src/geometry/polygon.ts`, `src/geometry/rect.ts`, `src/ir.ts`, `src/label-placement.ts`, `src/lint/context.ts`, `src/lint/rules/enclosure.ts`, `src/lint/rules/index.ts`, `src/lint/ruleset.ts`, `src/lint/storeys.ts`, `src/resolve-full.ts`, `src/scene.ts`.
 - `test/helpers/cite-audit.ts` — imports `src/diagnostics.ts`, `src/error-catalog.ts`, `src/lint.ts`, `src/lint/context.ts`, `src/lint/roofs-above.ts`, `src/lint/rule-ref.ts`, `src/lint/ruleset.ts`, `src/lint/storeys.ts`, `src/resolve-full.ts`, `test/helpers/event-loop.ts`.
+- `test/helpers/claims.ts` — imports `src/index.ts`, `src/lint.ts`.
 - `test/helpers/clause-order-law.ts` — imports `src/world.ts`, `test/helpers/byte-identity-digest.ts`.
 - `test/helpers/cli.ts` — imports `src/cli/io.ts`, `src/cli/run.ts`.
 - `test/helpers/compile-work.ts` — imports `src/compile-work.ts`, `src/keep-measure.ts`, `src/keep.ts`, `src/pipeline.ts`, `src/publish-fixes.ts`, `src/sheet-renderers.ts`, `src/types.ts`.
