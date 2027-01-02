@@ -125,12 +125,12 @@ import { pairReads } from "../pair-steps.js";
 import {
   type InLineView,
   inLineRunOf,
-  junctionWallKey,
   runJunctions,
   runJunctionsWithin,
   sameInLineRun,
   spansOn,
 } from "../in-line-run.js";
+import { junctionWallKey } from "../../wall-bodies.js";
 import { maxOf, minOf } from "../../many.js";
 
 /** Float dust on whole-millimetre geometry. */

@@ -130,6 +130,7 @@ import {
 import type { KeepNode } from "./ast.js";
 import { keepFormText } from "./statement-print-placed.js";
 import type {
+  RColumn,
   RInstance,
   RRoofWindow,
   RWall,
@@ -223,6 +224,7 @@ import {
   hostWallOf,
   refusedRoom,
   registerOpenings,
+  columnsSeen,
   settleOnLine,
 } from "./ir/groups.js";
 import { siteBlock } from "./site-block.js";
@@ -1705,7 +1707,12 @@ function resolveBody(
   ][] = [];
   /** How many of this storey's elements each statement draws: built when a fix first asks. */
   let drawnBy: Map<Entry["node"], number> | undefined;
+  /** Does this storey write a column, or may a plugin draw one under another name? One pass over its statements,
+   *  when a refusal first asks. */
+  let anyColumn: boolean | undefined;
+  const hasColumns = (): boolean => (anyColumn ??= !!plugins || entries.some((e) => e.node.kind === "column"));
   const ctx: ResolveCtx & PositionAdvice = {
+    hasColumns,
     attachPosFix: extras.attachPosFix,
     measureOpening: extras.keepMeasures?.measureOpening,
     grid: g,
@@ -1949,6 +1956,12 @@ function resolveBody(
     if (refusals.length > 0) refusals = [];
     openingFixes = [];
     ctx.entries = grp.entries;
+    let columns: RColumn[] | undefined;
+    ctx.columns = (pay) => {
+      if (!hasColumns()) return [];
+      if (!columns && pay(entries.length)) columns = columnsSeen(grp, groups, placed);
+      return columns;
+    };
     // The group's OWN elements resolved so far, in source order (never a descendant's).
     ctx.group = () => {
       chargeSteps(grp.entries.length + 1);
@@ -2269,7 +2282,7 @@ function resolveBody(
       const standing = descendantOpenings(grp, groups, placed, registry);
       for (const { resolved: r } of grp.entries) if (r) pushAll(standing, openingsOf(r, registry));
       for (const [d, answer, search] of openingFixes) {
-        const got = answer(standing, grp.frame !== undefined, search, grp.entries);
+        const got = answer(standing, grp.frame !== undefined, search, ctx.columns);
         if (!got) continue;
         if (got.hints) d.hints = got.hints;
         publishFixes(d, got);
