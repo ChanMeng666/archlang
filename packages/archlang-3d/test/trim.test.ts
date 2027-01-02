@@ -676,7 +676,7 @@ describe("the sill and the board on a thin curved wall (card RM9.1011)", () => {
     const { shells } = node(m, key)!;
     expect(shells).toHaveLength(1);
     const p = shells[0]!.positions;
-    const r = p.flatMap((x, i) => (i % 3 ? [] : [Math.hypot(x / MM - cx!, p[i + 2]! / MM - cy!)]));
+    const r = p.flatMap((x, i) => (i % 3 ? [] : [Math.hypot(x / MM - cx, p[i + 2]! / MM - cy)]));
     return [Math.min(...r), Math.max(...r), ...extent(shells)[1].map((z) => z / MM)].map((n) => Number(n.toFixed(2)));
   };
   const drawn = (src: string) => {
@@ -726,10 +726,11 @@ describe("the sill and the board on a thin curved wall (card RM9.1011)", () => {
         const r = adaptPlan(src);
         if (!r.ok) throw new Error(r.refusal.message);
         const ring = r.scene.levels[0]!.floors[0]!.polygon.outer;
-        const centre = [0, 1].map((k) => {
-          const at = ring.map((p) => p[k as 0 | 1] / MM);
+        const middle = (k: 0 | 1): number => {
+          const at = ring.map((p) => p[k] / MM);
           return (Math.min(...at) + Math.max(...at)) / 2;
-        });
+        };
+        const centre: [number, number] = [middle(0), middle(1)];
         const m = mesh(src);
         expect(reach(m, "L1/window:k.x:sill", centre).slice(0, 2)).toEqual([3030, 3042]);
         expect(reach(m, "L1/window:k.x:board", centre).slice(0, 2)).toEqual([2955, 2970]);
