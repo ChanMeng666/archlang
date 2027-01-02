@@ -154,6 +154,31 @@
       "marking": "An independent project by another person. ArchLang's maintainers have not reviewed it, listing is not an endorsement, and it is not a compliance check."
     },
     {
+      "name": "archlang-studio",
+      "group": "products-that-use-floor-plans",
+      "makes": "See, walk through and furnish your plan in a browser",
+      "tier": "tool",
+      "author": "beijbom",
+      "what": "A browser viewer and furniture editor for ArchLang plans, with a 3D model and a walkthrough. It runs on your own computer and reloads when you save the plan. Attach real products with their sizes and spec sheets, and export one HTML file to share. Planning drawings, not construction documents.",
+      "use": "git clone https://github.com/beijbom/archlang-studio",
+      "page": "https://github.com/beijbom/archlang-studio",
+      "source": "https://github.com/beijbom/archlang-studio",
+      "licence": "MIT",
+      "on": "GitHub",
+      "picture": {
+        "src": "https://archlang.uk/community/archlang-studio.webp",
+        "width": 1080,
+        "height": 582,
+        "alt": "A made-up cottage in 3D with its garden, fence and solar panels, in archlang-studio, an independent community tool by beijbom (not reviewed by ArchLang's maintainers).",
+        "made": {
+          "with": "archlang-studio at commit 8a2854f, `docs/3d.png` from its README, shared for this use by beijbom in issue 2834, comment 8298907495 on 2027-01-02 (then named archlang-viewer)",
+          "input": "the project's own example, `example/house.arch`, with its `details.json` and `finishes.json`",
+          "changes": "Cropped the page's two button bars from the author's screenshot, scaled it to 1080 pixels wide and saved it as WebP."
+        }
+      },
+      "marking": "An independent project by another person. ArchLang's maintainers have not reviewed it, listing is not an endorsement, and it is not a compliance check."
+    },
+    {
       "name": "archlang-section",
       "group": "more-drawings-from-your-plan",
       "makes": "Building sections cut through your plan",
