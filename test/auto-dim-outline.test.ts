@@ -1,7 +1,6 @@
 /** Read automatic spans back from the sheet, independently of the facade and wall-band code. */
 import { expect, it } from "vitest";
 import { compile, makeVirtualWorld } from "../src/index.js";
-import type { Point } from "../src/ast.js";
 import type { Scene } from "../src/scene.js";
 
 function drawing(body: string, mode = "overall") {
@@ -10,59 +9,12 @@ function drawing(body: string, mode = "overall") {
   return out.scene!;
 }
 
-// For these single shells the wallFace region/path is the actual joined outline.
-// A detached rail is a separate loop. Its gap must remain outside the building.
-function outline(scene: Scene, mainOnly = false) {
-  const points: Point[] = [];
-  for (const { layer, prim } of scene.nodes) {
-    if (layer !== "wallFace") continue;
-    if (prim.t === "region") {
-      for (const loop of prim.loops) {
-        if (!mainOnly || loop.some((p) => p.y > 4000)) points.push(...loop);
-      }
-    }
-    if (prim.t === "path") {
-      for (const loop of prim.loops) {
-        let from = loop.start;
-        for (const e of loop.edges) {
-          points.push(e.to);
-          if (e.t === "arc") {
-            // Scene arcs are minor. A compass point belongs to this piece when its
-            // ray is between the start and end rays in the drawn sweep direction.
-            const { center: c, r } = e;
-            const cross = (a: Point, b: Point) => (a.x - c.x) * (b.y - c.y) - (a.y - c.y) * (b.x - c.x);
-            const sign = e.sweep ? 1 : -1;
-            for (const p of [
-              { x: c.x - r, y: c.y },
-              { x: c.x + r, y: c.y },
-              { x: c.x, y: c.y - r },
-              { x: c.x, y: c.y + r },
-            ])
-              if (sign * cross(from, p) >= 0 && sign * cross(p, e.to) >= 0) points.push(p);
-          }
-          from = e.to;
-        }
-      }
-    }
-  }
-  expect(points.length).toBeGreaterThan(0);
-  const xs = points.map((p) => p.x);
-  const ys = points.map((p) => p.y);
-  const left = Math.min(...xs);
-  const right = Math.max(...xs);
-  const top = Math.min(...ys);
-  const bottom = Math.max(...ys);
-  return { left, right, top, bottom, width: right - left, height: bottom - top };
-}
-
-const mm = (value: number) => String(Number(value.toFixed(2)));
 const figures = (scene: Scene) =>
   scene.nodes.flatMap(({ layer, prim }) => (layer === "dims" && prim.t === "text" ? [prim.value] : []));
 
-function checkOverall(scene: Scene, mainOnly = false) {
-  const measured = outline(scene, mainOnly);
-  expect(figures(scene).filter((value) => /^\d/.test(value))).toEqual([mm(measured.width), mm(measured.height)]);
-  return measured;
+// Keep the expected figures independent of the geometry and the layout.
+function overall(scene: Scene, width: string, height: string) {
+  expect(figures(scene).filter((value) => /^\d/.test(value))).toEqual([width, height]);
 }
 
 const spur = `wall exterior thickness 800 { (0,100) (6000,100) }
@@ -71,11 +23,9 @@ const spur = `wall exterior thickness 800 { (0,100) (6000,100) }
 
 it("includes the end of a shallow projection without rooms (RM9.910)", () => {
   const scene = drawing(spur);
-  expect(outline(scene).height).toBe(4800);
-  checkOverall(scene);
+  overall(scene, "6300", "4800");
   const flush = drawing(spur.replace("-650", "-300"));
-  expect(outline(flush).top).toBe(-400);
-  checkOverall(flush);
+  overall(flush, "6300", "4550");
 });
 
 const slant = `wall exterior thickness 600 { (0,0) (4000,0) (6000,-250) }
@@ -87,8 +37,8 @@ const onSlant = 'room polygon (0,0) (4000,0) (6000,-250) (6000,4000) (0,4000) la
 it("reaches the sloped mitre past the long parallel wall with and without rooms", () => {
   for (const room of [onSlant, ""]) {
     const scene = drawing(`${slant}\n${room}`);
-    expect(outline(scene).top).toBeCloseTo(-583.58466556, 6);
-    checkOverall(scene);
+    // North mitre at -583.58466556, opposite face at 4150.
+    overall(scene, "6425", "4733.58");
   }
 });
 
@@ -99,8 +49,7 @@ it("keeps a snapped inner face at a fractional half-grid boundary", () => {
   wall exterior thickness 177.8 { (5080,990.6) (7620,990.6) }
   wall exterior thickness 203.2 { (7620,990.6) (7620,5080) (0,5080) (0,1270) }
   room polygon (0,1422.4) (5181.6,1422.4) (5181.6,1092.2) (7518.4,1092.2) (7518.4,4978.4) (101.6,4978.4)`);
-  expect(outline(scene).height).toBeCloseTo(4279.9);
-  checkOverall(scene);
+  overall(scene, "7823.2", "4279.9");
 });
 
 it("leaves a separate wall across a 75 mm gap off the building on a 250 mm grid", () => {
@@ -108,8 +57,7 @@ it("leaves a separate wall across a 75 mm gap off the building on a 250 mm grid"
   wall exterior thickness 100 { (0,250) (6000,250) (6000,4250) (0,4250) close }
   room at (0,250) size 6000x4000
   wall exterior thickness 250 { (4000,0) (6000,0) }`);
-  expect(outline(scene).top).toBe(-125);
-  expect(checkOverall(scene, true).height).toBe(4100);
+  overall(scene, "6100", "4100");
 });
 
 it("measures each storey's imported projection in its own frame", () => {
@@ -125,14 +73,15 @@ it("measures each storey's imported projection in its own frame", () => {
   );
   expect(out.errors).toEqual([]);
   expect(out.pages).toHaveLength(2);
-  for (const page of out.pages!) checkOverall(page.scene);
+  overall(out.pages![0]!.scene, "6300", "4800");
+  overall(out.pages![1]!.scene, "4800", "6300");
 });
 
 it("leaves a detached slope off a shell with a window", () => {
   const room = `room at (0,0) size 6000x4000 label "厅"
     wall id=s exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
     window on s at 2300 width 1200`;
-  checkOverall(drawing(room));
+  overall(drawing(room), "6200", "4200");
   for (const slope of ["(3400,-2000) (5900,-1900)", "(3400,-2000) (3401,-1900)"]) {
     expect(
       figures(
@@ -147,13 +96,15 @@ it("keeps a sloped corner through all frames, an extra vertex and a cut", () => 
   for (const angle of [0, 90, 180, 270]) {
     for (const mirror of ["", "mirror x"]) {
       const body = slant.replace("wall exterior", "wall id=n exterior").replace("(4000,0)", "(2000,0) (4000,0)");
-      checkOverall(
+      overall(
         drawing(`component wing() {
         ${body}
         ${onSlant}
         window on n at 3000 width 900
       }
       place wing() as w at (15000.25,8000.5) rotate ${angle} ${mirror}`),
+        angle % 180 ? "4733.58" : "6425",
+        angle % 180 ? "6425" : "4733.58",
       );
     }
   }
@@ -166,59 +117,84 @@ const chamfer = `wall exterior thickness 200 {
 
 it("runs both walls chains to the outside of the arc past the room at x=3750.5 (RM9.944)", () => {
   const scene = drawing(`${shell}\n${round}`, "walls");
-  const { right } = outline(scene);
-  expect(right).toBeCloseTo(7561.76694, 5);
-  const run = mm(right - 100);
-  expect(figures(scene)).toEqual(["200", run, "200", "2800", "200", "200", run]);
+  // Chord at x=6000. The centre is 38.73306 left of it and the face radius is 1600.5.
+  expect(figures(scene)).toEqual(["200", "7461.77", "200", "2800", "200", "200", "7461.77"]);
   const starts = scene.nodes.flatMap(({ layer, prim }) => (layer === "dims" && prim.t === "line" ? [prim.a] : []));
-  expect(starts.filter((p) => Math.abs(p.x - right) < 1e-6 && p.y === 1500)).toHaveLength(2);
+  expect(starts.filter((p) => Math.abs(p.x - 7561.766939) < 1e-6 && p.y === 1500)).toHaveLength(2);
 });
 
 const half = "wall exterior thickness 200 { (0,0) arc (5000,0) radius 2500 (0,0) }";
 
-it("includes the diameter wall and the outside of the semicircle on both axes", () => {
-  const scene = drawing(half);
-  expect(outline(scene)).toMatchObject({ width: 5200, height: 2700 });
-  checkOverall(scene);
-  expect(figures(scene)).toContain("R2500");
-});
-
-it("measures past the chamfers to the outside arc around the round room", () => {
-  const scene = drawing(`${chamfer}\n${round}`);
-  expect(outline(scene).width).toBeCloseTo(6678.13, 2);
-  checkOverall(scene);
-});
-
-it("reads the same curved shell through rotations, translations and reflections", () => {
-  for (const angle of [0, 90, 180, 270]) {
-    for (const mirror of ["", "mirror x"]) {
-      for (const body of [half, `${chamfer}\n${round}`]) {
-        checkOverall(
-          drawing(`component wing() { ${body} }
-          place wing() as w at (15000.25,8000.5) rotate ${angle} ${mirror}`),
-        );
-      }
-    }
-  }
-});
-
-it("uses the remaining jambs when a window cuts the apex and preserves the straight pier", () => {
-  const body = `wall id=s exterior thickness 200 { (0,0) (2000,0) arc (4000,0) radius 1500 cw (6000,0) (6000,4000) (0,4000) close }
+const bay = `wall id=s exterior thickness 200 { (0,0) (2000,0) arc (4000,0) radius 1500 cw (6000,0) (6000,4000) (0,4000) close }`;
+const cutBay = `${bay}
     room at (0,0) size 6000x4000
     window on s at 3100 width 1000
     window at (6000,900) width 900 wall s`;
-  const cut = drawing(body);
-  const { top, height } = checkOverall(cut);
-  expect(top).toBeGreaterThan(-481);
-  expect(top).toBeLessThan(-300);
-  const all = figures(drawing(body, "all"));
-  expect(all.filter((t) => t === mm(height))).toHaveLength(2);
+
+it("keeps the straight facade beside a bay, including the pier and the two overall chains (RM-D93)", () => {
+  for (const body of [bay, cutBay]) overall(drawing(body), "6200", "4200");
+  const all = figures(drawing(cutBay, "all"));
+  expect(all.filter((value) => value === "4200")).toHaveLength(2);
   expect(all).toContain("550");
 });
 
-it("measures the same outside diameter with the straight return in a separate wall", () => {
-  checkOverall(
+const glazed = (body: string, at: number) =>
+  body.replace("wall exterior", "wall id=s exterior") + `\nwindow on s at ${at} width 600`;
+
+// Diameter 5000 plus two 100 faces. Height includes the outer radius and return face.
+// Between chamfers the arc centre is at x=5977.63373 and the left face at -100.
+it("keeps the uncut face through glazing, quarter turns and a reflection", () => {
+  for (const [body, width, height] of [
+    [half, "5200", "2700"],
+    [glazed(half, 3927), "5200", "2700"],
+    [`${chamfer}\n${round}`, "6678.13", "3200"],
+    [`${glazed(chamfer, 7380)}\n${round}`, "6678.13", "3200"],
+    [cutBay, "6200", "4200"],
+  ] as const)
+    for (const angle of [0, 90, 180, 270])
+      for (const mirror of ["", "mirror x"]) {
+        const scene = drawing(`component wing() { ${body} }
+          place wing() as w at (15000.25,8000.5) rotate ${angle} ${mirror}`);
+        overall(scene, angle % 180 ? height : width, angle % 180 ? width : height);
+      }
+  expect(figures(drawing(half))).toContain("R2500");
+});
+
+it("keeps the same semicircle when the return is a separate wall", () => {
+  overall(
     drawing(`wall exterior thickness 200 { (0,0) arc (5000,0) radius 2500 }
     wall exterior thickness 200 { (5000,0) (0,0) }`),
+    "5200",
+    "2700",
   );
+});
+
+it("does not give a door or an unglazed opening a witness in empty space", () => {
+  for (const kind of ["door", "opening"]) {
+    const scene = drawing(glazed(half, 3927).replace("window", kind));
+    expect(figures(scene)).toEqual(["5200", "R2500"]);
+    const cut = drawing(glazed(chamfer, 7380).replace("window", kind) + "\n" + round);
+    expect(figures(cut).filter((x) => /^\d/.test(x))).toEqual(["3200"]);
+  }
+});
+
+it("reads the arc across separate runs and declines an unresolved return", () => {
+  const split = chamfer
+    .replace("(5500,0)", "(5500,0) } wall exterior thickness 200 { (5500,0)")
+    .replace("close", "(0,0)");
+  overall(drawing(split + "\n" + round), "6678.13", "3200");
+  const open = drawing(chamfer.replace("close", "") + "\n" + round);
+  expect(figures(open).filter((x) => /^\d/.test(x))).toEqual([]);
+});
+
+it("keeps the radius call-outs when bounded work leaves the overall unresolved", () => {
+  const shells = (count: number, y: number) =>
+    drawing(`for i in 0..${count} {
+    let X = i*9000
+    wall exterior thickness 200 { (X,0) (X+6000,0) arc (X+6000,3000) radius 1500 cw (X,3000) close }
+    room at (X+100,${y}) size 5500x${3000 - 2 * y} label ""
+  }`);
+  overall(shells(2, 500), "16700", "3200");
+  overall(shells(180, 0), "1618700", "3200");
+  expect(figures(shells(180, 500))).toEqual(Array(180).fill("R1500"));
 });

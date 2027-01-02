@@ -44,12 +44,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** A walled court whose only gate opens onto water is no longer a way in. `access`
   said its rooms could be reached while `egress` found no way out. Existing plans can gain
   `W_NO_ENTRANCE`. A `deck` drawn over the water at the gate makes it a way in again.
-- Automatic overall dimensions now include a shallow wall end on a plan without rooms and the
-  outside corner of a sloping step. A snapped inner face can still meet a short run on a fractional
+- **Behaviour change.** Automatic overall dimensions now include shallow wall ends and the
+  outside corners of sloping steps. A snapped inner face can meet a short run on a fractional
   grid. A coarse grid no longer joins a separate run across a gap wider than the host's half thickness.
-- Automatic overall dimensions and `dims auto walls` now reach the outside of a curved exterior
-  wall around a room, including a semicircle with a straight return and an arc between chamfers.
-  When a window cuts through the tip of a bay, the overall span reaches the remaining wall face.
+- **Behaviour change.** Where there is no parallel straight facade, automatic overall and wall
+  chains reach the outer curved face, including through a window. A door or open passage at
+  the tip leaves that span off the drawing.
 
 ## [1.90.0] - 2027-01-01
 

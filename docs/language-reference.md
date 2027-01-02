@@ -2346,11 +2346,13 @@ no fact is a chord. Plan JSON writes the vertices as `polygon` and the curves as
 entry per edge (from a vertex to the next, the last back to the first; `null` where straight),
 and round-trips. `dims auto` ticks the written vertices only and adds one `R<r>` leader per
 distinct centre and radius, shared with the walls' (a room drawn on a curved wall's centreline
-adds none; one on another radius gets its own). The room contributes its written corners along a straight
-facade and its true extent where a curved side has no straight run. A bay drawn only
-as a room beyond a straight wall keeps its radius leader. The overall span reaches the
-wall. Where the exterior wall itself curves out around the room, the span reaches its
-outer face, including the rounded ends of an apse, stadium or half disc.
+adds none; one on another radius gets its own). The chains read the room's extent one side at a
+time. A side that one of the room's straight edges runs along ends at the room's outermost
+written vertex there, so an arc bulging past that facade (a bay) never ends a chain: the chain
+runs to the facade's outer face, whether or not a wall stands on the arc, and the bulge is
+dimensioned by its `R` leader alone. Every other side ends at the room's true extent, bulge
+included (an apse's round end, a stadium's two, a half disc's curved side), as does each side of
+an axis whose written vertices all lie on one line (a half disc on its diameter, a lens).
 
 **What reads the ring as a fine polygon.** Grids, containment and overlap read the
 arc as chords at the absolute angles k · 7.5° about its centre (the angles of a `room circle`'s
@@ -2529,11 +2531,14 @@ With a straight partition in a circular building, the overall spans reach
 the outside faces even with a courtyard ring inside or a drum drawn as two
 matching semicircles. Radius 3000 mm and wall thickness 200 mm give 6200 mm
 in both directions. If adjoining arcs leave a gap and the end cannot be
-determined, that overall span is omitted. A closed exterior wall can also
-curve out beyond a room edge or a chamfer. The overall span and the end of a
-wall chain reach the outer arc. If a window cuts through the farthest point,
-the span follows the remaining wall outline. An opening on a straight run
-still measures to its corner.
+determined, that overall span is omitted. Where there is no parallel straight facade,
+the overall span and `dims auto walls` reach the outside of the curved
+exterior wall, including an arc between two chamfers. A semicircle of
+radius 2500 mm with a straight return and 200 mm walls measures 5200 by
+2700 mm. A window draws the outer face through the opening. If a door
+or an `opening` removes the point that would end the span, that span
+is omitted. A bay projecting past a straight facade keeps the straight
+facade as the reference.
 
 The `φ` call-out sits **on** the diameter, through the centre,
 where a room name would otherwise be. Move the *name* with `label "…" at (x,y)`, since the compiler
