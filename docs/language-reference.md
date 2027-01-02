@@ -6500,6 +6500,12 @@ the source rather than the plan being re-printed. When `scale` starts a line, `f
 the missing `paper` above the consecutive comment lines immediately before `scale`. A blank line
 or a comment after code ends that block.
 
+In `--json`, each added sheet statement has a zero-width `changes[].span` at its insertion
+point in the original source, measured in UTF-16 code units. The `text` gives the statement
+without surrounding indentation or line breaks. A title goes before the closing brace's
+leading spaces or tabs. In an empty one-line body it shares the settings' insertion point
+right after the opening brace.
+
 An authored sheet is kept. If the drawing would not fit it with every statement added,
 `finish` leaves out the tables first, then `dims auto`, then the title, and names each one in
 `unresolved`. `--reissue` lets it replace `paper` and `scale` instead (and nothing else).
