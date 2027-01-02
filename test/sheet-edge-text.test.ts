@@ -284,8 +284,8 @@ describe("a plan whose text all fits", () => {
     expect(drawn.errors).toEqual([]);
   });
   // Rows measured before this card. `test/iso-byte-identity.test.ts` holds every example's drawing, describe() and
-  // lint() to its own; these five print the most text.
-  it.each(["studio", "knob-flat", "furnished-flat", "bungalow", "aquarium"])(
+  // lint() to its own; these five print much text.
+  it.each(["studio", "knob-flat", "furnished-flat", "bungalow", "sheet-notes"])(
     "%s is byte for byte as it was",
     (name) => {
       const src = readFileSync(`examples/${name}.arch`, "utf8");
