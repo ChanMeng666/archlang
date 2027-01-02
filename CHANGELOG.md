@@ -50,7 +50,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A 200 mm wall ending in the middle of a 1500 mm opening leaves 650 mm on each side. The first check is now
   silent there and the second says 1300 mm. A gap that stops at such a wall is given to its face, so a reported
   length can be shorter by half a wall thickness at each end. A wall that ends on the line at a clear slope
-  counts as before: the part of it that is on the line.
+  counts as before: the part of it that is on the line. Where the two rooms are drawn to a partition's faces,
+  `W_BOUNDARY_NO_WALL` counts a wall that ends on the partition's centreline too.
   [Analysis](https://archlang.uk/analysis).
 - **Behaviour change.** Reading an edited Plan JSON document now says when a changed number moved nothing.
   A door placed by `relation`, or a piece placed by `centered`, `anchor`, `against_wall` or

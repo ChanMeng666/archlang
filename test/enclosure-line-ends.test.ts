@@ -111,6 +111,42 @@ suite("a wall that ends on the line between two rooms", () => {
     }
   });
 
+  it.each(transforms)("reads the same where the rooms are drawn to the partition's faces under %s", (transform) => {
+    const src = (end: number, extra = "") =>
+      plan(
+        `room id=a at (100,100) size 2850x3800 uses bedroom
+    room id=b at (3050,100) size 2850x3800 uses office
+    ${SHELL}
+    ${SLOT}
+    ${wall(200, `(${end},1950)`, "(4500,1950)", extra)}`,
+        transform,
+      );
+    // The partition's centreline is x 3000, the rooms stop at 2950 and 3050.
+    for (const end of [3000, 2990, 2950, 2940]) {
+      expect(open(src(end)).W_BOUNDARY_NO_WALL).toEqual([]);
+      expect(open(src(end), 649).W_BOUNDARY_NO_WALL).toEqual([650]);
+    }
+    for (const none of [src(3001), src(3050), src(3000, "status demolish")])
+      expect(open(none).W_BOUNDARY_NO_WALL).toEqual([1500]);
+  });
+
+  it("keeps the hint at the end of a partition that turns, where the rooms are drawn to its faces", () => {
+    const src = `plan "Turn" {
+      room id=a at (100,100) size 2850x3800 uses bedroom
+      room id=b at (3050,100) size 2850x3800 uses office
+      ${SHELL}
+      wall id=v partition thickness 100 { (3000,0) (3000,1200) (4500,1200) }
+    }`;
+    const found = lint(src).filter((d) => d.code === "W_BOUNDARY_NO_WALL");
+    expect(found).toHaveLength(1);
+    // The turn covers 50 past y 1200, and the room's edge ends at the shell's face.
+    expect(found[0]!.message).toContain("open for 2650 mm");
+    const stmt = /`(wall [^`]+)`/.exec(found[0]!.hints![0]!)![1]!;
+    expect(stmt).toContain("(3000,1200)");
+    const closed = src.replace("wall id=v", `${stmt}\n      wall id=v`);
+    expect(open(closed, 1).W_BOUNDARY_NO_WALL).toEqual([]);
+  });
+
   it("counts an end where a demolished stretch of the line stops", () => {
     const src = (end: number) =>
       slot(`wall partition thickness 100 status demolish { (3000,1200) (3000,1500) }
