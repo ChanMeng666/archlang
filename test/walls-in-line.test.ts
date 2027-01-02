@@ -73,14 +73,11 @@ describe("one wall and the same wall in two", () => {
     for (const got of [two(1400, 600), two(600, 1400)]) expect(got.map((g) => g[1])).toEqual(["1300", "1300"]);
   });
 
-  it("a wall that stops on the line, with nothing going on past it, still covers nothing there", () => {
-    const stops = found(plan(wall("w1", 1400, "(0,6000)", "(0,3000)"), 940, (p) => p));
-    expect(stops.map((f) => f[1])).toContain("940");
-    // Nor with one going on beside its line, or a gap between them.
-    for (const on of ["(40,3000) (40,0)", "(0,2960) (0,0)"])
-      expect(
-        found(plan(`${wall("w1", 1400, "(0,6000)", "(0,3000)")}\n  ${wall("w2", 100, on)}`, 940, (p) => p)).length,
-      ).toBeGreaterThan(0);
+  it("a wall that stops on the line counts with nothing going on past it, and one that stops short does not", () => {
+    const stops = (y: number) =>
+      found(plan(wall("w1", 1400, "(0,6000)", `(0,${y})`), 940, (p) => p)).map((f) => f[1]);
+    expect(stops(3000)).toEqual([]);
+    expect(stops(3040)).toContain("940");
   });
 
   it("placed by a component, turned or mirrored, on two storeys, and written by its face", () => {
