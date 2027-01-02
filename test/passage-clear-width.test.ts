@@ -575,4 +575,28 @@ suite("RM9.984: what the lint says of it", () => {
     const message = lint(src).find((d) => d.code === "W_PATH_TOO_NARROW")!.message;
     expect(message).toContain("the bottleneck is the hall, 650 mm clear between");
   });
+
+  it("needs a body's width between two columns, and says how wide the gap is", () => {
+    // Two columns close a 2400 passage but for the corner-to-corner gap between them: 420 by 560 is 700, a 3-4-5
+    // triangle; 360 by 480 is 600, a body's own width; 300 by 400 is 500.
+    const facts = (x: number, dx: number, dy: number) =>
+      describe(`plan "P" {
+        units mm
+        wall id=ext exterior thickness 200 { (0,0) (8000,0) (8000,5400) (0,5400) close }
+        wall id=p partition thickness 100 { (0,2400) (8000,2400) }
+        room id=corr at (0,0) size 8000x2400 uses hall
+        room id=bed at (0,2400) size 8000x3000 uses bedroom
+        door on ext at 1000 width 1000
+        door on p at 7000 width 1000
+        column at (${x - 300},100) size 300x900
+        column at (${x + dx},${1000 + dy}) size 300x${1350 - dy}
+      }`).circulation!;
+    for (const x of [3800, 3813, 3837, 3861]) {
+      const width = (dx: number, dy: number) => facts(x, dx, dy).rooms.find((r) => r.roomId === "bed");
+      expect([x, width(420, 560)?.bottleneckClearWidthMm]).toEqual([x, 700]);
+      expect([x, width(360, 480)?.bottleneckClearWidthMm]).toEqual([x, 600]);
+      expect([x, width(300, 400)]).toEqual([x, undefined]);
+      expect([x, facts(x, 300, 400).blocked]).toEqual([x, [{ roomId: "bed", widestWayInMm: 500 }]]);
+    }
+  });
 });

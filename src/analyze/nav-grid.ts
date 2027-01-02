@@ -1638,10 +1638,10 @@ function buildGrid(
   // (`passage-sides.ts`), stamped once the doorways are carved.
   const BIG = W + H;
   const D = distanceTransform4(nx, ny, furnObstacle);
-  // In a passage the lines across it measure what a column leaves, as they do for a wall: away from furniture a
-  // column closes only the floor it stands on there, and the field keeps what furniture holds.
-  const posts = [...lined].map((f) => rectOf(f));
-  const inPassage = new Map((posts.length > 0 ? (passages ?? []) : []).map((p) => [p.room, p.widest]));
+  // In a passage the lines across it measure what a column leaves, as they do for a wall: away from furniture the
+  // field there keeps what furniture holds. A body still keeps off a column as it does off a piece of furniture.
+  const posts = furniture.filter((f) => WALK_COLUMN in f).map((f) => rectOf(f));
+  const inPassage = new Map((lined.size > 0 ? (passages ?? []) : []).map((p) => [p.room, p.widest]));
   const loose =
     inPassage.size > 0
       ? distanceTransform4(
@@ -1656,26 +1656,39 @@ function buildGrid(
     const widest = loose === D ? undefined : inPassage.get(roomIdx[k]!);
     return widest !== undefined && widthAt(loose[k]!) >= widest;
   };
-  if (loose !== D) {
-    for (const k of furnObstacle) {
-      if (wallCell[k] || !onlyPosts(k) || !byLines(k)) continue;
-      free[k] = 1;
-      eroded[k] = 0;
-      floorEroded[k] = 0;
-    }
+  // Between two columns a body needs its own width. Where they leave it hardly more, no cell centre may stand clear of
+  // both, so there the cells its middle crosses are floor: every one within half a cell's diagonal of it.
+  const half = (cell * Math.SQRT2) / 2;
+  const pairs = (passages ?? []).flatMap((p) =>
+    p.lines.filter((l) => l.sides.every((side) => side.column !== undefined)).map((l) => ({ ...l, room: p.room })),
+  );
+  const fits = (l: PassagePinch): boolean => l.width >= 2 * bodyRadius - 1e-6;
+  const tight = new Set(
+    pairs
+      .filter((l) => fits(l) && l.width < 2 * (bodyRadius + half))
+      .flatMap((l) => l.sides.map((side) => posts[side.column!]!)),
+  );
+  if (tight.size > 0) {
+    const near = new Uint8Array(nx * ny); // 1 beside a tight column, 2 too close to one of any kind
     for (const at of posts) {
-      const mid = cellsAt(g, { x: at.x + at.w / 2, y: at.y + at.h / 2 });
-      const [ix0, ix1] = window(at.x, at.x + at.w, minX, nx);
-      const [iy0, iy1] = window(at.y, at.y + at.h, minY, ny);
+      const [ix0, ix1] = window(at.x - bodyRadius, at.x + at.w + bodyRadius, minX, nx);
+      const [iy0, iy1] = window(at.y - bodyRadius, at.y + at.h + bodyRadius, minY, ny);
       for (let iy = iy0; iy <= iy1; iy++)
         for (let ix = ix0; ix <= ix1; ix++) {
           const k = iy * nx + ix;
           const c = cellCentre(g, k);
-          if (roomIdx[k]! < 0 || !(pointInRect(c.x, c.y, at) || mid.includes(k))) continue;
-          free[k] = 0;
-          eroded[k] = 1;
-          floorEroded[k] = wallCell[k] ? 0 : 1;
+          const d = distPointToRect(c.x, c.y, at);
+          if (d <= Math.max(0, bodyRadius - half)) near[k] = 2;
+          else if (d <= bodyRadius && near[k] === 0 && tight.has(at)) near[k] = 1;
         }
+    }
+    for (const l of pairs)
+      if (!fits(l)) for (const k of cellsAlong(g, l.ends[0], l.ends[1])) if (roomIdx[k] === l.room) near[k] = 2;
+    for (const k of furnObstacle) {
+      if (near[k] !== 1 || wallCell[k] || !onlyPosts(k) || !byLines(k)) continue;
+      free[k] = 1;
+      eroded[k] = 0;
+      floorEroded[k] = 0;
     }
   }
   /** The clearance of a cell the furniture leaves free. */
