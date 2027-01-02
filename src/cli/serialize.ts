@@ -187,6 +187,12 @@ export const DROPPED_WORDS: Record<Exclude<PlanJsonDroppedClause, "keep" | Carri
     "doors' links to their landings",
   ],
   "opening host": ["wall ids on openings", "opening's own wall", "openings' own walls"],
+  // The point is carried: what is lost is that the opening stands where its wall puts it.
+  "opening on": [
+    "positions along a wall read off an axis, measured to a jamb on a wall with no id, or below 0",
+    "opening's `on <wall> at <pos>`",
+    "openings' `on <wall> at <pos>`",
+  ],
   // The call-out itself is carried: what is lost is that it already measures an arc `dims auto` letters.
   "dim radius": [
     "links from a `dim radius` to its arc",

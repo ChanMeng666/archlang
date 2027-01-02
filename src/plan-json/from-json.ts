@@ -398,11 +398,25 @@ export function validatePlanJson(json: unknown, val: Validator): PlanJson | null
   if (json.storey_height !== undefined && !(isNum(json.storey_height) && isDrawableHeight(json.storey_height)))
     val.err("/storey_height", `expected a number greater than 0 and no more than ${MAX_HEIGHT}`);
 
+  validateDefaults(json.defaults, "/defaults", "storey_height", val);
+
   const names = validateInstances(json, val);
   validateRows(json, "", names, val);
 
   if (val.hasError()) return null;
   return (fit ? { ...json, scale: undefined } : json) as unknown as PlanJson;
+}
+
+/** `defaults`: the names of the row's fields that its plan did not write, each the one `field` a row of
+ *  this kind can have so (RM9.995). */
+function validateDefaults(v: unknown, path: string, field: string, val: Validator): void {
+  if (v === undefined) return;
+  if (!Array.isArray(v)) val.err(path, `expected an array of field names: ["${field}"]`);
+  else
+    v.forEach((name, i) => {
+      if (name !== field)
+        val.err(`${path}/${i}`, `expected "${field}", the one field of this row that can be a default`);
+    });
 }
 
 /** A declaration is one undotted word, including the compounds the lexer reads as one token. */
@@ -794,6 +808,7 @@ function validateWall(w: unknown, path: string, val: Validator, inComponent: boo
   // A VERTICAL height, not a plan extent — see `WallJson.height`.
   if (w.height !== undefined && !(isNum(w.height) && isDrawableHeight(w.height)))
     val.err(`${path}/height`, `expected a number greater than 0 and no more than ${MAX_HEIGHT}`);
+  validateDefaults(w.defaults, `${path}/defaults`, "height", val);
   validateWallStatus(w.status, `${path}/status`, val);
   const { face } = w;
   if (face === undefined) return;
@@ -1041,9 +1056,10 @@ function validateOpening(
   if (!hasXY && !hasOn && !hasRel)
     val.err(path, "needs either numeric x and y, an `on` { wall, at } attachment, or a `relation`");
   if (hasRel && hasOn) val.ignore(`${path}/on`, "on");
-  // A relation, and an `on` measured `to jamb`, travel with the complete point they resolved to,
-  // that `on` beside its wall's category too (RM9.867). Any other `on` is input-only.
-  const exported = hasRel || (hasOn && / to jamb$/.test((o.on as { at: string }).at));
+  // A relation and an `on` travel with the complete point they resolved to, the `on` beside its
+  // wall's category too (RM9.867, RM9.995). Where the point differs from what the clause gives,
+  // `unreadEdits` says so.
+  const exported = hasRel || hasOn;
   if (
     isStr(o.wall) &&
     (hasRel || (hasOn && o.wall !== onWall && !(exported && hasXY && o.wall === categoryOf(onWall))))
@@ -1125,6 +1141,7 @@ function validateOpening(
     val.err(`${path}/sill`, "only a window has a sill — a door and a cased opening start at the floor");
   if (o.head !== undefined && !(isNum(o.head) && isDrawableHeight(o.head)))
     val.err(`${path}/head`, `expected a number greater than 0 and no more than ${MAX_HEIGHT}`);
+  validateDefaults(o.defaults, `${path}/defaults`, "head", val);
 }
 
 /** `seating`: printed as the clause, so its one row names a side of a rectangle or both ends of a polygon's edge. */

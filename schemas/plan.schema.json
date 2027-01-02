@@ -136,6 +136,15 @@
       "maximum": 100000,
       "description": "`height <mm>` — the plan's default floor-to-floor storey height in millimetres (default 3000). A vertical fact: it draws nothing at all, because a floor plan is a horizontal cut, and exists so heights are readable facts. A wall's own `height` overrides it. Plan JSON is a single-storey projection, so per-level heights and elevations are not representable here — author those with `level <n> height <mm>` in .arch source."
     },
+    "defaults": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "storey_height"
+        ]
+      },
+      "description": "The fields of this document whose value the plan did not write: `storey_height` here is the default that applied, reported for a reader. On input a field named here is not written back, so it stays the default; to set it, remove its name from `defaults`."
+    },
     "room_count": {
       "type": "integer",
       "description": "Output-only: number of rooms."
@@ -594,6 +603,15 @@
             "maximum": 100000,
             "description": "How tall the wall STANDS, in millimetres — a vertical height, NOT a plan extent like a room's `height`. Defaults to the plan's `storey_height` (3000). It draws nothing: a floor plan is a horizontal cut. An opening's `head` may not exceed it."
           },
+          "defaults": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "height"
+              ]
+            },
+            "description": "The fields of this wall whose value the plan did not write: `height` here is the default that applied, reported for a reader. On input a field named here is not written back, so it stays the default; to set it, remove its name from `defaults`."
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -706,7 +724,7 @@
               "wall",
               "at"
             ],
-            "description": "Wall-attached placement (alternative to x/y): walk `wall` to position `at`. An export writes it, beside `x`, `y` and the host's category in `wall`, for an opening measured `to jamb` on a wall with a written id, so a changed `width` keeps the measured jamb. On input it sets the position: to move the opening, edit `at`, or remove `on` and edit `x` and `y`.",
+            "description": "Wall-attached placement (alternative to x/y): walk `wall` to position `at`. An export writes it, beside `x`, `y` and the host's category in `wall`, for an opening its plan places `on <wall> at <pos>`, so the opening follows its wall, and one measured `to jamb` keeps the measured jamb when `width` changes. On input it sets the position: to move the opening, edit `at`, or remove `on` and edit `x` and `y`.",
             "properties": {
               "wall": {
                 "type": "string",
@@ -837,6 +855,15 @@
             "exclusiveMinimum": 0,
             "maximum": 100000,
             "description": "Top of the opening above this storey's floor, in millimetres — 2100 for a door or a window, the host wall's own height for a cased opening. Must be above `sill` and no higher than the host wall. Draws nothing."
+          },
+          "defaults": {
+            "type": "array",
+            "items": {
+              "enum": [
+                "head"
+              ]
+            },
+            "description": "The fields of this opening whose value the plan did not write: `head` here is the default that applied, reported for a reader. On input a field named here is not written back, so it stays the default; to set it, remove its name from `defaults`."
           }
         }
       }

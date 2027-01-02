@@ -796,6 +796,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/plan-json-unread-edits.test.ts` — RM9.953: an edit to a Plan JSON number that its way back does not read is named, and a dimension comes back with the warnings it had. Imports `src/index.ts`.
 - `test/plan-json-uses-roundtrip.test.ts` — A room's uses survive a Plan JSON round trip (checker-reach CR2 group B). Imports `src/cli/io.ts`, `src/index.ts`.
 - `test/plan-json-wall-face.test.ts` — RM9.928: a flush change of thickness between `face` walls comes back from Plan JSON as it was drawn, in every orientation, and a document without one is unchanged. Imports `src/index.ts`.
+- `test/plan-json-written-defaults.test.ts` — Plan JSON tells a written number from a default, and keeps `on <wall> at <pos>` (RM9.995). Imports `src/index.ts`, `src/plan-json.ts`.
 - `test/plan-json.test.ts` — plan-json — round-trip byte-identity (SVG); plan-json — derived furniture positions; plan-json — planToJson projection & enrichments; plan-json — `dims auto` is… Imports `src/ast.ts`, `src/index.ts`, `test/helpers/corpus.ts`, `test/helpers/plan-json-flat.ts`, `test/tables/plan-json-gaps.ts`, `test/tables/walls-from-rooms-plans.ts`.
 - `test/plan-schema-drift.test.ts` — plan.schema.json drift.
 - `test/plan-units.test.ts` — The laws of the unit seam (`src/plan-units.ts`), each against integer arithmetic in `BigInt`, never against a second float computation. Imports `src/geometry.ts`, `src/geometry/polygon.ts`, `src/geometry/swing-overlap.ts`, `src/num-format.ts`, `src/plan-units.ts`.

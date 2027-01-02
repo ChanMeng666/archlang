@@ -132,9 +132,17 @@ const EXAMPLES = exampleNames().map((n) => ({ name: n, src: EXAMPLE_FILES[n]! })
 function stripped(src: string): [docs: number, sha: string] {
   // Also less what a `place` adds (RM3.1, coordinator decision B): `components`, `instances` and the
   // `instance` mark on a flattened row. The digests below were taken before those keys.
+  // And less what RM9.995 adds: `defaults` on the document, a wall and an opening, and the `on` of an
+  // opening placed along its wall (one measured `to jamb` was written before it, RM9.867).
+  const own = <T extends { defaults?: unknown }>({ defaults: _d, ...row }: T) => row;
   const strip = (d: PlanJson): PlanJson => {
-    const { verticals: _v, voids: _o, ...rest } = flattened(d);
-    return rest as PlanJson;
+    const { verticals: _v, voids: _o, ...rest } = own(flattened(d));
+    const walls = rest.walls.map(own);
+    const openings = rest.openings.map(own).map((o) => {
+      const { on, ...point } = o as typeof o & { on?: { at: string } };
+      return on && !on.at.endsWith(" to jamb") ? point : o;
+    });
+    return { ...rest, walls, openings } as PlanJson;
   };
   const r = exampleJson(src);
   const docs = r.json ? [r.json, ...(r.pages ?? []).map((p) => p.json)] : [];

@@ -178,6 +178,12 @@ export interface WallJson extends InstanceMark {
    */
   height?: number;
   /**
+   * The fields above whose value the plan did not write (RM9.995): `height` named here is the
+   * storey's, which the wall inherits. On input a field named here is not written back, so a wall
+   * that wrote no `height` comes back writing none. Absent when the wall wrote its own.
+   */
+  defaults?: "height"[];
+  /**
    * `status existing|demolish|new` (preview-and-remodel B3a): what becomes of the wall in a
    * remodel. Emitted only when the source writes it, and honoured on input; absent is `existing`.
    * A `demolish` wall is listed here (it is drawn) but encloses nothing, hosts nothing and counts
@@ -221,9 +227,11 @@ export interface OpeningJson extends InstanceMark {
   y?: number;
   /**
    * Wall-attached placement (alternative to `x`/`y`). Emitted, beside the written `x`/`y` and the
-   * host's category in `wall`, only for an opening measured `to jamb` on a wall with a written id
-   * (RM9.867): `wall` in it is that id, and `at` the measure with its gap in millimetres. On input
-   * it is the placement `planJsonToArch` writes back, and `x`/`y` are then not read.
+   * host's category in `wall`, for an opening the plan itself (or a component's body) places `on
+   * <wall> at <pos>` (RM9.995): `wall` is the name as written and `at` the position with its number
+   * evaluated. One measured `to jamb` has it on a wall with a written id (RM9.867): `wall` is that
+   * id, and `at` the measure with its gap in millimetres. On input it is the placement
+   * `planJsonToArch` writes back, and `x`/`y` are then not read.
    */
   on?: OpeningOnJson;
   /**
@@ -278,6 +286,9 @@ export interface OpeningJson extends InstanceMark {
   /** Top of the opening above this storey's floor, in mm. Same gating; must sit
    *  above {@link OpeningJson.sill} and no higher than the host wall. */
   head?: number;
+  /** The fields above whose value the plan did not write (RM9.995): `head` named here is the
+   *  default that applied, and on input it is not written back. Absent when the statement wrote it. */
+  defaults?: "head"[];
 }
 
 /**
@@ -599,6 +610,10 @@ export interface PlanJson {
    * there is no per-level height here and no elevation.
    */
   storey_height?: number;
+  /** The fields above whose value the plan did not write (RM9.995): `storey_height` named here is
+   *  the default, and on input it is written back only where nothing else in the document writes a
+   *  height (the document then still reads as one whose plan states heights). */
+  defaults?: "storey_height"[];
   /** Output-only enrichments (ignored on input). */
   room_count?: number;
   total_area?: number;

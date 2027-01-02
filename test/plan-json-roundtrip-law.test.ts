@@ -478,9 +478,9 @@ describe("what does not come back is reported, never silent", () => {
     }
   });
 
-  // RM3.1c item 4: why `on <wall> at <pos>` is no `dropped` row. The hint changes, but the clause it
-  // quotes is the one the way back wrote, so it still names what a reader of that text would edit.
-  it("an opening `on <wall> at <pos>` comes back `at (x, y)`, and its hint quotes the clause written there", () => {
+  // RM3.1c item 4 left `on <wall> at <pos>` to come back `at (x, y)`, with no `dropped` row. RM9.995
+  // writes the clause back, so the hint quotes what the source wrote.
+  it("an opening `on <wall> at <pos>` comes back `on <wall> at <pos>`, and its hint quotes that clause", () => {
     const src = `plan "law" {
   units mm
   ${WALL}
@@ -500,9 +500,8 @@ describe("what does not come back is reported, never silent", () => {
         .flatMap((d) => d.hints ?? [])
         .join("\n");
     expect(hint(src)).toContain("on w1 at ");
-    expect(hint(conv.source)).not.toContain("on w1 at ");
-    expect(hint(conv.source)).toContain("at (");
-    expect(conv.source).toMatch(/door id=d at \(4200, ?0\)/);
+    expect(hint(conv.source)).toBe(hint(src));
+    expect(conv.source).toContain("door id=d on w1 at 4200 width 900");
   });
 
   // The part of item 4 that is a loss of the plan and not of a hint, first seen on `library.arch`.
@@ -557,7 +556,9 @@ describe("what does not come back is reported, never silent", () => {
         bare(
           `  room id=l at (4000,0) size 3000x3000\n  wall id=w exterior thickness 300 { (4000,0) (4000,3000) }\n${unit("")}  door id=d ${door} width 900\n`,
         );
-      expect(run(beside("on w at 50%"))).toEqual(lost("d"));
+      // Before RM9.995 this door went as its point, which the instance's wall took over (`opening
+      // host`). Written `on w`, it stays on the plan's own wall.
+      expect(run(beside("on w at 50%"))).toEqual(kept);
       expect(run(beside("at (4000,1500)"))).toEqual(kept);
     });
 

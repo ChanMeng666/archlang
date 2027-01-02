@@ -571,10 +571,13 @@ describe("the report over the corpus", () => {
     return result;
   };
 
-  it("names exactly the three drum openings that move onto straight walls in library.arch", () => {
-    expect(report("library.arch").dropped?.filter((r) => r.clause === "opening host")).toEqual([
-      { clause: "opening host", count: 3, ids: ["o_drum_s", "o_drum_n", "o_drum_w"] },
-    ]);
+  // Before RM9.995 the three drum openings of library.arch went as points, which straight walls of
+  // their category took over (`opening host`). Written `on <wall>`, they stay on the drum.
+  it("keeps the three drum openings of library.arch on the drum", () => {
+    const { json, dropped } = report("library.arch");
+    expect(dropped?.filter((r) => r.clause === "opening host" || r.clause === "opening on")).toEqual([]);
+    const drum = ["o_drum_s", "o_drum_n", "o_drum_w"].map((id) => json!.openings.find((o) => o.id === id)!);
+    expect(drum.map((o) => o.on?.wall)).toEqual(["w_drum", "w_drum", "w_drum"]);
   });
 
   it.each(EXAMPLES)("keeps `dropped` out of every document in %s", (name) => {

@@ -68,7 +68,10 @@ function emitArch(p: PlanJson): string {
   // The round-trip half of the vertical datum. Without this line every wall in the
   // re-emitted source silently inherits the 3000 default, and a 2400 storey comes back as
   // a 3000 one with no diagnostic — the `dims auto` failure above, one layer down.
-  if (p.storey_height !== undefined) L.push(`  height ${num(p.storey_height)}`);
+  // A default (`defaults`, RM9.995) is written only where nothing else in the document writes a
+  // height: the plan then still reads as one that states heights, which is what its rows report.
+  if (p.storey_height !== undefined && (!p.defaults?.includes("storey_height") || !writesHeight(p)))
+    L.push(`  height ${num(p.storey_height)}`);
 
   // Each component as its resolved body and each instance as its `place` (PS3.9), printed where
   // its marked rows stand among the root rows (RM3.1, `place-order.ts`): a `place` expands where it
@@ -138,6 +141,24 @@ function emitArch(p: PlanJson): string {
   return L.join("\n");
 }
 
+/**
+ * Does a statement the document comes back as write a height: a wall's own, an opening's `sill` or
+ * its own `head`, in the root or in a component's body (placed or not, as the plan is read)? One
+ * pass over the rows.
+ */
+function writesHeight(p: PlanJson): boolean {
+  const frames: PlanBodyJson[] = [p, ...(p.components ?? []).flatMap((c) => [c.body, ...(c.variants ?? [])])];
+  return frames.some(
+    (f) =>
+      (f.walls ?? []).some((w) => own(w) && typeof w.height === "number" && !w.defaults?.includes("height")) ||
+      (f.openings ?? []).some(
+        (o) =>
+          own(o) &&
+          ((o.kind === "window" && o.sill !== undefined) || (o.head !== undefined && !o.defaults?.includes("head"))),
+      ),
+  );
+}
+
 /** A row the source states itself: not a flattened instance row, which its `place` re-creates. */
 const own = (r: InstanceMark): boolean => r.instance === undefined;
 
@@ -172,7 +193,8 @@ function emitRows(
       if (typeof w.material_angle === "number") parts.push(`angle ${num(w.material_angle)}`);
     }
     // Last before the body, the grammar's own order.
-    if (typeof w.height === "number") parts.push(`height ${num(w.height)}`);
+    // Not one the wall inherited (`defaults`, RM9.995): written, it would come home the wall's own.
+    if (typeof w.height === "number" && !w.defaults?.includes("height")) parts.push(`height ${num(w.height)}`);
     // Then `status` (B3a), the grammar's own order.
     if (typeof w.status === "string") parts.push(`status ${w.status}`);
     // A measured run stands for the centreline beside it, which it gives again (RM9.928).
@@ -351,7 +373,8 @@ function emitOpening(o: OpeningJson): string {
   // grammar's, so the emitted line re-parses. `sill` is a window's alone; the validator
   // above refuses it anywhere else, so this needs no second check.
   if (o.kind === "window" && o.sill !== undefined) line += ` sill ${num(o.sill)}`;
-  if (o.head !== undefined) line += ` head ${num(o.head)}`;
+  // Not a default (`defaults`, RM9.995).
+  if (o.head !== undefined && !o.defaults?.includes("head")) line += ` head ${num(o.head)}`;
   return line;
 }
 

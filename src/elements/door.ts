@@ -832,6 +832,7 @@ export const door: ElementDef = {
       ...(flipText ? { _flipHingeText: flipText } : {}),
       ...(n.swingBuilding && allowed.swing ? { _swingBuilding: n.swingBuilding } : {}),
       ...lead?.measured,
+      ...lead?.attached,
       ...(lead?.relation ? { _placement: "relational" as const, _relation: lead.relation } : {}),
       ...(lead?.host ? leadOf(n, lead.relation !== undefined) : {}),
       // Everything below is present ONLY on a non-hinged door, so a plan that names
