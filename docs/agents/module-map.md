@@ -1145,10 +1145,12 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `room-types.ts` | Room-type mapping (uses ⇄ RPLAN-style `room_type`) — ONE source of truth for Plan JSON and `describe()`'s `room_type` (moved verbatim from `src/plan-json.ts`, which re-exports every name it exported). | none |
 | `schema.ts` | The Plan JSON Schema (2020-12), {@link PLAN_JSON_SCHEMA} — ONE source of truth; `scripts/gen-plan-schema.ts` only writes it to `schemas/plan.schema.json` (moved verbatim from `src/plan-json.ts`, which re-exports every name it exported). | none |
 | `segment-select-text.ts` | The text Plan JSON accepts for a segment selector. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
+| `shared-dims.ts` | The dimensions one statement draws, as Plan JSON states them (RM9.953). | none |
 | `source-tokens.ts` | The two source-token formatters Plan JSON's projector and emitter share: a leaf module (no parser, no validator), so `to-json.ts` can print a token without loading `from-json.ts`. | none |
 | `to-json.ts` | `planToJson` — parse + resolve a plan, then project it OUT to the wire shape with the output-only enrichments (areas, `edges`, `input_graph`, `dropped`) (moved verbatim from `src/plan-json.ts`, which re-exports every name it exported). | none |
 | `types.ts` | The Plan JSON wire shape (`version: 1`): every row interface and {@link PlanJson} itself. All coordinates are millimetres; areas m² (moved verbatim from `src/plan-json.ts`, which re-exports every name it exported). | none |
 | `unknown-keys.ts` | The keys of a Plan JSON document that no reader knows (card RM9.548): each is named by `W_JSON_UNKNOWN_KEY`, with the key that was most likely meant, and is ignored as it always was. | none |
+| `unread-edits.ts` | What an edited document says that its way back does not draw (RM9.953). | none |
 
 ## `src/taste/`
 

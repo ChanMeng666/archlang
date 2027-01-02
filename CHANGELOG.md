@@ -24,6 +24,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** Reading an edited Plan JSON document now says when a changed number moved nothing.
+  A door placed by `relation`, or a piece placed by `centered`, `anchor`, `against_wall` or
+  `against_edge`, also lists the `x` and `y` it came to. Changing those had no effect and nothing said so.
+  `W_JSON_IGNORED_FIELD` now names each such row, the point it stands at and the field to edit. It also covers
+  the `rotate` of a piece that a wall, an edge or `facing` turns, and the box of a room with a curved
+  edge. The warning can also appear when a room was moved or a door widened and those numbers were left as
+  they were. What is drawn is unchanged, and an unedited document gets no such warning.
+  [Language reference](https://archlang.uk/language-reference).
+- Two dimension warnings survive Plan JSON as they were. A chain drawn by a `for` loop came back as
+  separate statements, and `W_DIM_OVERLAP` then reported its members against each other. Where that
+  happens the rows now share a number in `statement` and come back as one loop. A `dim faces` or
+  `dim clear` with no wall at one end lost its `W_DIM_NO_WALL`. Such a row now also has `measure`, the two points as
+  written. The version is still 1, and every other document is unchanged.
 - Dimension numbers, wall-thickness figures and opening tags are no longer printed over one another
   while there is clear paper beside them. A number of a `dims auto` chain changes row or slides
   within its own span, and stays nearest its own line; a thickness figure moves along its wall, across

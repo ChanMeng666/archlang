@@ -5560,6 +5560,23 @@ and `points` is not read. To move the wall or change its thickness, edit `face.p
 with centrelines alone, remove `face` from every wall. Removing it from one wall at a step loses the
 step, and the same warning names that wall.
 
+**Some numbers only report a position.** An opening with a `relation`, or with an `on` measured
+`to jamb`, also has the `x` and `y` it came to. So has a fixture with `centered`, `anchor`,
+`against_wall` or `against_edge`. On input the clause places the element and those two numbers are
+not read, so that `grid` cannot move a position the plan derived. To move the element, edit the
+clause, or remove the clause to place it at `x`, `y`. The same holds for the `rotate` of a piece
+that a wall, an edge or `facing` turns, and for the four box numbers of a room with a curved edge.
+`W_JSON_IGNORED_FIELD` names each row whose numbers differ from what is drawn. It cannot tell an edited
+number from one left behind when a room or a width changed, so it can appear after either. Output-only
+values are never compared: a room's `area` and `floor_polygon`, and every row marked `instance`, which
+its component draws again.
+
+**Dimensions keep their warnings.** Where a `for` loop draws a chain and a dimension warning depends
+on the rows being one statement, those rows share a number in `statement`. They are written back as
+one `dim` in a loop. A `dim faces` or `dim clear` with an end that has no wall (`W_DIM_NO_WALL`) also
+has a `measure`: its `kind` and the two points as written. On input `measure` sets the dimension,
+and the row's `from` and `to` are not read.
+
 **Stairs, shafts and floor voids are listed, to be read.** Each storey's document lists the
 `stair`, `elevator` and `escalator` runs drawn on it under `verticals` (`kind`, `id`, `dir` as
 that storey declares it) and its `void`s under `voids` (`id`), under the ids `describe --json`

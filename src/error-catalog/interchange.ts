@@ -37,7 +37,7 @@ export const INTERCHANGE_ENTRIES = defineEntries({
   ),
   W_JSON_IGNORED_FIELD: w(
     "A recognized Plan JSON field has no effect on this row.",
-    "The field has the right type, but the drawing does not use it. A single furniture dimension cannot set a size. A window or cased opening does not use door fields. A placement or facing target can determine a fixture's turn. A zero scale on paper leaves the sheet to fit automatically. Each warning names the first JSON path for that reason and counts further occurrences.",
+    "The field has the right type, but the drawing does not use it. A single furniture dimension cannot set a size. A window or cased opening does not use door fields. A placement or facing target can determine a fixture's turn. The `x` and `y` beside a placement clause report where the clause put the element, and an edit to them alone moves nothing. A zero scale on paper leaves the sheet to fit automatically. Each warning names the first JSON path for that reason and counts further occurrences.",
     "Remove the field at the reported path or follow the message to make it apply. For example, supply both furniture dimensions to override the catalogue size.",
     '{ "furniture": [ { "category": "bed", "x": 0, "y": 0, "width": 1200 } ] }   # warning at /furniture/0/width: missing height',
     '{ "furniture": [ { "category": "bed", "x": 0, "y": 0, "width": 1200, "height": 2000 } ] }',
