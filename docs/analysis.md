@@ -3571,6 +3571,7 @@ label, as in every lint message. The reasons:
 | `no-orientation` | orientation | the plan's `site` writes neither a `street` nor a `hemisphere` (only a `boundary`, a `ground` or a `datum`), so it names no equator side, and the plan has a bedroom, living or dining room with a window |
 | `single-storey` | storey matching | a `stair`, `elevator` or `escalator` on a plan with one storey |
 | `arc-window-unattributed` | daylight | a room bounded by a curved wall edge whose window the shape attributes to no room (neither face probe finds a floor, and no bay opens into a room through the chord) |
+| `window-onto-open-porch` | room, daylight and orientation checks | a room whose only window or glazed door looks onto another room with a side left open, such as a roofed porch with no wall along its front. Daylight comes in there, but ArchLang does not work out how far it reaches, so the room is neither called lit nor dark. A side is open when more than 300 mm of one edge has no wall at least as high as a door's head, no other indoor room stands against it, and the gap is outside every closed ring of exterior walls |
 | `enclosure-budget` | enclosure, room and daylight checks | a counted limit stopped the reading of the storey's walls and regions; `cap`, where it is given, names it. What a rule had found stands |
 | `enclosure-pieces` | enclosure checks | the empty floor of a walled region could not be split into pieces, so `W_FLOOR_UNASSIGNED` judged that region only by the share the rooms cover |
 | `open-exterior-run` | enclosure checks | an exterior wall has a free end, so `W_WALL_OUTSIDE_SHELL` does not judge the storey |
@@ -3896,6 +3897,13 @@ Which rooms the windows light is counted in steps. Past the limit, `lint()` judg
 storey, except for rooms lit from the roof, and its [coverage](#coverage-what-lint-did-not-check) lists
 the rooms under `enclosure-budget` or `plan-budget`. The taste criteria R7 and R12 then report
 `taste-budget`, and a brief's `windows` reports `E_INTENT_UNMEASURED`.
+
+A room whose only window or `glazed_sliding` door looks onto another room with a side left open, such as a
+roofed porch, is not called dark either. Light comes in there, and how far it reaches is not worked out. The
+coverage lists the room under `window-onto-open-porch`, R7 and R12 give the same reason, and a brief's `windows`
+reports `E_INTENT_UNMEASURED`. Where a room has an open side of its own, the walls round it are not all drawn, so
+a missing wall is not read as a porch. Floor inside the shell that no room is drawn on is not outdoors either.
+`W_ROOM_NOT_EQUATOR_FACING` does not judge a room that looks to the equator side only across a porch.
 
 What the same names mean for areas and enclosure is in [outdoor room names](#outdoor-room-names).
 

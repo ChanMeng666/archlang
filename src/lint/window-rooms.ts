@@ -45,12 +45,17 @@ export function windowRoomsOf(ctx: LintContext): WindowRooms {
     );
     const other = otherLight(ctx.ir, ctx.rooms, roomRects, rules.tolMm, roofLit);
     // The way a door looks out is asked later, outside this meter: have its floors read here.
-    for (const doors of other.glazedDoors.values()) for (const d of doors) frontage(d, roomRects, rules.tolMm);
+    for (const glass of [...other.glazedDoors.values(), ...other.ontoPorch.values()])
+      for (const e of glass) frontage(e, roomRects, rules.tolMm);
     return { served, other };
   });
   if (plan && allowed) plan.left = Math.min(plan.left, allowed.left);
   const read = run.stop
-    ? { served: new Map(), other: { glazedDoors: new Map(), roofLit, indoorWindows: new Map() }, stop: run.stop }
+    ? {
+        served: new Map(),
+        other: { glazedDoors: new Map(), roofLit, indoorWindows: new Map(), ontoPorch: new Map() },
+        stop: run.stop,
+      }
     : run.value;
   READ.set(roomRects, read);
   return read;
@@ -74,7 +79,8 @@ export const lackedWindow = (ctx: LintContext, id: string, plain: string): strin
  * (`W_BEDROOM_NO_WINDOW`, `W_HABITABLE_NO_WINDOW`), and the one `describe().windows[].room` is built from: a
  * window beside the room on its own wall, or on an arc edge that the shape attributes to it (PS0.12),
  * and not one that looks into another room indoors. A glazed door to the outside and a roof window over the room's floor count as one ({@link otherLight}). `undefined`
- * when the reading stopped first, which is filed to the coverage report: the room is then not judged. `codes` are
+ * when the reading stopped first, or when the room's only glass looks onto a room with an open side
+ * (`ontoPorch`). Both are filed to the coverage report: the room is then not judged. `codes` are
  * the warnings left unfinished, for a rule that raises others too.
  */
 export function roomHasWindow(ctx: LintContext, r: RRoom, codes?: readonly string[]): boolean | undefined {
@@ -84,5 +90,8 @@ export function roomHasWindow(ctx: LintContext, r: RRoom, codes?: readonly strin
     ctx.skip(stop === "budget" ? "enclosure-budget" : stop, r, undefined, undefined, undefined, codes);
     return undefined;
   }
-  return windowsLighting(ctx, r.id).length > 0;
+  if (windowsLighting(ctx, r.id).length > 0) return true;
+  if (!other.ontoPorch.has(r.id)) return false;
+  ctx.skip("window-onto-open-porch", r, undefined, undefined, undefined, codes);
+  return undefined;
 }

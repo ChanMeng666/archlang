@@ -36,6 +36,8 @@ export interface StoreyLight {
   windows: readonly { el: RWindow; rooms: readonly Outlook[]; dark: ReadonlySet<string> }[];
   /** The rooms lit by a glazed door or from the roof, by id; a room not in it has neither. */
   other: ReadonlyMap<string, RoomLight>;
+  /** The ways each room looks onto a room with an open side (`OtherLight.ontoPorch`): not known to be dark there. */
+  ontoPorch: ReadonlyMap<string, readonly CompassLetter[]>;
   /** The count that stopped the reading: the windows are then left out, and `other` has the roof's alone. */
   stop?: StepStop;
 }
@@ -78,7 +80,8 @@ function readStorey(ir: ResolvedPlan, roof: RoofLit, tol: number): StoreyLight {
       roof: over,
     });
   }
-  return { windows, other };
+  const ontoPorch = new Map([...light.ontoPorch].map(([id, glass]) => [id, glass.map((e) => facing(e, id, true))]));
+  return { windows, other, ontoPorch };
 }
 
 /** One {@link StoreyLight} per storey of `irs` (lowest first), at the attribution tolerance `tol`, each
@@ -100,6 +103,6 @@ export function meteredBuildingLight(irs: readonly ResolvedPlan[], tol: number):
     const run = drawStorey(plan, 0, () => readStorey(ir, roof, tol));
     if (!run.stop) return run.value;
     const other = new Map([...roof].map(([id, over]) => [id, { doors: [], roof: over }]));
-    return { windows: [], other, stop: run.stop };
+    return { windows: [], other, ontoPorch: new Map(), stop: run.stop };
   });
 }
