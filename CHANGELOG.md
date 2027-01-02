@@ -21,6 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   dependencies leaves out the oldest Node the core supports, or the npm that Node came with. npm skips such a dependency without an error.
 - The playground's embed page no longer downloads the code that checks suggested edits, which it never shows, when a
   plan writes a `keep` or a table.
+- The embed page now says what each bundler needs to put the compiler in a web page: nothing for Vite, webpack and
+  Next.js, a plugin for Rollup and two flags for esbuild.
+  [In a bundled app](https://archlang.uk/embed#in-a-bundled-app).
 - `suggest` can judge by the rules you lint with. `archlang suggest --profile <name>`, the MCP tool's `profile`
   and `suggestTopology(source, { profile, ruleset })` take what `lint` takes. Openings are then tried and
   ranked by lint's answer under those rules, a door is as wide as they ask (960 mm under
