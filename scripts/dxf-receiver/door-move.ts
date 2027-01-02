@@ -257,6 +257,7 @@ export function familyOf(w: Pick<Where, "layers" | "blocks">): Family {
  * is the very list that its insert was announced with as `inner`, so it tells two inserts of one block apart.
  */
 export type Watch = (where: Where, record: DxfRecord, inner?: string[]) => void;
+
 /** Take out the entities with a coordinate that is no finite number, and say so once for each. */
 function onlyFinite<T extends Where>(entities: readonly T[], numbers: (e: T) => number[], said: Set<string>): T[] {
   return entities.filter((e) => {
