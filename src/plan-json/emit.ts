@@ -31,10 +31,12 @@ import type {
 } from "./types.js";
 import { needsCategoryPrefix, Validator, validatePlanJson } from "./from-json.js";
 import { keepSource } from "./keep-json.js";
+import { dimLines } from "./shared-dims.js";
 import { num, q } from "./source-tokens.js";
 import { noteUnknownKeys, omitNullOptions } from "./unknown-keys.js";
 import { placeOrder } from "./place-order.js";
 import { renameRepeatedIds, swingConflicts } from "./import-notes.js";
+import { unreadEdits } from "./unread-edits.js";
 
 /** The parameter of a component printed with several bodies (`ComponentJson.variants`). */
 const VARIANT = "variant";
@@ -242,13 +244,7 @@ function emitRows(p: PlanBodyJson, L: string[], row: () => void = () => {}, plac
     L.push(`  fence ${idAttr(f.id)}${f.style ?? "picket"} { ${pts}${f.closed ? " close" : ""} }`);
   }
 
-  for (const d of (p.dims ?? []).filter(own)) {
-    row();
-    let line = `  dim (${num(d.from.x)},${num(d.from.y)})->(${num(d.to.x)},${num(d.to.y)})`;
-    if (typeof d.offset === "number") line += ` offset ${num(d.offset)}`;
-    if (d.text !== undefined) line += ` text ${q(d.text)}`;
-    L.push(line);
-  }
+  dimLines((p.dims ?? []).filter(own), L, row);
   // Last: a keep draws nothing and reads the frame it is written in once everything stands.
   for (const k of p.keeps ?? []) L.push(`  ${keepSource(k)}`);
 }
@@ -443,6 +439,7 @@ export function planJsonToArch(json: unknown): { source?: string; diagnostics: D
   const source = emitArch(renamed.model);
   const swings = swingConflicts(renamed.model, source);
   if (swings) val.push(swings);
+  for (const d of unreadEdits(renamed.model, source)) val.push(d);
   return { source, diagnostics: val.diags };
 }
 
