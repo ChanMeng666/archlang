@@ -46,8 +46,11 @@ import {
   clearWorldOf,
   type DeclaredWorld,
   facingTurn,
+  TURNS,
+  type Turn,
   frontOf,
   frontRayHit,
+  outlineRaySteps,
   measureClear,
   ownSideEdge,
 } from "../../furniture-relation.js";
@@ -622,12 +625,24 @@ export const seatFacingAway: LintRule = {
       }
       if (!nearest) continue;
       if (!seatWarning(ctx, pairs)) break;
-      const res = facingTurn(rect, rectOf(nearest));
-      // A turn toward the box can still point along a notch or fall short of the table.
-      let aim = res.kind === "turn" ? res.turn : null;
-      if (nearest.poly && aim !== null) {
+      let aim: Turn | null;
+      if (nearest.poly) {
+        // The turn `facing` itself would derive, read off the outline and never its box (HUNT-59,
+        // item 2): the one turn whose front ray enters the table within reach is the nearest of all.
+        // Four passes of the ring, which is what the one clip reserved here costs.
         if (!pairs.take(clipSteps(nearest.poly))) break;
-        if (!facesOutline(rect, aim, reach, nearest.poly)) aim = null;
+        const poly = nearest.poly;
+        const toward = TURNS.filter((t) => facesOutline(rect, t, reach, poly));
+        aim = toward.length === 1 ? toward[0]! : null;
+        if (toward.length > 1) {
+          // Several arms within reach: `facing` takes the nearest, unless two are equally near.
+          if (!pairs.take(outlineRaySteps(poly.length))) break;
+          const res = facingTurn(rect, poly);
+          aim = res.kind === "turn" ? res.turn : null;
+        }
+      } else {
+        const res = facingTurn(rect, rectOf(nearest));
+        aim = res.kind === "turn" ? res.turn : null;
       }
       const sameGroup = s._instance === nearest._instance;
       const localId =

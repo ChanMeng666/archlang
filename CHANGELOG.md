@@ -96,6 +96,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   thin wall, as it did in a thick one, so a door there can change sides. In a thin wall this reads the plan as
   drawn, in millimetres or in feet and inches alike. A `garage` door's open panel follows the same side.
   Doors with only rectangular rooms beside them draw as before.
+- `W_FURNITURE_WALL_COLLISION` now measures each part of a piece drawn with `polygon` by itself. A C-shaped
+  piece about the end of a wall, with each arm 10 mm into the wall from its own face, was said to be 100 mm into
+  it: the distance from one arm to the other. It is no longer reported, as two rectangles there are not; arms
+  40 mm in are reported at 40 mm. A piece that crosses the wall in one part reads as before.
+- Four more checks read a piece drawn with `polygon` by its shape, not its bounding box.
+  `describe --facts depends` lists a `contacts` entry only for a room edge one of the outline's own edges lies on
+  (an L was said to lie on an edge its empty corner faces). `archlang suggest` offers a door beside the empty
+  corner of an L, as it does beside the same shape laid as rectangles. The hint of `W_STAIR_TOO_STEEP`
+  quotes the longer stair when only the box of an outline, not the piece, is in its way.
+  `W_FURN_CLEARANCE` reads a U-shaped worktop in front of a sink, basin or WC part by part, and the depth it says is
+  left is that of the part across the front: two arms near at the sides of the front leave its middle open.
+- A `room … polygon` with a point written out along an edge and back (`(0,0) (6000,0) (4000,0) …`) now has the
+  bounding box of its floor in `describe` and Plan JSON. The box ran out to the stray point.
+- `facing <id>` now reads the outline of a target drawn with `polygon`. A chair in the empty corner of an
+  L-shaped island was refused with `E_FACING_TIE` as if it stood on the island; it now turns to the nearer arm,
+  as it does beside the same shape laid as rectangles. Equally far from both arms is still `E_FACING_TIE`,
+  and the message gives the distance. The hint of `W_SEAT_FACING_AWAY` names that turn.
+- An unlabelled piece drawn with `polygon` whose kind is a near miss of a catalogued one (`islnd`, `WC`)
+  now raises `W_UNKNOWN_FURNITURE` with the same rewrite of the kind word as a piece with a `size`.
+  An existing plan with such a word can gain this warning and fail `lint --strict`.
+- A `range_hood`, `wall_cabinet`, `upper_cabinet` or `wall_art` drawn with `polygon` is now drawn as the
+  kind's own symbol is: a dashed outline with no fill, in SVG, PDF and DXF. It was filled and solid, and a
+  hood painted over the hob beneath it.
+- `planJsonToArch` and `compile --from-json` now refuse text in the optional `x`, `y`, `width` or `height` of a
+  piece or room given by its `polygon` (`E_JSON_SCHEMA`, at the field). It was read without a word.
 
 ### Added
 

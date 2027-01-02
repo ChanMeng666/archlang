@@ -54,7 +54,7 @@ import { doorLeaves, segmentsOfWall, type WallSegment } from "../geometry.js";
 import { arcOffset, arcPointAt, arcSteps } from "../geometry/arc.js";
 import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
 import { intoColumn } from "../analyze/column-inside.js";
-import { pointInPolygon, polygonArea, RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
+import { outlineBoxes, pointInPolygon, polygonArea, RING_READS_PER_STEP, VERTEX_EPS } from "../geometry/polygon.js";
 import { roomRing } from "../geometry/room-ring.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "../geometry/rect.js";
 import { doorLandingRect } from "../geometry/door-rects.js";
@@ -63,14 +63,7 @@ import type { RColumn, RDoor, RFurniture, ROpening, RRoom } from "../ir.js";
 import { fmt2, snapToGrid } from "../num-format.js";
 import { backEdgeOfDeg, oppositeSide } from "../algebra/d4.js";
 import { hasColumnBox } from "../plugin-shape.js";
-import {
-  clearStrips,
-  clipToRect,
-  clippedFootprintBounds,
-  polygonStandoff,
-  type Strip,
-  wallBody,
-} from "../furniture-relation.js";
+import { clearStrips, clipToRect, polygonStandoff, type Strip, wallBody } from "../furniture-relation.js";
 import {
   aboveAt,
   bedHead,
@@ -540,7 +533,9 @@ interface Near<T> {
 
 /**
  * How `g` stands in the front of `f`, `clear` deep: `true` blocks it by itself, `false` does not
- * count, and a {@link Near} fixed piece blocks only across the middle ({@link acrossMiddle}).
+ * count, and a {@link Near} fixed piece blocks only across the middle ({@link acrossMiddle}). An
+ * outline gives one {@link Near} for each of its parts that is near, as the same shape written as
+ * rectangles does: the floor between two of them stays open.
  *
  * Across the front, use the 1 mm tolerance of rectsOverlap so butted units stay clear. In depth,
  * even a 1 mm shortfall matters: ignore only floating-point noise there.
@@ -562,16 +557,69 @@ function inFront<T extends FrontOf>(
   clear: number,
   g: T,
   onCurve?: () => void,
+): boolean | Near<T>[] {
+  const zone = frontClearanceRect(f, clear);
+  const whole = rectOf(g);
+  if (!g.poly || !rectsOverlap(zone, whole)) {
+    const how = partInFront(ctx, f, clear, g, zone, whole, onCurve);
+    return typeof how === "boolean" ? how : [how];
+  }
+  // An outline by the rectangles it is made of inside the strip, each read as a piece of its own:
+  // two arms that pass beside the front do not fill the floor between them (card RM9.990).
+  const parts = outlineParts(ctx, g.poly, zone);
+  if (!parts) return false;
+  const near: Near<T>[] = [];
+  for (const part of parts) {
+    const how = partInFront(ctx, f, clear, g, zone, part, onCurve);
+    if (how === true) return true;
+    if (how !== false) near.push(how);
+  }
+  return near.length > 0 && near;
+}
+
+/** The rectangles of the outline `poly` inside the strip `zone`; `null` on refused work. */
+function outlineParts(ctx: LintContext, poly: readonly Point[], zone: BBox): BBox[] | null {
+  if (!takeFront(ctx, readSteps(8 * poly.length))) return null;
+  return outlineBoxes(clipToRect(poly, zone), (steps) => takeFront(ctx, steps));
+}
+
+/**
+ * The least depth the parts of the outline of `g` that block the front of `f` leave: those that block
+ * alone, and the near ones that stand at its middle. An arm that is near beside the middle is not what
+ * is in the way, as a rectangle there is not among the {@link frontBlockers}. `null` when no part is one
+ * of those (the front is closed together with another piece), or on refused work.
+ */
+export function outlineFrontGap(
+  ctx: LintContext,
+  f: FrontOf,
+  clear: number,
+  g: FrontOf,
+  poly: readonly Point[],
+): number | null {
+  const zone = frontClearanceRect(f, clear);
+  const parts = outlineParts(ctx, poly, zone);
+  if (!parts) return null;
+  const { mid } = middleOf(f);
+  let least: number | null = null;
+  for (const part of parts) {
+    const how = partInFront(ctx, f, clear, g, zone, part);
+    if (how === false || (how !== true && !atMiddle(how, mid))) continue;
+    least = Math.min(least ?? Infinity, frontGapMm(rectOf(f), zone, part, clear));
+  }
+  return least;
+}
+
+/** {@link inFront} for the rectangle `rect` of `g`: a piece's own, or one part of its outline in the strip. */
+function partInFront<T extends FrontOf>(
+  ctx: LintContext,
+  f: FrontOf,
+  clear: number,
+  g: T,
+  zone: BBox,
+  rect: BBox,
+  onCurve?: () => void,
 ): boolean | Near<T> {
   const { category } = g;
-  const zone = frontClearanceRect(f, clear);
-  let rect = rectOf(g);
-  if (g.poly && rectsOverlap(zone, rect)) {
-    if (!takeFront(ctx, readSteps(8 * g.poly.length))) return false;
-    const hit = clippedFootprintBounds(g.poly, zone, 2 * VERTEX_EPS);
-    if (!hit) return false;
-    rect = hit;
-  }
   const { ox, oy } = rectOverlapAmounts(zone, rect);
   if (ox <= 0 || oy <= 0) return false; // before any catalogue lookup: most pairs stand apart
   const free = !requiresWall(category);
@@ -725,13 +773,16 @@ function standingBefore(ctx: PlacementContext, f: RFurniture, clear: number): St
     ctx.payPlacement?.(ctx.furniture.length);
     s = { hi: [], lo: [] };
     const { from, to } = middleOf(f);
+    // The two furthest pieces: of an outline's several parts, the furthest one stands for the piece.
+    const two = (near: Near<FrontOf | RColumn>[]) =>
+      near.filter((n, i) => near.findIndex((m) => m.piece === n.piece) === i).slice(0, 2);
     const add = (n: Near<FrontOf | RColumn>, at: Standing): void => {
-      if (n.lo < from) at.hi = [...at.hi, n].sort((a, b) => b.hi - a.hi).slice(0, 2);
-      if (n.hi > to) at.lo = [...at.lo, n].sort((a, b) => a.lo - b.lo).slice(0, 2);
+      if (n.lo < from) at.hi = two([...at.hi, n].sort((a, b) => b.hi - a.hi));
+      if (n.hi > to) at.lo = two([...at.lo, n].sort((a, b) => a.lo - b.lo));
     };
     for (const g of ctx.furniture) {
       const how = g !== f && inFront(ctx, f, clear, g);
-      if (typeof how !== "boolean") add(how, s);
+      if (typeof how !== "boolean") for (const n of how) add(n, s);
     }
     for (const n of columnsInFront(ctx, f, clear)) add(n, s);
     byFront.set(f, s);
@@ -739,14 +790,20 @@ function standingBefore(ctx: PlacementContext, f: RFurniture, clear: number): St
   return s;
 }
 
-/** Whether a piece proposed at `n` near the front of `f` covers its middle, alone or with what stands
- *  there already but for `self`, the piece being moved. */
-function closesFront(ctx: LintContext, f: RFurniture, clear: number, n: Near<FrontOf>, self?: RFurniture): boolean {
+/** Whether a piece proposed with its near parts `near` at the front of `f` covers its middle, alone or
+ *  with what stands there already but for `self`, the piece being moved. */
+function closesFront(
+  ctx: LintContext,
+  f: RFurniture,
+  clear: number,
+  near: readonly Near<FrontOf>[],
+  self?: RFurniture,
+): boolean {
   const middle = middleOf(f);
-  if (!atMiddle(n, middle.mid)) return false;
+  if (!near.some((n) => atMiddle(n, middle.mid))) return false;
   const { hi, lo } = standingBefore(ctx, f, clear);
   const stays = (m: Near<FrontOf | RColumn>) => m.piece !== self;
-  return meets(reachOf([n, ...[hi.find(stays), lo.find(stays)].filter((m) => m !== undefined)], middle));
+  return meets(reachOf([...near, ...[hi.find(stays), lo.find(stays)].filter((m) => m !== undefined)], middle));
 }
 
 /** Whether `piece`, proposed where it stands, would be among the {@link frontBlockers} of `f` once
@@ -776,7 +833,7 @@ export function frontBlockers<T extends FrontOf>(
   for (const g of others) {
     const how = inFront(ctx, f, clear, g, onCurve);
     if (how === true) blocks.add(g);
-    else if (how !== false) near.push(how);
+    else if (how !== false) pushAll(near, how);
   }
   const columns = columnsInFront(ctx, f, clear, onCurve);
   pushAll(near, columns);

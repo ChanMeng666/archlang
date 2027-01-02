@@ -49,7 +49,7 @@ export const CATALOG_FIXES: Readonly<Record<string, string>> = {
   E_FACING_MISS: "Move the piece so the middle of its front lines up with the target across x or y, or name a target in line with it.",
   E_FACING_SYMMETRIC: "Drop `facing` from the symmetric piece; put `facing` on the pieces that face it instead.",
   E_FACING_TARGET: "Name a furniture piece, a rectangular room or an opening of the same plan or component, or turn the piece with `rotate`.",
-  E_FACING_TIE: "Move the piece off its target so that one side faces it.",
+  E_FACING_TIE: "Move the piece off its target so that one side faces it; in the corner of an outline, move it nearer one arm or write `rotate` in place of `facing`.",
   E_FACING_TRANSPOSED: "Swap the `size` (the message gives it), so that the side its back belongs on runs across the direction the piece faces.",
   E_FENCE_CURVED: "Approximate the curve with short straight runs, which is what a fence built on a curve actually is.",
   E_FLOOR_BOARDS: "Use a positive board width and length and a `joint` of zero or more. Keep each measure and the pitch (width plus joint) at most 33,554,432 mm. Use `along x`, `along y` or a finite angle in degrees.",
