@@ -9,6 +9,7 @@
  * Here the core is whole, so the mock below refuses what the built page's stand-ins would.
  */
 import { readFileSync } from "node:fs";
+import { setImmediate } from "node:timers";
 import { completionStatus, currentCompletions, startCompletion } from "@codemirror/autocomplete";
 import { EditorView } from "@codemirror/view";
 import type { Scene } from "archlang";
@@ -126,8 +127,9 @@ function underWay() {
   });
   return end;
 }
-/** Every promise the page started and every chunk already here has settled. */
-const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
+/** The page has answered: every chunk is here, so what it still owes runs before the next turn of the event loop,
+ *  and a promise left uncaught is reported by then. For what must not happen; what must is waited for by name. */
+const turn = () => new Promise((resolve) => setImmediate(resolve));
 
 /** A promise of the page's that nobody caught: no reader of a plan may leave one. */
 const uncaught: unknown[] = [];
@@ -141,7 +143,7 @@ beforeEach(() => {
   process.on("unhandledRejection", onUncaught);
 });
 afterEach(async () => {
-  await settled();
+  await turn();
   process.off("unhandledRejection", onUncaught);
   expect(uncaught).toEqual([]);
   expect(net.refused, "a read met what was missing").toBeGreaterThan(0);
@@ -230,24 +232,21 @@ describe("the Checks tab's suggestions and brief", () => {
     // The editor opens while the rest still loads: the brief is the plan's own, never the sample one.
     net.missing = 1;
     mount();
-    await settled();
-    expect(JSON.parse(brief()).totalAreaM2.source).toBe("around 12 m² total");
+    await vi.waitFor(() => expect(JSON.parse(brief()).totalAreaM2.source).toBe("around 12 m² total"));
 
     net.missing = 1;
     el("suggest").click();
-    await settled();
+    await vi.waitFor(() => expect(suggestions().length).toBeGreaterThan(0));
     expect(net.missing).toBe(0);
     const first = suggestions();
-    expect(first.length).toBeGreaterThan(0);
     expect(flash).not.toHaveBeenCalled();
 
     net.missing = Infinity;
     el("suggest").click();
     el("intentRun").click();
-    await settled();
-    expect(flash.mock.calls).toEqual([[FAILED]]);
+    await vi.waitFor(() => expect(flash.mock.calls).toEqual([[FAILED]]));
+    await vi.waitFor(() => expect(el("intentOutput").textContent).toBe(FAILED));
     expect(suggestions(), "the list from before stays").toEqual(first);
-    expect(el("intentOutput").textContent).toBe(FAILED);
 
     // Pressed for one text, which is another by the time the load ends.
     el("suggestPanel").innerHTML = "";
@@ -258,10 +257,10 @@ describe("the Checks tab's suggestions and brief", () => {
     expect(el("intentOutput").textContent).toBe("Loading plan measurements…");
     net.missing = 0;
     edit.replaceDoc(B);
-    await settled();
+    await vi.waitFor(() => expect(JSON.parse(brief()).totalAreaM2.source).toBe("around 15 m² total"));
     const verdict = el("intentOutput").textContent;
     arrive();
-    await settled();
+    await turn();
     expect(el("intentOutput").textContent, "the verdict stays the newest text's").toBe(verdict);
     expect(suggestions(), "no list of a text that is gone").toEqual([]);
     expect(JSON.parse(brief()).totalAreaM2.source, "nor its brief").toBe("around 15 m² total");
@@ -279,12 +278,10 @@ describe("the takeoff", () => {
     const { panel, output } = mount();
     net.missing = 1;
     panel.update(A, null);
-    await settled();
-    expect(output.textContent).toContain("First room");
+    await vi.waitFor(() => expect(output.textContent).toContain("First room"));
     net.missing = Infinity;
     panel.update(B, null);
-    await settled();
-    expect(output.textContent).toBe(FAILED);
+    await vi.waitFor(() => expect(output.textContent).toBe(FAILED));
     net.missing = 0;
     panel.update(B, null);
     expect(output.textContent).toContain("Second room");
@@ -299,7 +296,7 @@ describe("the takeoff", () => {
     panel.update(B, null);
     expect(output.textContent).toContain("Second room");
     load[end]();
-    await settled();
+    await turn();
     expect(output.textContent).toContain("Second room");
   });
 });
@@ -413,7 +410,7 @@ describe("the header's presses and the downloads", () => {
     btn.click();
     await vi.waitFor(() => expect(net.saved).toEqual([file]));
     expect(onExportError).not.toHaveBeenCalled();
-    await settled();
+    await turn();
     net.missing = Infinity;
     btn.click();
     await vi.waitFor(() => expect(onExportError.mock.calls).toEqual([[format, OPENING_FAILED]]));

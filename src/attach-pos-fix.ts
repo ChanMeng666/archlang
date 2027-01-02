@@ -49,7 +49,7 @@ interface OutOfRange {
 /** What the resolver hands the answer to `ResolveCtx.diagWithOpenings`, after the two arguments that type declares
  *  (card RM9.822): the search for the fix, `false` where the statement draws several elements, and the statements of
  *  the opening's group, in which that search looks for a column. */
-export type Move = [search: PositionFix | false | undefined, entries: Entries];
+export type Move = [search: PositionFix | false | undefined, entries: Entries | undefined];
 
 /** Walk a printed whole-wall station back onto a particular run. The
  * attachment fix and topology suggestions both verify the snapped result.

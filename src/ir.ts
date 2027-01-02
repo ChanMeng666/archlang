@@ -1730,7 +1730,11 @@ function resolveBody(
     diagWithOpenings: (d, answer) => {
       // A plugin's own context has the declared members alone, and may leave out the one asked here: the search is
       // handed to the answer and never read off the context.
-      openingFixes.push({ d: pushDiag(d), answer, search: !ctx.sharedStatement!() && extras.attachPosFix });
+      openingFixes.push({
+        d: pushDiag(d),
+        answer,
+        search: extras.attachPosFix && (ctx.sharedStatement!() ? false : extras.attachPosFix),
+      });
     },
     diagAfterHosting: (d, answer) => {
       const out = pushDiag(d);

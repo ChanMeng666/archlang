@@ -48,9 +48,10 @@ const indoor: SheetRenderers = {
  * edits supplies EDIT_ADVICE, or WALL_ADVICE (`src/wall-advice.ts`). These choices are part of the memo key.
  *
  * With less to work out, the embed also counts fewer evaluation steps than `compile()`: looking for an edit is charged
- * to the same budget, at most `ADVICE_STEPS` of it (`src/expr.ts`). So a plan whose steps end within that share of the
- * limit can be drawn by the embed where `compile()` refuses it with `E_STEP_LIMIT`. Left as it is: to count alike, the
- * embed would have to load and run a search whose answer it never shows (card RM9.822).
+ * to the same budget, at most `ADVICE_STEPS` (`src/expr.ts`) in each pass over the plan. A building on `paper` has two,
+ * the sheet's probes and the drawn pass, and a plan read again as decimals (`twoReadings`, `src/ir.ts`) has its passes
+ * again. So near the limit the embed can draw a plan that `compile()` refuses with `E_STEP_LIMIT`. Left as it is: to
+ * count alike, the embed would have to load and run a search whose answer it never shows (card RM9.822).
  *
  * @internal
  */

@@ -68,9 +68,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a push to `main` that changes only records now reads the CI runs behind it back to the
   last full one, when it starts and when it ends. If one of them was run again and is not green, the push runs
   every leg or fails, and it no longer closes the issue that says `main` is red.
+- In the repository only: `check:quick` now selects the argument spread guard for TypeScript changes
+  under `packages/archlang-3d/src/` as it does under `src/`. It also finds source scans that use a
+  directory constant or a filtered file walk.
+- In the repository only: the DXF door-move example leaves ambiguous door parts unassigned,
+  recognises wall faces shared with neighbouring openings and checks curved walls at the opening.
+  A confirmed missing part gives `failed` even when its displacement is unknown, while ambiguous
+  evidence at the required position gives `undetermined` if no error is proven.
 - A plugin that wraps a door, a window or an opening and resolves it in a context of its own, built from the members
   `ResolveCtx` declares, now gets the edit that moves an opening from past the end of its wall back onto it, as
-  `compile()` gives it. A context that wraps `diagWithOpenings` should hand the `answer` function on as it was given.
+  `compile()` gives it. Such a context hands the `answer` of `diagWithOpenings` on as it was given.
 
 ## [1.90.0] - 2027-01-01
 

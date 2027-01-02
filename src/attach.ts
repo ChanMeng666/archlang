@@ -495,8 +495,10 @@ export function resolveAttachment(
     // Where it fits depends on this wall: never one position for a statement that draws several.
     if (!unit || !opening || !rel || !ownStatement(rel)) diag(d);
     // What a placed component is written into, a wall of the plan round it, is not known inside it.
+    // A context that wraps the report may hand on the two declared arguments alone: what it kept of the
+    // compiler's own context then answers. `false` is an answer: no edit.
     else
-      opening.report(d, (others, inInstance, search?: Move[0], entries?: Move[1]) =>
+      opening.report(d, (others, inInstance, search: Move[0] = rel.attachPosFix, entries: Move[1] = rel.entries) =>
         inInstance || !unplaced.fits || !search
           ? undefined
           : search({ attach, wall, segs, total, past, unit, door: onLanding, ...opening, rel }, others, entries),

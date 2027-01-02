@@ -123,6 +123,32 @@ describe.each(Object.entries(CONTEXTS))("a door resolved in a plugin's own conte
   });
 });
 
+// The type declares two arguments for the answer, so a wrapper may hand on those two alone.
+it("a context that spreads the compiler's and hands the answer its two declared arguments keeps the edit", () => {
+  let wraps = 0;
+  const two: ElementDef = {
+    ...door,
+    resolve: (node, ctx) =>
+      door.resolve(node, {
+        ...ctx,
+        diagWithOpenings(d, answer) {
+          wraps++;
+          ctx.diagWithOpenings!(d, (openings, inInstance) => answer(openings, inInstance));
+        },
+      }),
+  };
+  const read = (source: string) => {
+    const wrapped = past(compile(source, { plugins: [two], noCache: true }).diagnostics);
+    expect(wrapped).toEqual(past(compile(source, { noCache: true }).diagnostics));
+    return wrapped.map((d) => d.fixes?.map((f) => f.applicability));
+  };
+  expect(read(plan(WALL, DOOR))).toEqual([["machine-applicable"]]);
+  // The column is read from the group's statements, the other thing the two arguments leave out.
+  expect(read(plan(WALL, "column id=c at (600,400) size 300x300", DOOR))).toEqual([["maybe-incorrect"]]);
+  expect(wraps).toBe(2);
+  expect(read(plan(WALL, `for i in 0..3 { ${DOOR} }`))).toEqual([undefined, undefined, undefined]);
+});
+
 // What src/compile-drawing.ts says of the embed page, which asks for no edits.
 it("looking for an edit is charged to the step budget, within its share, and no edit sought counts nothing", () => {
   const steps = (source: string, advice?: typeof WALL_ADVICE) =>

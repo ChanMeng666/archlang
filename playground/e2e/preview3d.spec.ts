@@ -2379,6 +2379,7 @@ test.describe("startup chunks", () => {
     expect(reach([workerChunk]), "the compile worker does not import them").not.toContain(keepMeasures);
     // What checks an edit is a chunk beside them: the page asks for it, and it imports them (RM9.822).
     expect(viewDynamic, "a shared plan's visit asks for them beside the compiler").toContain(toolsChunk);
+    expect(siteReach, "the site keeps' reader brings no edit checks").not.toContain(toolsChunk);
     expect(reach([toolsChunk]), "with the tools come the keep measures").toContain(keepMeasures);
     expect(reach([keepMeasures]), "the embed's measures bring no edit checks").not.toContain(toolsChunk);
     expect(imports(embedChunk, DYNAMIC), "the embed asks for no edit checks").not.toContain(toolsChunk);
