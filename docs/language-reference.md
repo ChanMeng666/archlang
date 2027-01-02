@@ -6496,7 +6496,9 @@ sheet furniture is left out, so the stamps keep their figures and `*` and the ba
 An authored `dim`, `axes`, `north` or title block is never rewritten. The fit is the compiler's
 own rule (the one behind `describe().sheet.fits`), measured on the largest storey of a
 multi-storey plan. Comments and formatting survive, because the statements are inserted into
-the source rather than the plan being re-printed.
+the source rather than the plan being re-printed. When `scale` starts a line, `finish` inserts
+the missing `paper` above the consecutive comment lines immediately before `scale`. A blank line
+or a comment after code ends that block.
 
 An authored sheet is kept. If the drawing would not fit it with every statement added,
 `finish` leaves out the tables first, then `dims auto`, then the title, and names each one in

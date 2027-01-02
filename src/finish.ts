@@ -51,7 +51,7 @@ import type { AnalyzeOptions } from "./analyze.js";
 import { titleRows } from "./chrome-layout.js";
 import { clusterEnd } from "./text-metrics.js";
 import { titleRowFits, titleValueFits } from "./title-fit.js";
-import { sourceLineAt, type Span } from "./diagnostics.js";
+import { lineStartsOf, offsetToLineCol, sourceLineAt, type Span } from "./diagnostics.js";
 import { escapeStr } from "./expr-source.js";
 import { withStepMeter } from "./expr.js";
 import { Data } from "./fix-apply.js";
@@ -1313,8 +1313,16 @@ class Edits {
     const s = this.plan.scaleSpan;
     const line = s && sourceLineAt(this.source, s.start);
     if (s && line && BLANK.test(this.source.slice(line.start, s.start))) {
-      const at = line.start;
-      this.spliced.push([at, at, `${this.source.slice(at, s.start)}${text}${line.before}`]);
+      // Keep consecutive full-line comments with scale. A blank or trailing comment ends the block.
+      const starts = lineStartsOf(this.source);
+      let at = line.start;
+      for (let i = offsetToLineCol(this.source, at).line - 2; i >= 0; i--) {
+        const previous = starts[i]!;
+        if (!/^[ \t]*#/.test(this.source.slice(previous, at))) break;
+        at = previous;
+      }
+      const indent = this.source.slice(line.start, s.start);
+      this.spliced.push([at, at, `${indent}${text}${sourceLineAt(this.source, at).before}`]);
       this.added("paper", at, text, reason);
       return;
     }

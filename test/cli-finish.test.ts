@@ -44,6 +44,22 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe("arch finish — the write boundary", () => {
+  it.each(["\n", "\r\n", "\r"])("keeps the adjacent comment block with scale on %j lines", async (eol) => {
+    const header = ['plan "P" {', "  # General note", "  "].join(eol) + eol;
+    const scale = ["  # Keep this scale", "\t# 打印", "\tscale 1:50"].join(eol);
+    const source = header + scale + eol + "  room at (0,0) size 4000x4000" + eol + "}" + eol;
+    writeFileSync(file, source);
+    const result = await run(["finish", file, "--only", "sheet", "--json"]);
+    expect(result.status).toBe(0);
+    const { changes, source: output } = JSON.parse(result.stdout);
+    expect(changes[0]).toMatchObject({
+      statement: "paper",
+      span: { start: header.length, end: header.length },
+    });
+    expect(output.startsWith(header + "\tpaper A4 landscape" + eol + scale + eol)).toBe(true);
+    expect(readFileSync(file)).toEqual(Buffer.from(output));
+  });
+
   it("rewrites the input in place, prints the diff and the change log on stderr, exits 0", async () => {
     const r = await run(["finish", file]);
     expect(r.status).toBe(0);
