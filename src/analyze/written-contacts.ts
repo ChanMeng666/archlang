@@ -22,8 +22,8 @@
  * with every literal half way between its rounded and its exact value, a sum or product lands half way
  * too ({@link onTheWay}), where a grid snap, which is no choice of the source's, lands on one side.
  *
- * Pure. Each resolution and each {@link contactsOf} counts on from the last on the plan's one step budget,
- * and all of them are noted (`writtenRoomsOf`, `src/written-reading.ts`). Past it the drawn reading stands.
+ * Pure. Each resolution and each {@link contactsOf} counts on from the last on the one step meter
+ * of the plan, and all of them are noted (`writtenRoomsOf`, `src/written-reading.ts`). Past it the drawn reading stands.
  */
 
 import type { Point } from "../ast.js";
