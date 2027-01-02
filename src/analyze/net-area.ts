@@ -627,7 +627,7 @@ interface ArcCuts {
   count: number;
 }
 
-type SplitRows = readonly (readonly Split[])[] & { shared?: Map<number, ArcCuts> };
+export type SplitRows = readonly (readonly Split[])[] & { shared?: Map<number, ArcCuts> };
 
 /** Include every candidate before reserving the walk, even cuts outside this sweep. */
 export function cutCount(splits: SplitRows, i: number): number {

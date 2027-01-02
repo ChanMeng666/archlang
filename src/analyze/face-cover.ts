@@ -109,7 +109,8 @@ export function faceCover(
   const splits = splitCurves(curves);
   // A probe meets the loops of one cell, then every region: its box, and the edges its inside test reads.
   const insideCost = regions.reduce((n, { reg }) => n + 1 + reg.insideCost, 0);
-  if (admit && !admit(netAreaProbeWork(pieceCount(splits), Math.max(1, wf.budget.loopsPerCell), insideCost)))
+  const paidPieces = admit ? pieceCount(splits) : undefined;
+  if (admit && !admit(netAreaProbeWork(paidPieces!, Math.max(1, wf.budget.loopsPerCell), insideCost)))
     return "unafforded";
   const covers = ({ reg }: { reg: RoomRegion }, p: Point): boolean => {
     wf.work.coverTests++;
@@ -132,6 +133,7 @@ export function faceCover(
         refused = !admit(visits);
         return !refused;
       }),
+    paidPieces,
   );
   if (refused) return "unafforded";
   const eps = 1e-9 * f.area + 1e-3;
@@ -155,9 +157,10 @@ export function roomInFace(wf: WallFaces, fi: number, r: FaceRoom, admit: NetAre
   const curves = [...walls, ...reg.curves];
   if (curves.length > MAX_NET_CURVES || !admit(netAreaPairWork(curves.length))) return null;
   const splits = splitCurves(curves);
-  if (!admit(netAreaProbeWork(pieceCount(splits), Math.max(1, wf.budget.loopsPerCell), 1 + reg.insideCost)))
+  const pieces = pieceCount(splits);
+  if (!admit(netAreaProbeWork(pieces, Math.max(1, wf.budget.loopsPerCell), 1 + reg.insideCost)))
     return null;
   const inside = (p: Point): boolean => wf.faceAt(p) === fi && reg.inside(p);
-  const area = floorBoundary(curves, inside, { x: box.minX, y: box.minY }, undefined, splits, admit);
+  const area = floorBoundary(curves, inside, { x: box.minX, y: box.minY }, undefined, splits, admit, pieces);
   return Number.isFinite(area) ? area : null;
 }

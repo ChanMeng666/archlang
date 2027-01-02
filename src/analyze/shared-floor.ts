@@ -42,7 +42,8 @@ export function sharedFloor(p: FloorShape, q: FloorShape, admit: NetAreaAdmit): 
   if (n > MAX_NET_CURVES || !admit(netAreaPairWork(n))) return undefined;
   const curves = [...p.curves, ...q.curves];
   const splits = splitCurves(curves);
-  if (!admit(netAreaProbeWork(pieceCount(splits), p.curves.length, q.curves.length))) return undefined;
+  const pieces = pieceCount(splits);
+  if (!admit(netAreaProbeWork(pieces, p.curves.length, q.curves.length))) return undefined;
   // A face's curves are its own loop and those of the walls standing free in it, which run the other way.
   const within = (f: FloorShape, at: Point): boolean => loopWinding(f.curves as unknown as EdgeLoop, at) !== 0;
   const area = floorBoundary(
@@ -52,6 +53,7 @@ export function sharedFloor(p: FloorShape, q: FloorShape, admit: NetAreaAdmit): 
     undefined,
     splits,
     admit,
+    pieces,
   );
   return Number.isFinite(area) ? Math.max(0, area) : undefined;
 }
