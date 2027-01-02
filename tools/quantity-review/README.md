@@ -169,8 +169,11 @@ drafts exchanged.
 The area of one face is a length times a height, less the openings. The length depends on where
 you stop. This example takes both ends from a written request and prints the gross area, each
 opening and the net area in mm². If anything needed is left open, `netMm2` is null and `pending` gives the
-reason. The gross area stays when only an opening is in question. Each figure is rounded once, to the
+reason. The gross area stays when only an opening is in question, unless an opening has no known wall or the
+wall has more than 64. Then there is no gross area either. Each figure is rounded once, to the
 whole mm², so on a slanted wall the net can differ by a few from the printed figures subtracted by hand.
+
+Do not order from this figure. It is one drawn face, without waste, overlaps or the sides of openings.
 
 ```sh
 node tools/quantity-review/face.mjs tools/quantity-review/face.arch tools/quantity-review/face.json
@@ -222,7 +225,8 @@ wall 6000 long and 100 thick that is 12,200 mm. Half of it is 6100, not the 6000
 | A partition stands against the face between the ends. Naming it in `meets` does not help | Measure each side of it as a basis of its own |
 | Another wall meets the face at a slant, curves or runs along it | End the basis clear of it |
 | An opening has no written `head`, or a window no written `sill` | Write them |
-| An opening of another wall cuts into this one, such as a door through the corner | Move it clear in the plan, or end the basis clear of it |
+| An opening of another wall cuts into this face, such as a door through the corner. In a curved wall the cut is read as a circle round its centre, so it can hold back a face it only comes near | Move it clear in the plan, or end the basis clear of it |
+| The wall stands higher than its storey, or that storey's height is not written, and a wall or opening of a storey above meets this face. So does a wall from below that stands up into this storey | Write every storey's height and draw the wall once on each storey, no higher than that storey. Then measure each one |
 | Two openings overlap or are one drawn twice, or an end cuts through one | Correct the plan or the end |
 
 `openings.status` is `found`, `none in this wall`, `only from another wall` or `not checked`. `fromOtherWalls`
@@ -234,6 +238,6 @@ area is too small if you need them. `notTakenOff` is columns and fittings agains
 ceiling, so the area is too large where there are any. Whether small openings are taken off at all is up to the
 rule you work to. This script always takes them off and lists each one, so you can add it back.
 
-The plan has the limits of the section above. A request holds up to 8192 characters and eight bases, and the
+The plan has the same [limits as a draft](#which-wall-is-it). A request holds up to 8192 characters and eight bases, and the
 wall up to 64 openings. The [tests](../../test/quantity-review-face.test.ts) compare four faces with the room's
 net perimeter, turned, mirrored and on an upper storey.

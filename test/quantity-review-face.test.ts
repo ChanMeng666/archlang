@@ -330,6 +330,9 @@ it("waits when an opening of another wall cuts into this one", () => {
     expect(openings).toMatchObject({ status: "found", fromOtherWalls: "D1" });
     for (const row of bases) noNet(row, "openings", /D1, in another/);
   }
+  // This door cuts the corner too, but stops short of the outside.
+  const short = measure(example.replace("at 3000 from start", "at 500 from start"), order);
+  expect([short.bases[0].netMm2, short.openings.fromOtherWalls]).toEqual([14_400_000, undefined]);
   // Round a bend of one wall, at a slant and in a curve.
   const bent = plan(
     `wall id=n partition thickness 100 height 2700 { (0,0) (6000,0) (6000,4000) }\nwindow id=V on n at 6200 from start width 900 sill 900 head 2400`,
@@ -408,6 +411,61 @@ it("looks for a pitched roof on every storey the wall can reach", () => {
   noNet(only(house("5400", " height 2700", ""), on(1)), "top", /roof_1 may cut the top/);
   const down = house("5400", " height 2700", undefined, " status demolish");
   expect(only(down, on(1)).netMm2).toBe(6000 * 5400 - 1_800_000);
+});
+
+it("reads the walls and openings of other storeys that stand against the face", () => {
+  const upper = "window id=U on up at 1000 from start width 1200 sill 900 head 2400";
+  const tee = "wall id=p partition thickness 100 { (4500,0) (4500,3000) }";
+  const house = ({ wall = 5400, storey = " height 2700", own = WINDOW, above = "", below = "" }) => `plan "P" {
+  units mm
+  level 0 height 2700 { wall id=g partition thickness 100 { (0,0) (6000,0) }
+    ${below}
+  }
+  level 1${storey} { wall id=n partition thickness 100 height ${wall} { (0,0) (6000,0) }
+    ${own}
+  }
+  level 2 height 2700 { wall id=up partition thickness 100 { (0,0) (6000,0) }
+    ${above}
+  }
+}`;
+  const level = (more = {}) => ask(undefined, { level: 1, ...more });
+  // The wall drawn again above is the same face. Its window is a hole in it that this row does not take off.
+  expect(only(house({}), level()).netMm2).toBe(30_600_000);
+  const cut = measure(house({ above: upper }), level());
+  noNet(cut.bases[0], "openings", /U on storey 2, in another stretch of wall, cuts into this one/);
+  const bare = measure(house({ above: upper, own: "" }), level());
+  expect(bare.openings).toEqual({ status: "only from another wall", fromOtherWalls: "U on storey 2", rows: [] });
+  noNet(bare.bases[0], "openings", /U on storey 2/);
+
+  // A partition above, on this side only.
+  const held = measure(house({ above: tee }), level());
+  noNet(held.bases[0], "ends", /p on storey 2 may stand against this face/);
+  expect(held.lengths.face).toMatchObject({ mm: null, reason: "p on storey 2 stands against it" });
+  expect(only(house({ above: tee }), level({ side: { toward: [3000, -1000] } })).netMm2).toBe(30_600_000);
+
+  // A wall that ends at its own storey meets neither, unless nobody wrote how high that storey is.
+  for (const above of [upper, tee]) {
+    expect(only(house({ wall: 2700, above }), level()).netMm2).toBe(14_400_000);
+    expect(only(house({ wall: 2700, storey: "", above }), level()).netMm2).toBeNull();
+  }
+  // Up to the sill above there is no hole yet.
+  expect(only(house({ wall: 3600, above: upper }), level()).netMm2).toBe(6000 * 3600 - 1_800_000);
+  expect(only(house({ wall: 3601, above: upper }), level()).netMm2).toBeNull();
+
+  // A taller wall from the storey below stands against this face too.
+  const from = (height: number) => house({ wall: 2700, below: tee.replace("100 {", `100 height ${height} {`) });
+  expect(only(from(2700), level()).netMm2).toBe(14_400_000);
+  noNet(only(from(5400), level()), "ends", /p on storey 0 may stand against this face/);
+
+  // A side wall right on the one named at this end is settled with it. One that is thicker is not.
+  const side = (thickness: number) =>
+    house({
+      own: `${WINDOW}\nwall id=j partition thickness 100 { (6000,0) (6000,3000) }`,
+      above: `wall id=k partition thickness ${thickness} { (6000,0) (6000,3000) }`,
+    });
+  const named = ask([basis(end(0, 0), end(6000, 0, { meets: ["j"] }))], { level: 1 });
+  expect(only(side(100), named).netMm2).toBe(30_600_000);
+  noNet(only(side(200), named), "ends", /k on storey 2 may stand against this face/);
 });
 
 it("rounds each area once, to the whole mm²", () => {
