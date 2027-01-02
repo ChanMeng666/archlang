@@ -1299,7 +1299,9 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 **验收。** 新核心晚 12 分钟出现，或 MCP 包晚 12 分钟出现，作业都仍通过；一直不出现就报错，并说明等的是哪一个。
 
-**做法。** 长度只写一处：`scripts/check-npm-version.mjs` 的 `NPM_WAIT_MS`，20 分钟。上面两处、3D 作业等核心、“Verify the packages are on npm” 都用它；Verify 作业的时限从 12 分钟加到 25 分钟。MCP 和 3D 两个作业没有自设时限。
+**做法。** 长度只写一处：`scripts/check-npm-version.mjs` 的 `NPM_WAIT_MS`，20 分钟。上面两处、3D 作业等核心、“Verify the packages are on npm” 都用它；Verify 作业的时限从 12 分钟加到 25 分钟。MCP、3D 和 `redeploy` 三个作业没有自设时限。
+
+**`redeploy` 也一样。** 它自己写的 10 分钟等候在 1.92.0 也没等到，只留了一条警告，网站没有重新部署。现在用同一个脚本和长度；等不到仍是绿的，但警告和运行摘要都写明网站没有更新、该运行哪条命令。
 
 <a id="tr67"></a>
 
@@ -1318,7 +1320,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 | 再加明显过时的行（差 2 倍且 2 秒以上） | 410 | 另有 `site-ground.test.ts`（1× 和 1.3×） |
 | 整张重取 | 全部 | 共五个：再加 `footprint-any-placement`、`roof-plan-drawing`、`nav-grid-residual`；`replay` 在 1× 也放不下 |
 
-所以先只补缺的行，不会挤掉必跑的测试；过时的行和整张重取要所有者先定预算。在能下载 CI 文件的机器上做，取三次全绿运行的中位数。
+**已定：** 只补缺的行，不更新已有的行，不动预算。CI 的数字由能下载的机器取来，随后面的卡给出；取三次全绿运行的中位数。
 
 ## 第 10 轨 · AI 优先语言（2026-11-18 加；设计与证据见 `../ai-first-language/README.md` §7，裁定 RM-D60…D64 见 `rulings.md` §6.27）
 

@@ -663,6 +663,8 @@ jobs:
   # the next push. It waits on the core alone, at the same registry URL deploy.yml asks, so a
   # failure in a later package (the MCP registry, the 3D package) does not keep the docs on the old
   # version; and it runs on a manual dispatch too, the documented recovery for a failed release.
+  # A wait that runs out (NPM_WAIT_MS; at v1.92.0 ten minutes did) is a warning that says what to run,
+  # not a failure: the packages are published, and `verify` is the job that fails for a missing one.
   # It deploys `main`'s tip only when that commit's push run of CI is green, the gate a push deploy
   # has, and requests a default-branch deploy; otherwise the tip's own deploy follows when its CI
   # goes green. The repository dispatch carries no ref or SHA; deploy.yml resolves and revalidates
@@ -692,14 +694,11 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           version=$(node -p "require('./package.json').version")
-          code=""
-          for attempt in $(seq 1 30); do
-            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 20               "https://registry.npmjs.org/@chanmeng666/archlang/$version" || true)
-            [ "$code" = "200" ] && break
-            [ "$attempt" -lt 30 ] && sleep 20
-          done
-          if [ "$code" != "200" ]; then
-            echo "::warning::@chanmeng666/archlang@$version is not on npm (last answer '${code:-nothing}'): nothing to redeploy."
+          if ! node scripts/check-npm-version.mjs --wait .; then
+            retry="gh api --method POST repos/$REPO/dispatches -f event_type=deploy-main"
+            todo="The sites were NOT redeployed: npm did not show @chanmeng666/archlang@$version in time, so they may still be on the old version. Once 'npm view @chanmeng666/archlang@$version version' answers, run: $retry"
+            echo "::warning title=Sites not redeployed::$todo"
+            echo "$todo" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           tip=$(gh api "repos/$REPO/commits/main" --jq .sha)

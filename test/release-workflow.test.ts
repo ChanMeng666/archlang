@@ -10,6 +10,8 @@ const root = new URL("..", import.meta.url);
 const testDist = JSON.parse(read("package.json")).scripts["test:dist"] as string;
 const release = read(".github/workflows/release.yml");
 
+const hasBash = spawnSync("bash", ["--version"]).status === 0;
+
 /** A test that looks for a built `dist/`, or packs a package, checks less or nothing without a build. */
 const READS_BUILD = /existsSync\([^\n]*\bdist\b|\bHAS_DIST\b|"pack"/i;
 /** Files that match and need no build of this repository. */
@@ -203,16 +205,49 @@ describe("the npm release probes", () => {
 
   it("every job that waits for npm has a clock longer than its waits", () => {
     const jobs = release.split(/\n(?= {2}[a-z0-9-]+:\n)/).slice(1);
-    const waits = (job: string) => job.match(/^ *run: .*(?:--wait|check-core-exports\.ts)/gm)?.length ?? 0;
+    const waits = (job: string) => job.match(/^[^#\n]*(?:--wait|check-core-exports\.ts)/gm)?.length ?? 0;
     const waiting = jobs.filter((job) => waits(job) > 0);
     expect(waiting.map((job) => [/^ {2}([a-z0-9-]+):/.exec(job)?.[1], waits(job)])).toEqual([
       ["publish-mcp", 2],
       ["publish-archlang-3d", 1],
       ["verify", 1],
+      ["redeploy", 1],
     ]);
     // A job that sets none has GitHub's 360 minutes.
     for (const job of waiting)
       expect(Number(/^ {4}timeout-minutes: (\d+)/m.exec(job)?.[1] ?? 360)).toBeGreaterThanOrEqual(waits(job) * 20 + 5);
+  });
+
+  describe.skipIf(!hasBash && !process.env.CI)("the redeploy step", () => {
+    const step = release.slice(release.indexOf("- name: Wait for the core on npm, then dispatch"));
+    const script = step.slice(step.indexOf("run: |") + "run: |".length).replace(/^ {10}/gm, "");
+    /** The step's own script, with `node` and `gh` answered by the test: `wait` is the npm wait's exit code. */
+    const run = (wait: number, ci = "success") => {
+      const stubs = `
+node() { if [ "$1" = "-p" ]; then echo 9.9.9; else echo "WAIT $*"; return ${wait}; fi; }
+gh() { case "$*" in *commits/main*) echo abc ;; "run list"*) echo "${ci}" ;; *) echo "GH $*" ;; esac; }
+REPO=o/r; GITHUB_STEP_SUMMARY=$(mktemp); trap 'cat "$GITHUB_STEP_SUMMARY"; rm -f "$GITHUB_STEP_SUMMARY"' EXIT
+`;
+      const r = spawnSync("bash", ["-e", "-c", stubs + script], { encoding: "utf8", timeout: 20_000 });
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stdout).toContain("WAIT scripts/check-npm-version.mjs --wait .\n");
+      return r.stdout;
+    };
+    const dispatch = "gh api --method POST repos/o/r/dispatches -f event_type=deploy-main";
+
+    it("stays green when npm never shows the core, and the warning says what to run", () => {
+      const out = run(1);
+      expect(out).not.toContain("GH ");
+      const todo = out.split("\n").filter((line) => line.endsWith(dispatch));
+      expect(todo).toHaveLength(2); // the annotation and the run's summary
+      expect(todo[0]).toMatch(/^::warning title=Sites not redeployed::The sites were NOT redeployed/);
+      for (const line of todo) expect(line).toContain("npm view @chanmeng666/archlang@9.9.9 version");
+    }, 30_000);
+
+    it("requests the deploy once npm shows the core, and only when main's CI is green", () => {
+      expect(run(0)).toContain(dispatch.replace("gh ", "GH "));
+      expect(run(0, "failure")).not.toContain("GH ");
+    }, 60_000);
   });
 
   it("keeps the release checklist in sync with the verify job timeout", () => {
