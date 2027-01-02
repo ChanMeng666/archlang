@@ -9,14 +9,15 @@ import { clipToRect } from "./furniture-relation.js";
 import { polygonEdges, polygonLabelPoint, RING_READS_PER_STEP, VERTEX_EPS } from "./geometry/polygon.js";
 import type { BBox } from "./geometry/rect.js";
 import type { RFurniture } from "./ir.js";
-import { maxOf, minOf } from "./many.js";
 
 /** The steps one clip of an outline to a rectangle costs. */
 export const clipSteps = (poly: readonly Point[]): number => 8 * poly.length;
 
 /**
  * The stretches along `axis` that `poly` covers of `r`, each as the box of the part there: the two
- * arms of a U leave the floor between them clear. `null` when `take` refuses the work.
+ * arms of a U leave the floor between them clear. Keep a step in either edge of a run:
+ * the depth on one side cannot make the other side overlap a landing. A point added on
+ * a straight edge leaves the run whole. `null` when `take` refuses the work.
  */
 export function outlineSpans(
   poly: readonly Point[],
@@ -29,9 +30,10 @@ export function outlineSpans(
   const ring = clipToRect(poly, r);
   if (!take(Math.ceil((ring.length * ring.length) / RING_READS_PER_STEP))) return null;
   const at = [...new Set(ring.map((p) => p[axis]))].sort((a, b) => a - b);
-  const edges = [...polygonEdges(ring)];
+  if (!take(Math.max(0, at.length - 1))) return null;
+  const edges = polygonEdges(ring);
   const out: BBox[] = [];
-  let last: { to: number; lo: number; hi: number; from: number } | undefined;
+  let last: { to: number; lo: number; hi: number; from: number; endLo: number; endHi: number } | undefined;
   const close = (): void => {
     if (!last) return;
     const { from, to, lo, hi } = last;
@@ -57,9 +59,23 @@ export function outlineSpans(
       close();
       continue;
     }
-    const ends = solid.flatMap((e) => [on(e, from), on(e, to)]);
-    last ??= { from, to, lo: Infinity, hi: -Infinity };
-    last = { from: last.from, to, lo: Math.min(last.lo, minOf(ends)), hi: Math.max(last.hi, maxOf(ends)) };
+    // Edges keep their order between corners. Compare the two sections at the
+    // shared cut, so a sloping edge doesn't acquire a step at an unrelated vertex.
+    const first = solid[0]!;
+    const final = solid[solid.length - 1]!;
+    const lo = on(first, from);
+    const hi = on(final, from);
+    if (last && (Math.abs(last.endLo - lo) > VERTEX_EPS || Math.abs(last.endHi - hi) > VERTEX_EPS)) close();
+    const endLo = on(first, to);
+    const endHi = on(final, to);
+    last = {
+      from: last?.from ?? from,
+      to,
+      lo: Math.min(last?.lo ?? lo, lo, endLo),
+      hi: Math.max(last?.hi ?? hi, hi, endHi),
+      endLo,
+      endHi,
+    };
   }
   close();
   return out;
