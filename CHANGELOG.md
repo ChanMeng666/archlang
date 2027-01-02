@@ -270,6 +270,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: `compat-check` holds the field names and types as a surface that only grows, and the
   [door width example](https://github.com/ChanMeng666/archlang/blob/main/tools/door-widths/README.md) lists the
   warnings about each doorway with these figures.
+- **Behaviour change.** For furniture drawn with `polygon`, `allow … within` measures only the part
+  inside the side strip. A corner move hint checks the outline at the proposed position. A chair
+  facing along a table edge can now get `W_SEAT_FACING_AWAY`, and a table exactly at the reach
+  counts, just as for a rectangular table.
 
 ## [1.90.0] - 2027-01-01
 
