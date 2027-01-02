@@ -29,11 +29,31 @@ if (!available) console.warn("short-names/pypi: Python 3.9 or later unavailable,
 const python = available ? probe.stdout.trim() : "python3";
 
 const SPEC = /^PACKAGE = "(.+)"$/m.exec(readFileSync(join(PKG, "src/archlang/_run.py"), "utf8"))?.[1];
+/** What every run gives npx before the command's own arguments. */
+const NPX = [
+  "--yes",
+  `--prefix=${join(PKG, "src", "archlang")}`,
+  "--update-notifier=false",
+  `--package=${SPEC}`,
+  "--",
+  "archlang",
+];
 const PLAN = 'plan "客厅" {\r\n}\n';
 
 /** Records its arguments and standard input, then answers what the test asked for. */
 const FAKE = `
 const fs = require("node:fs");
+if (process.env.FAKE_RUNS) fs.appendFileSync(process.env.FAKE_RUNS, "npx\\n");
+if (process.env.FAKE_BACK) {
+  // What npx does when it finds no command in the package: it runs the \`archlang\` on the PATH, this one.
+  const [python, ...args] = JSON.parse(process.env.FAKE_BACK);
+  process.exit(require("node:child_process").spawnSync(python, args, { stdio: "inherit" }).status);
+}
+if (process.env.FAKE_HANG) {
+  // A process of its own that holds the pipes, as the command that npx starts does.
+  require("node:child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 120000)"], { stdio: "inherit" });
+  return void setTimeout(() => {}, 120000);
+}
 fs.writeFileSync(process.env.FAKE_RECORD, JSON.stringify({ args: process.argv.slice(2), stdin: fs.readFileSync(0, "utf8") }));
 process.stdout.write(process.env.FAKE_STDOUT || "");
 process.stderr.write(process.env.FAKE_STDERR || "");
@@ -98,7 +118,7 @@ describe.skipIf(!available && !process.env.CI)("the Python entry point", { timeo
       input: PLAN,
       env: { FAKE_EXIT: "2", FAKE_STDOUT: '{"ok":false}', FAKE_STDERR: "图 refused" },
     });
-    expect(r.seen, r.stderr).toEqual({ args: ["--yes", SPEC, ...args], stdin: PLAN });
+    expect(r.seen, r.stderr).toEqual({ args: [...NPX, ...args], stdin: PLAN });
     expect([r.status, r.stdout, r.stderr]).toEqual([2, '{"ok":false}', "图 refused"]);
   });
 
@@ -113,7 +133,33 @@ describe.skipIf(!available && !process.env.CI)("the Python entry point", { timeo
     const code = `import archlang, sys; sys.stdout.buffer.write(archlang.compile(${JSON.stringify(PLAN)}).encode("utf-8"))`;
     const r = run(["-c", code], { env: { FAKE_STDOUT: "<svg>图</svg>\n", FAKE_STDERR: "a warning" } });
     expect([r.status, r.stdout, r.stderr]).toEqual([0, "<svg>图</svg>\n", ""]);
-    expect(r.seen).toEqual({ args: ["--yes", SPEC, "compile", "-", "-o", "-"], stdin: PLAN });
+    expect(r.seen).toEqual({ args: [...NPX, "compile", "-", "-o", "-"], stdin: PLAN });
+  });
+
+  it("compile(level=) names the storey", () => {
+    const r = run(["-c", 'import archlang; archlang.compile("x", level=2)']);
+    expect(r.seen?.args, r.stderr).toEqual([...NPX, "compile", "-", "-o", "-", "--level=2"]);
+  });
+
+  it("starts npx once when npx comes back to this command, and says why it stopped", () => {
+    const runs = join(dir, "runs");
+    const back = { FAKE_RUNS: runs, FAKE_BACK: JSON.stringify([python, "-m", "archlang", "help"]) };
+    const r = run(["-m", "archlang", "help"], { env: back });
+    expect(readFileSync(runs, "utf8")).toBe("npx\n");
+    expect([r.status, r.seen]).toEqual([1, null]);
+    expect(r.stderr).toMatch(/^archlang: npx started the Python command `archlang` again/);
+
+    rmSync(runs);
+    const api = run(["-c", CATCH], { env: back });
+    expect(readFileSync(runs, "utf8")).toBe("npx\n");
+    expect(api.stdout).toMatch(/^1 archlang: npx started the Python command/);
+  });
+
+  it("compile(timeout=) ends npx and what npx started", () => {
+    // The process npx starts holds the pipes for two minutes, and Python waits for them to close: had it been
+    // left running, this run would pass its own limit of 20 s and print nothing.
+    const r = run(["-c", CATCH.replace('"x"', '"x", timeout=3')], { env: { FAKE_HANG: "1" } });
+    expect(r.stdout.trim(), r.stderr).toBe("1 ArchLang did not finish within 3 seconds");
   });
 
   const CATCH = `import archlang
@@ -125,6 +171,14 @@ except archlang.ArchLangError as e:
   it("compile() raises with the diagnostics as its text", () => {
     const r = run(["-c", CATCH], { env: { FAKE_EXIT: "2", FAKE_STDERR: "error[E_PARSE]: 图\n" } });
     expect(r.stdout.replaceAll("\r\n", "\n"), r.stderr).toBe("2 error[E_PARSE]: 图\n");
+  });
+
+  it("drops the npm options of a script around it, and keeps the others", () => {
+    const code = "import archlang._run as r; e = r._environment(); print(sorted(k for k in e if 'npm_' in k.lower()))";
+    const npm = { npm_config_workspace: "a", npm_config_call: "b", npm_config_registry: "http://127.0.0.1:9/" };
+    const keep = Object.keys(process.env).filter((k) => /npm_/i.test(k));
+    const r = run(["-c", code], { env: { ...Object.fromEntries(keep.map((k) => [k, undefined])), ...npm } as never });
+    expect(r.stdout.trim(), r.stderr).toBe("['npm_config_registry']");
   });
 
   it("says what is missing without Node.js, or without npx, and ends with 1", () => {

@@ -4,15 +4,26 @@
 # in a core release (short-names/README.md says when that package moves).
 #
 # TRUSTED PUBLISHING: NO PYPI TOKEN EXISTS ANYWHERE
-#   PyPI gives the `publish` job a short-lived token in exchange for the workflow's GitHub OIDC ID token,
-#   because its owner registered this workflow once by hand: owner ChanMeng666, repository archlang,
-#   workflow publish-pypi.yml, environment pypi. Renaming this file or the environment breaks that. An
-#   authentication failure means check that registration, never add a token.
+#   PyPI gives the `publish` job a short-lived token in exchange for the workflow's GitHub OIDC ID token. That
+#   takes two steps by the owner, once, in this order:
+#     1. GitHub: create the environment `pypi` in the repository settings, with `main` as the only branch that
+#        may deploy to it. First, because GitHub creates an environment a job names with no rule at all, and
+#        PyPI would then trust a run of this file from any branch.
+#     2. PyPI: register the publisher: owner ChanMeng666, repository archlang, workflow publish-pypi.yml,
+#        environment pypi.
+#   Renaming this file or the environment breaks that. An authentication failure means check both, never add
+#   a token.
 #
-# TWO JOBS
-#   `build` runs the package and its build backend, and can only read. `publish` holds the OIDC permission and
-#   runs nothing but uv on the files `build` tested. uv and the backend are pinned by hash
-#   (.github/publish-tools/pypi.txt, pypi-build.txt).
+# THREE JOBS
+#   `build` makes the files and hands them over at once, before anything else runs. It installs uv and the
+#   build backend only, both pinned by hash (.github/publish-tools/pypi.txt, pypi-build.txt). `try` runs the
+#   package, which makes npx fetch and run npm packages, so it has no permission, and nothing it does reaches
+#   `publish`: that job takes the files by the artifact's id and checks them against the hashes `build` printed.
+#   `publish` alone holds the OIDC permission, and runs only uv.
+#
+# ATTESTATIONS
+#   uv signs each file with the same OIDC identity (PEP 740). In this uv that is a preview feature, so the
+#   step names it, `always` makes a failure to sign stop the upload, and the last step asks PyPI for the result.
 
 name: Publish the Python package (PyPI via OIDC)
 
@@ -28,22 +39,19 @@ concurrency:
 
 jobs:
   build:
-    name: Build and try the package
-    if: ${{ github.ref == 'refs/heads/main' && github.actor == github.repository_owner }}
+    name: Build the package
+    if: ${{ github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: read
+    outputs:
+      artifact: ${{ steps.artifact.outputs.artifact-id }}
+      sums: ${{ steps.files.outputs.sums }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - name: Set up Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 22
-          check-latest: true
 
       - name: Install uv
         run: |
@@ -56,7 +64,47 @@ jobs:
           "$RUNNER_TEMP/uv/bin/uv" build short-names/pypi --out-dir "$RUNNER_TEMP/dist"
           --build-constraints .github/publish-tools/pypi-build.txt --require-hashes
 
-      # A clean environment outside the checkout: only the wheel is there, and npx fetches the compiler.
+      - name: Record the files' hashes
+        id: files
+        run: |
+          cd "$RUNNER_TEMP/dist"
+          {
+            echo "sums<<END"
+            sha256sum -- *.whl *.tar.gz
+            echo "END"
+          } | tee -a "$GITHUB_OUTPUT"
+
+      - name: Hand the files over
+        id: artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pypi-dist
+          path: |
+            ${{ runner.temp }}/dist/*.whl
+            ${{ runner.temp }}/dist/*.tar.gz
+          if-no-files-found: error
+
+  try:
+    name: Try the package
+    needs: build
+    if: ${{ github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          check-latest: true
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          path: ${{ runner.temp }}/dist
+          merge-multiple: true
+
+      # A clean environment: only the wheel is there, and npx fetches the compiler.
       - name: Install the wheel and run it
         run: |
           python3 -m venv "$RUNNER_TEMP/clean"
@@ -68,20 +116,12 @@ jobs:
           [[ "$version" =~ ^1\.[0-9]+\.[0-9]+$ ]]
           [ "$("$RUNNER_TEMP/clean/bin/python" -m archlang --version)" = "$version" ]
           "$RUNNER_TEMP/clean/bin/archlang" new -o plan.arch
-          "$RUNNER_TEMP/clean/bin/python" -c 'import archlang; assert archlang.compile(open("plan.arch", encoding="utf-8").read()).startswith("<svg")'
-
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: pypi-dist
-          path: |
-            ${{ runner.temp }}/dist/*.whl
-            ${{ runner.temp }}/dist/*.tar.gz
-          if-no-files-found: error
+          "$RUNNER_TEMP/clean/bin/python" -c 'import archlang; assert archlang.compile(open("plan.arch", encoding="utf-8").read(), timeout=120).startswith("<svg")'
 
   publish:
     name: Publish to PyPI
-    needs: build
-    if: ${{ github.ref == 'refs/heads/main' && github.actor == github.repository_owner }}
+    needs: [build, try]
+    if: ${{ github.ref == 'refs/heads/main' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: pypi
@@ -95,17 +135,41 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: pypi-dist
+          artifact-ids: ${{ needs.build.outputs.artifact }}
           path: ${{ runner.temp }}/dist
+          merge-multiple: true
+
+      - name: Check that these are the files `build` made, and no others
+        env:
+          SUMS: ${{ needs.build.outputs.sums }}
+        run: |
+          cd "$RUNNER_TEMP/dist"
+          diff <(sha256sum -- * | sort) <(printf '%s\n' "$SUMS" | sort)
 
       - name: Install uv
         run: |
           python3 -m venv "$RUNNER_TEMP/uv"
           "$RUNNER_TEMP/uv/bin/pip" install --require-hashes --only-binary :all: -r .github/publish-tools/pypi.txt
 
-      # `always`: fail when the OIDC exchange does, with no other way to sign in. `--check-url`: a re-run of
-      # this job skips a file PyPI already holds.
+      # `--trusted-publishing always`: fail when the OIDC exchange does, with no other way to sign in.
+      # `--check-url`: a re-run of this job skips a file PyPI already holds.
       - name: Publish
         run: >-
           "$RUNNER_TEMP/uv/bin/uv" publish --trusted-publishing always
+          --preview-features pypi-attestations --attestations always
           --check-url https://pypi.org/simple/ "$RUNNER_TEMP"/dist/*
+
+      # A new file can take a minute to show.
+      - name: Confirm PyPI serves each file's attestation
+        run: |
+          cd "$RUNNER_TEMP/dist"
+          for file in *; do
+            version=$(cut -d- -f2 <<< "${file%.tar.gz}")
+            url="https://pypi.org/integrity/archlang/$version/$file/provenance"
+            for i in $(seq 1 12); do
+              [ "$(curl -s --max-time 30 -o /dev/null -w '%{http_code}' "$url")" = "200" ] && { echo "$file: attested"; continue 2; }
+              sleep 15
+            done
+            echo "::error::PyPI shows no attestation for $file three minutes after the upload."
+            exit 1
+          done

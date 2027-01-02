@@ -5,14 +5,17 @@ of them is part of the core: they are not npm workspaces, and a release neither 
 
 | Folder | Name | Starts |
 | --- | --- | --- |
-| `pypi` | `archlang` on PyPI | `@chanmeng666/archlang@^1.90.0`, through `npx` |
+| `pypi` | `archlang` on PyPI | `@chanmeng666/archlang@^1.90.0`, from the cache of `npx` |
+
+The sources of the short npm names come here after each is first published: npm can refuse a name, and what is
+kept here has to match what was published.
 
 The name `archlang` on npm belongs to someone else and has nothing to do with this project.
 
 ## When one has to change
 
-Each asks for a range, so a new release of the real package reaches its users without a change here. Edit one,
-raise its own version and publish it again only when the real package leaves the range (a new major of the core),
+Each asks for a range, so a new release of the real package needs no change here (`pypi/README.md` says when a user
+gets it). Edit one, raise its own version and publish it again only when the real package leaves the range (a new major of the core),
 or needs a newer Node.js than the one named here.
 
 `pypi` is published by `.github/workflows/publish-pypi.yml`, started by hand on `main`; its version is in both

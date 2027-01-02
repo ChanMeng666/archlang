@@ -5,11 +5,12 @@ import re
 import signal
 import subprocess
 import sys
-from typing import List, Optional
+from typing import Dict, List, Optional
 
-#: The npm package and the versions this release runs. An `archlang` or `arch` already on the PATH is
-#: never used: it may be this very command, or a version nobody checked.
+#: The npm package and the versions this release runs.
 PACKAGE = "@chanmeng666/archlang@^1.90.0"
+#: Set for everything this package starts. Finding it set here means npx came back to this command.
+MARKER = "ARCHLANG_PYTHON_ENTRY"
 MIN_NODE = 18
 #: The command line's own exit code for a problem with the machine rather than the plan.
 EXIT_ENVIRONMENT = 1
@@ -23,7 +24,7 @@ class ArchLangError(Exception):
     """ArchLang could not run, or refused the plan. ``str()`` is its diagnostics or the reason.
 
     ``returncode`` is the command line's exit code: 2 for a mistake in the plan, 1 for a problem
-    with the machine (no Node.js, no network).
+    with the machine (no Node.js, no network, out of time).
     """
 
     def __init__(self, message: str, returncode: int) -> None:
@@ -80,7 +81,41 @@ def _npx(windows: bool) -> List[str]:
 
 
 def _command(args: List[str]) -> List[str]:
-    return _npx(sys.platform == "win32") + ["--yes", PACKAGE] + args
+    if os.environ.get(MARKER):
+        raise ArchLangError(
+            "npx started the Python command `archlang` again instead of the npm package {}, so this stopped here. "
+            "Run `npx --yes {}` yourself, from another folder.".format(PACKAGE, PACKAGE),
+            EXIT_ENVIRONMENT,
+        )
+    return (
+        _npx(sys.platform == "win32")
+        + [
+            "--yes",
+            # npx looks for the package in its "prefix" first: the project around the current folder, then the
+            # global install. Either may hold the right name and version with no command in it, and then
+            # `archlang` is looked up on the PATH, which finds this one. This folder holds no npm package, and
+            # naming it turns both lookups off. The command still runs in the current folder.
+            "--prefix=" + os.path.dirname(os.path.abspath(__file__)),
+            "--update-notifier=false",
+            "--package=" + PACKAGE,
+            "--",
+            "archlang",
+        ]
+        + args
+    )
+
+
+def _environment() -> Dict[str, str]:
+    # npm hands its own options on to what it runs. These would change what npx does when this command runs
+    # inside an npm script or another npx.
+    drop = {"npm_config_" + name for name in ("call", "package", "workspace", "workspaces", "include_workspace_root")}
+    env = {key: value for key, value in os.environ.items() if key.lower().replace("-", "_") not in drop}
+    env[MARKER] = "1"
+    if sys.platform == "win32":
+        # Otherwise the command processor looks in the current folder before the PATH, and that may be the
+        # Scripts folder that holds this command.
+        env["NoDefaultCurrentDirectoryInExePath"] = "1"
+    return env
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -94,27 +129,63 @@ def main(argv: Optional[List[str]] = None) -> int:
         if sys.platform != "win32":
             # Become npx, so signals and the exit code are its own. Python ignores SIGPIPE; npx must not.
             signal.signal(signal.SIGPIPE, signal.SIG_DFL)
-            os.execv(command[0], command)
+            os.execve(command[0], command, _environment())
         # Windows cannot do that. Ctrl+C reaches the child too: let it end in its own way.
         signal.signal(signal.SIGINT, lambda *_: None)
-        return subprocess.call(command)
+        return subprocess.call(command, env=_environment())
     except OSError as error:
         print("archlang: npx did not start: {}".format(error), file=sys.stderr)
         return EXIT_ENVIRONMENT
 
 
-def compile(source: str) -> str:
+def _stop(process: "subprocess.Popen[bytes]") -> None:
+    """End npx and everything it started: what is left would keep running, and keep the pipes open."""
+    if sys.platform == "win32":
+        system = os.environ.get("SystemRoot", "C:\\Windows")
+        taskkill = os.path.join(system, "System32", "taskkill.exe")
+        subprocess.call(
+            [taskkill, "/T", "/F", "/PID", str(process.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+        )
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+    process.communicate()
+
+
+def compile(source: str, *, level: Optional[int] = None, timeout: Optional[float] = None) -> str:
     """Compile ArchLang source to an SVG floor plan.
 
-    Raises :class:`ArchLangError`, with the diagnostics as its text, when the plan has an error or
-    ArchLang cannot run. An ``import`` in the source is read from the current folder.
+    `level` names the storey to draw, which a plan with ``level`` blocks needs: one SVG holds one storey.
+    `timeout` is the most seconds to wait, the first run's download included; the default is to wait.
+
+    Raises :class:`ArchLangError`, with the diagnostics as its text, when the plan has an error,
+    ArchLang cannot run or `timeout` passes. An ``import`` in the source is read from the current folder.
     """
-    command = _command(["compile", "-", "-o", "-"])
+    args = ["compile", "-", "-o", "-"]
+    if level is not None:
+        args.append("--level={}".format(level))
     try:
-        done = subprocess.run(command, input=source.encode("utf-8"), stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        process = subprocess.Popen(
+            _command(args),
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=_environment(),
+            start_new_session=sys.platform != "win32",  # a group of its own, for `_stop`
+        )
     except OSError as error:
         raise ArchLangError("npx did not start: {}".format(error), EXIT_ENVIRONMENT)
-    if done.returncode != 0:
-        text = done.stderr.decode("utf-8", "replace").strip()
-        raise ArchLangError(text or "ArchLang ended with exit code {}".format(done.returncode), done.returncode)
-    return done.stdout.decode("utf-8")
+    try:
+        out, err = process.communicate(source.encode("utf-8"), timeout)
+    except subprocess.TimeoutExpired:
+        _stop(process)
+        raise ArchLangError("ArchLang did not finish within {} seconds".format(timeout), EXIT_ENVIRONMENT) from None
+    except BaseException:
+        _stop(process)
+        raise
+    if process.returncode != 0:
+        text = err.decode("utf-8", "replace").strip()
+        raise ArchLangError(text or "ArchLang ended with exit code {}".format(process.returncode), process.returncode)
+    return out.decode("utf-8")
