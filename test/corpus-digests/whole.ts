@@ -163,11 +163,11 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 02be4d1f). RM9.516: a default sill is marked `sill_default` (was e40b0696); RM9.438: example source edited (was 626ffd42); RM9.299: fridge redrawn (was b021c696). net room stamps and basis note (was 9eb43412); RM1.3a, see test/byte-identity-baseline.ts; RM1.2a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV11-examples (was 92a71843): example source edited (hob landings added); RM1.2a, see the header of test/while-byte-identity-baseline.ts
   ["0f2e2736b21a12a7e0a5f02f4cafd89876115cfd12beecf28e9bdbed26b009a9", "examples/two-storey.arch"],
 
-  ["f57eaea084d2e6e62b85b8450ef96675e9f1466bea9aff24e2869f2d6f0c9804", "examples/lib/doors.arch"],
+  ["383cfa0d9c604533df972d5e990f57b0f82c72f5d5587b4c4339f8d17dd7a1cc", "examples/lib/doors.arch"],
 
-  ["57d6c78e2eea8451a9b32a5828f3babb24b0251cc5c3b72675b431be22b3f310", "examples/lib/fixtures.arch"],
+  ["8be6fb382ec2513fe3988923752722c4708cd5e5bc06367fb6a466b0020cd049", "examples/lib/fixtures.arch"],
 
-  ["adf16d60e17d76d76f092f95fb24dab4b7ba5ebaa977ed32bcc3a8eaddc7e05b", "examples/lib/furniture.arch"],
+  ["a63ffbc0091a90dcc16974f6d9ca30fd90610cdbd32e9cf8daaa54ca774ed78a", "examples/lib/furniture.arch"],
 
   // RM9.516: a default sill is marked `sill_default` (was 86c46b0f); RM9.438: example source edited (was 15eb6948); RM9.299: dishwasher, fridge redrawn (was fa34161f); Net stamp precision (was fa34161f). net room stamps and basis note (was dae2e3af); SR7.1a: `dims auto rooms` replaces the hand dims but the shopfront's; the west overall dim moved to the outer slot (was 21b0447e); SR7.37 (was 615cc422; tag fill and label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): the stove to the free west end of the oven bank, between two 400 mm counters (was 6b7465f7); RM9.45 round 4: half-up net rounding (was bc9c9712)
   ["f3deb3986fbdd561c38aaf6cd5f3ba6e8f0002f95523eef01dbf4e1182d4e7c8", "examples/showcase/cafe-bakery.arch"],
@@ -279,13 +279,13 @@ export const WHOLE = digestTable("WHOLE", [
   ["d1f564467433bba3418d8c1c1ec1d0470656464a72754350e22ae62c5cc7d3d8", "examples/showcase/kit-of-parts.inline.arch"],
 
   // SR2: new showcase file, measured on this tree
-  ["3a82849517b2be87feaacf26f839adb6cc2a4ce37dc5ce0f48b50fc5be1b2dab", "examples/showcase/lib/bathrooms.arch"],
+  ["29178618ccc09463bed7539cd69dfeaa780c1296d96ab43f03ea1b76cf9fd5ba", "examples/showcase/lib/bathrooms.arch"],
 
   // SR2: new showcase file, measured on this tree
-  ["55be5f354a09b0b6515210be793da674401a7937cf007072e502e61516a5e0f6", "examples/showcase/lib/furniture-sets.arch"],
+  ["c1aafb21d3eb5dd23c2eee1a6f959d7474426a18921eb12005b0fd8878510760", "examples/showcase/lib/furniture-sets.arch"],
 
   // SR2: new showcase file, measured on this tree
-  ["5e2a982bff2bf07b886814c479afddd7eca4ad23d2b138b0381a55bf12ca9165", "examples/showcase/lib/kitchens.arch"],
+  ["a36b2e8bff77efbea36423497ea0fe12c184bb4020eb9ca6792629731b50fc8d", "examples/showcase/lib/kitchens.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 5b1d2ad0). RM9.516: a default sill is marked `sill_default` (was fea2963c); RM9.299: fridge redrawn (was ab9bf8a5); Net stamp precision (was 68dd8974). single rounding of room stamps (was ab9bf8a5); net room stamps and basis note (was bb81252a); SR7.1a: `dims auto all` replaces the hand dims; section A lengthened; three chairs a reading table; the room label placed (was 33ab4ccb); SR7.2: upper storey drops the lot line and its frame (was 02a33d4c); SR7.37 (was 757767d0; label mask); SR2: new showcase file, measured on this tree. RM9.45 round 4: half-up net rounding (was b8b0bc48)
   // RM9.630: parallel jambs on curved doorways (was 1065abb2).
