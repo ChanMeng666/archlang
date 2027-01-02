@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lists what is known of each door, part by part: opening, frame, leaf, hinge, handle and floor level. Each
   figure carries its unit, method, revision and the file and line it comes from. What nobody supplied stays unknown.
   It also lists net floor areas, the floor laid through doorways, doors, windows and panes, with the unrounded
-  change since the parent revision, and checks such a table when one is sent back.
+  change since the parent revision, and checks such a table when one is sent back. Both read your own plan from a
+  file. The tables are for checking, not for ordering.
 
 ### Changed
 

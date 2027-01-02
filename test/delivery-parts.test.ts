@@ -1,9 +1,12 @@
 /** Each door's opening, frame, leaf and hardware keep their own source, and a conflict names its lines (AF128). */
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, it } from "vitest";
+import { withTmpDir } from "./helpers/tmp.js";
 // @ts-expect-error plain repository example outside the TypeScript program
 import { revisions } from "../tools/editor-host/delivery/evidence.mjs";
 // @ts-expect-error plain repository example outside the TypeScript program
-import { doorParts, exampleEvidence, toText } from "../tools/editor-host/delivery/parts.mjs";
+import { doorParts, exampleEvidence, main, toText } from "../tools/editor-host/delivery/parts.mjs";
 
 // Every expected figure is worked out by hand in docs/plans/product-roadmap/design/four-sheets.md, "door".
 type Row = Record<string, any>;
@@ -126,10 +129,11 @@ it("changes only the handle and what follows from it when the hardware file is r
   const text = hardware.text.replace('"projection_mm":45', '"projection_mm":55');
   const was = read(revisions.C);
   const now = read(revisions.C, [node, { ...hardware, version: "2", text }]);
-  const moved = now.door("inside").filter((r, i) => r.value !== was.door("inside")[i]!.value && r.unit !== null);
-  const still = ({ part, field }: Row) => !field.endsWith("_at") || part !== "opening";
+  const before = was.door("inside");
+  // By value: an edge of the opening is a pair of coordinates and has to stand still too.
+  const moved = now.door("inside").filter((r, i) => JSON.stringify(r.value) !== JSON.stringify(before[i]!.value));
   // 29 + 55 and 1029 - 84.
-  expect(moved.filter(still).map((r) => [`${r.part}.${r.field}`, r.value])).toEqual([
+  expect(moved.map((r) => [`${r.part}.${r.field}`, r.value])).toEqual([
     ["handle.projection_mm", 55],
     ["handle.outermost_mm", 84],
     ["reading.at_handle_mm", 945],
@@ -325,9 +329,10 @@ it("keeps storeys and placed doors apart, and says what a placed door does not p
   expect(bare.row("c1.leaf", "opening.host").reason).toContain("no host wall");
   expect(bare.value("d", "opening.west_edge_at", 2)).toEqual({ x: 2550, y: 4000 });
   expect(bare.value("d", "opening.east_edge_at", 2)).toEqual({ x: 3450, y: 4000 });
-  const edge = bare.value("d", "opening.drawn_hinge", 2);
-  const into = bare.value("d", "opening.swing_into", 2);
-  expect(["west", "east"]).toContain(edge);
+  // The wall is drawn from (6000,4000) to (0,4000). Facing west along it, left is the near jamb and `in` is north.
+  const [edge, into] = ["east", "north"];
+  expect(bare.value("d", "opening.drawn_hinge", 2)).toBe(edge);
+  expect(bare.value("d", "opening.swing_into", 2)).toBe(into);
   const upper = records((r) => ({
     ...r,
     level: 2,
@@ -393,4 +398,81 @@ it("puts no more than 400 records on view, however many name one part", () => {
   expect(codes).toEqual(["part-twice"]);
   expect(row("inside", "leaf.face_mm").claims).toHaveLength(400);
   expect(text.length).toBeLessThan(200_000);
+});
+
+const plan = (body: string) => ({ id: "1", file: "p.arch", source: `plan "P" {\n  units mm\n  grid 1\n${body}\n}` });
+const box = "  wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }";
+const halves = (wall = "(3000,0) (3000,4000)") => `${box}
+  wall id=p partition thickness 100 { ${wall} }
+  room id=a at (0,0) size 3000x4000
+  room id=b at (3000,0) size 3000x4000`;
+/** The example's records for a 900 mm door `d` in the wall `p`, whatever the plan says of it. */
+const forD = (door = "d") =>
+  records((r) => ({ ...r, door, revisions: undefined, fits: { nominal_mm: 900, swing_into: "a", host: "p" } }));
+
+it.each([
+  [
+    "slanted",
+    `${box}
+  wall id=p partition thickness 100 { (2000,0) (4000,4000) }
+  room id=a polygon (0,0) (2000,0) (4000,4000) (0,4000)
+  room id=b polygon (2000,0) (6000,0) (6000,4000) (4000,4000)
+  door id=d at (3000,2000) width 900 wall p`,
+  ],
+  ["curved", `${halves("(3000,0) arc (3000,4000) radius 20000")}\n  door id=d on p at center width 900`],
+])("says that a door in a %s wall takes no records", (word, body) => {
+  const { codes, report, value, door } = read(plan(body), forD());
+  expect(codes).toEqual(Array(5).fill("unsupported-wall"));
+  expect(report.problems[0].detail).toContain(word);
+  expect(value("d", "opening.nominal_mm")).toBe(900);
+  expect(door("d").filter((r) => PARTS.includes(r.part) && r.value !== null)).toEqual([]);
+});
+
+it("names the other leaf of a pair, and takes no records for a pair or a sliding door", () => {
+  const body = `${halves()}
+  door id=l1 on p at 1000 width 700 hinge left
+  door id=l2 on p at 1700 width 700 hinge right
+  door sliding id=s on p at 3000 width 900`;
+  const { codes, value, door } = read(plan(body), [
+    ...forD("l2"),
+    ...forD("s").map((d) => ({ ...d, file: `s-${d.file}`, text: d.text.replaceAll('"id":"', '"id":"S') })),
+  ]);
+  expect(codes).toEqual(Array(10).fill("not-one-leaf"));
+  expect([value("l1", "opening.pair_with"), value("l2", "opening.pair_with")]).toEqual(["l2", "l1"]);
+  expect(door("s").some((r) => r.field === "pair_with")).toBe(false);
+  expect(value("s", "opening.nominal_mm")).toBe(900);
+});
+
+it.each([
+  ["a leaf wider than the opening", edit("leaf", { width_mm: 1050 }), "leaf.width_mm"],
+  ["a frame wider inside than the opening", edit("frame", { inside_mm: 1050 }), "frame.inside_mm"],
+  ["a frame wider inside than outside", edit("frame", { inside_mm: 1040 }), "frame.inside_mm"],
+])("reports %s and leaves the readings that do not use it", (_, evidence, name) => {
+  const { codes, value } = read(revisions.B, evidence);
+  expect(codes).toEqual(["does-not-fit"]);
+  expect(value("inside", name)).toBeNull();
+  expect(value("inside", "reading.at_stop_mm")).toBe(1000);
+  const exact = name === "leaf.width_mm" ? edit("leaf", { width_mm: 1049 }) : edit("frame", { inside_mm: 1039 });
+  expect(read(revisions.B, exact).codes).toEqual([]);
+});
+
+it("reads a plan and its records from files", async () => {
+  await withTmpDir((dir: string) => {
+    const put = (name: string, text: string) => {
+      writeFileSync(join(dir, name), text);
+      return join(dir, name);
+    };
+    const flat = put("flat.arch", revisions.B.source);
+    const files = exampleEvidence().map((d: Doc) => put(d.file, d.text));
+    const named = main([flat, ...files, "--revision", "B"]);
+    expect(named.code).toBe(0);
+    expect(named.output).toContain("reading.at_handle    955 mm");
+    // Without a name the revision is called after its file, and these records are for B and C.
+    const bare = main([flat, ...files]);
+    expect(bare).toMatchObject({ code: 1, output: expect.stringContaining("other-revision") });
+    expect(JSON.parse(main([flat, "--json"]).output).revision).toMatchObject({ id: "flat", file: "flat.arch" });
+    for (const args of [[flat, "--jsn"], [flat, "--revision"], ["D"], ["B", flat]])
+      expect(() => main(args), args.join(" ")).toThrow("Usage");
+    expect(() => main([join(dir, "none.arch")])).toThrow("none.arch cannot be read");
+  });
 });

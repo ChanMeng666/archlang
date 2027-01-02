@@ -1,19 +1,23 @@
 // AF128. What is known of each door, part by part: the opening, frame, leaf, hinge, handle and floor level, and
-// for each figure who says so. Run with node parts.mjs [A|B|C] [--json]. Nothing is written.
+// for each figure who says so. Nothing is written.
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, doorSwing } from "@chanmeng666/archlang";
 import { doorWidths } from "../../door-widths/check.mjs";
 import {
   cite,
+  commandLine,
   fail,
   length,
   MAX_TEXT,
   onlyKeys,
+  planFile,
   readPlan,
   readRecords,
+  recordFiles,
   revisions,
   round,
+  runCommand,
   supplied,
   text,
 } from "./evidence.mjs";
@@ -95,16 +99,17 @@ function inside(polygon, p) {
 
 /** The opening as drawn. Its two ends run north to south or west to east, whichever way the wall was written. */
 function drawnDoor(door, edgeRow, rooms) {
-  const out = { host: null, swing_into: null, ends: null, hinge: null, why: {} };
+  // `records` says why no record can be matched to this door, if none can.
+  const out = { host: null, swing_into: null, ends: null, hinge: null, why: {}, records: null };
   const { host, at, width } = door;
   if (!host) {
     const why = "resolvePlan() names no host wall for this door";
-    return { ...out, why: { host: why, swing_into: why, ends: why, hinge: why } };
+    return { ...out, records: why, why: { host: why, swing_into: why, ends: why, hinge: why } };
   }
   out.host = host.wallId;
   if (host.arc) {
     const why = "the wall is curved, and this example reads straight walls";
-    return { ...out, why: { swing_into: why, ends: why, hinge: why } };
+    return { ...out, records: why, why: { swing_into: why, ends: why, hinge: why } };
   }
   const span = Math.hypot(host.b.x - host.a.x, host.b.y - host.a.y);
   let [ux, uy] = [(host.b.x - host.a.x) / span, (host.b.y - host.a.y) / span];
@@ -112,6 +117,8 @@ function drawnDoor(door, edgeRow, rooms) {
   const level = Math.abs(uy) < 1e-9;
   if (upright ? uy < 0 : ux < 0) [ux, uy] = [-ux, -uy];
   const end = (side) => ({ x: round(at.x + (side * ux * width) / 2), y: round(at.y + (side * uy * width) / 2) });
+  if (!upright && !level)
+    out.records = "the wall is slanted, and a record can only start from a north, south, west or east edge";
   const names = upright ? ["north", "south"] : level ? ["west", "east"] : ["first", "second"];
   out.ends = [
     { name: names[0], at: end(-1) },
@@ -146,7 +153,7 @@ function isWritten(statement, width) {
 }
 
 /** Each part's own rows for one door, with the records that fit it and everything that stops a conclusion. */
-function doorTable({ door, level, drawn, place, statement, records, revision, problem, claims }) {
+function doorTable({ door, level, partner, drawn, place, statement, records, revision, problem, claims }) {
   const rows = [];
   const own = Object.fromEntries(records.map((r) => [r.part, r]));
   const source = place(door.span);
@@ -185,6 +192,7 @@ function doorTable({ door, level, drawn, place, statement, records, revision, pr
     read(`${end?.name ?? ["first", "second"][i]}_edge_at`, end?.at ?? null, drawn.why.ends, method);
   }
   read("drawn_hinge", drawn.hinge, drawn.why.hinge, "Edge the plan's symbol hangs the leaf on, not a measured hinge");
+  if (partner) computed("opening", "pair_with", partner, "Other leaf of the same doorway", [source]);
   unknown("opening", "rough_mm", "the plan gives a nominal width, not the hole left for the frame");
 
   // Positions may be combined only from one zero, and heights only from one level.
@@ -251,6 +259,17 @@ function doorTable({ door, level, drawn, place, statement, records, revision, pr
         "outermost_mm",
       ]);
   }
+
+  // Two widths say nothing about positions, so the readings stand when one of them cannot be right.
+  const wide = (record, field, limit, what) => {
+    if (record?.values[field] > limit)
+      stop("does-not-fit", [record], `${field} is ${record.values[field]} mm and ${what} is ${round(limit)} mm`, [
+        field,
+      ]);
+  };
+  const outside = !wrong && near !== undefined && far !== undefined ? far - near : door.width;
+  wide(frame, "inside_mm", outside, outside === door.width ? "the opening" : "the frame outside");
+  wide(leaf, "width_mm", door.width, "the opening");
 
   // The outermost point follows from the leaf's face and the handle. Where both are supplied they have to agree.
   const given = handle?.values.outermost_mm;
@@ -362,11 +381,11 @@ export function doorParts(revision, evidence = []) {
       if (door.kind !== "door") continue;
       if (doors.size >= MAX_DOORS) fail(`The plan has over ${MAX_DOORS} doors`);
       if (door.id.length > MAX_TEXT) fail(`A door id on level ${level} is over ${MAX_TEXT} characters`);
-      const pair = (edges.get(door.id)?.leaves?.length ?? 1) > 1;
+      const partner = edges.get(door.id)?.leaves?.find((id) => id !== door.id);
       doors.set(JSON.stringify([level, door.id]), {
         level,
         door,
-        pair,
+        partner,
         drawn: drawnDoor(door, edges.get(door.id), rooms),
         fit: [],
       });
@@ -420,13 +439,14 @@ export function doorParts(revision, evidence = []) {
       refuse("no-such-door", `revision ${plan.revision.id} has no such door on level ${r.level}`);
       continue;
     }
-    const { door, drawn, pair } = entry;
+    const { door, drawn, partner } = entry;
     if (!door._idAuthored)
       refuse("generated-id", "the plan gives this door no id of its own, so nothing ties a record to it");
-    else if (pair || (door.doorKind ?? "hinged") !== "hinged")
+    else if (partner || (door.doorKind ?? "hinged") !== "hinged")
       refuse("not-one-leaf", "only a door of one hinged leaf has these parts");
     else if (r.revisions && !r.revisions.includes(plan.revision.id))
       refuse("other-revision", `the record is for ${r.revisions.slice(0, 8).join(", ")}`);
+    else if (drawn.records) refuse("unsupported-wall", drawn.records);
     else {
       const is = { nominal_mm: round(door.width), swing_into: drawn.swing_into, host: drawn.host };
       const off = Object.keys(is).filter(
@@ -444,10 +464,10 @@ export function doorParts(revision, evidence = []) {
     }
   }
 
-  const tables = [...doors.values()].map(({ level, door, drawn, fit }) => {
+  const tables = [...doors.values()].map(({ level, door, partner, drawn, fit }) => {
     const statement = plan.source.slice(door.span.start, door.span.end);
     const shared = { place: plan.place, revision: plan.revision, problem, claims };
-    return { level, id: door.id, ...doorTable({ door, level, drawn, statement, records: fit, ...shared }) };
+    return { level, id: door.id, ...doorTable({ door, level, partner, drawn, statement, records: fit, ...shared }) };
   });
   const sections = tables.map((t) => t.section).filter(Boolean);
   const widths = doorWidths(plan.source, { sections });
@@ -496,15 +516,19 @@ export function toText(report) {
 /** The example's evidence. It belongs to the 1049 mm inner door alone. */
 export const exampleEvidence = () => [supplied("inside-node.jsonl"), supplied("inside-hardware.jsonl")];
 
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const args = process.argv.slice(2);
-  const json = args.includes("--json");
-  const [name = "B", ...rest] = args.filter((a) => a !== "--json");
-  if (rest.length || !Object.hasOwn(revisions, name)) {
-    console.error("Usage: node parts.mjs [A|B|C] [--json]");
-    process.exitCode = 2;
-  } else {
-    const report = doorParts(revisions[name], exampleEvidence());
-    console.log(json ? JSON.stringify(report, null, 2) : toText(report));
-  }
+const USAGE = `Usage: node parts.mjs [A|B|C] [--json]
+       node parts.mjs plan.arch [records.jsonl ...] [--revision name] [--json]`;
+
+/** The example by its letter, or a plan of your own with its records. Code 1 means there is something to settle. */
+export function main(args) {
+  const { files, options } = commandLine(args, { "--json": "flag", "--revision": "one" }, USAGE);
+  const [name = "B", ...rest] = files;
+  let report;
+  if (/\.arch$/i.test(name)) report = doorParts(planFile(name, options["--revision"]), recordFiles(rest));
+  else if (rest.length || options["--revision"] !== undefined || !Object.hasOwn(revisions, name)) fail(USAGE);
+  else report = doorParts(revisions[name], exampleEvidence());
+  const output = options["--json"] ? JSON.stringify(report, null, 2) : toText(report);
+  return { output, code: report.problems.length ? 1 : 0 };
 }
+
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) runCommand(main);

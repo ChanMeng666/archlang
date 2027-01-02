@@ -1,26 +1,32 @@
 // AF130. One row per quantity of a revision: room net areas, the floor through doorways, doors, windows and
 // panes, each with its objects, source, working, unrounded figure and change from the parent revision.
-// Run with node quantities.mjs [A|B|C] [--json]. Nothing is written.
+// Nothing is written.
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual as same } from "node:util";
 import { describe, takeoffCsv, takeoffSummary } from "@chanmeng666/archlang";
 import {
   cite,
+  commandLine,
   fail,
   isObject,
   MAX_TEXT,
   onlyKeys,
+  planFile,
   readPlan,
   readRecords,
+  readText,
+  recordFiles,
   revisions,
   round,
+  runCommand,
   supplied,
   text,
 } from "./evidence.mjs";
 
 const MAX_OBJECTS = 1000;
 const MAX_PANES = 64;
+const MAX_TABLE = 16 * 1024 * 1024;
 const KEYS = {
   paving: ["kind", "id", "level", "door", "laid", "depth", "basis", "method"],
   glazing: ["kind", "id", "level", "window", "panes", "basis", "method"],
@@ -84,6 +90,11 @@ const metres = (mm2, places) => (Math.round(mm2 / 10 ** (6 - places)) / 10 ** pl
 const SHOWN = { mm2: (n) => `${metres(n, 4)} m²`, piece: (n) => String(n) };
 /** A published figure of two decimals agrees with a measured one that rounds to it. */
 const agrees = (mm2, published) => Math.abs(mm2 / 1e6 - published) <= 0.005 + 1e-9;
+/** describe() publishes a storey's total of rooms that do not overlap as the sum of their rounded figures. */
+const addsUp = (parts, published) => {
+  const cents = (m2) => Math.round(m2 * 100);
+  return published !== undefined && parts.reduce((n, m2) => n + cents(m2), 0) === cents(published);
+};
 
 function takeoffRows(source) {
   const [header, ...lines] = takeoffCsv(takeoffSummary(source)).trim().split("\n");
@@ -110,6 +121,7 @@ function measure(revision, evidence) {
   if (!facts.ok) fail(`Revision ${plan.revision.id} cannot be described`);
   const takeoff = takeoffRows(plan.source);
   const rows = [];
+  const numbers = new Set();
   const problems = [];
   const problem = (code, level, objects, detail, from = []) =>
     problems.push({ code, level, objects, lines: from.map((r) => cite(r.at)), detail });
@@ -141,9 +153,18 @@ function measure(revision, evidence) {
     for (const r of found) unusable.add(r);
   }
   const used = new Set();
-  const take = (kind, level, object) => {
-    const found = agreed.get(slot(kind, level, object)) ?? [];
+  // A pair of leaves is one doorway, and a record may name it by either.
+  const take = (kind, level, ids) => {
+    const found = ids.flatMap((id) => agreed.get(slot(kind, level, id)) ?? []);
     for (const r of found) used.add(r);
+    if (ids.length > 1 && new Set(found.map((r) => r.object)).size > 1)
+      problem(
+        `${kind}-twice`,
+        level,
+        ids,
+        `both leaves of one doorway have a ${kind} record, and it counts once`,
+        found,
+      );
     if (found.length !== 1)
       return { why: found.length ? `${found.length} ${kind} records name it` : `no ${kind} record names it` };
     return unusable.has(found[0]) ? { why: `${cite(found[0].at)} repeats an id` } : { record: found[0] };
@@ -159,20 +180,24 @@ function measure(revision, evidence) {
       const e = elements.get(`${kind} ${id}`);
       return e ? [plan.place(e.span)] : [];
     };
-    const add = (section, name, row) => {
+    const add = (section, name, { published, ...row }) => {
       const line = { no: `${level}.${section}.${name}`, level, section, revision: plan.revision.id, ...row };
       line.shown ??= line.raw === null ? null : SHOWN[line.unit](line.raw);
       if (row.takeoff) {
         const key = `${prefix},${row.takeoff}`;
         line.takeoff = { key, value: takeoff.get(key) ?? null };
         const { value } = line.takeoff;
-        const ok = line.unit === "mm2" ? value !== null && agrees(line.raw, value) : value === line.raw;
-        if (line.raw !== null && !ok)
-          problem("takeoff-differs", level, row.objects, `${line.no} measures ${line.raw} and takeoff says ${value}`);
+        const says = published ?? line.raw;
+        if (line.raw !== null && value !== says)
+          problem("takeoff-differs", level, row.objects, `${line.no} says ${says} and takeoff says ${value}`);
       }
+      // Two rows of one number would read as one row later, and a figure would go missing.
+      if (numbers.has(line.no)) fail(`The plan gives two rows numbered ${line.no}`);
+      numbers.add(line.no);
       rows.push(line);
       return line;
     };
+    const written = (kind, id) => Boolean(elements.get(`${kind} ${id}`)?._idAuthored);
     const counted = { status: "counted", reason: null };
     const sum = (list) =>
       list.length && list.length <= 8 ? list.map((r) => r.raw).join(" + ") : `sum of ${list.length} rows`;
@@ -195,6 +220,8 @@ function measure(revision, evidence) {
       }
       return add("net", room.id, {
         objects: [room.id],
+        id_written: written("room", room.id),
+        published: room.area_net_m2,
         unit: "mm2",
         scope: "Floor inside the wall faces. No wall, no doorway",
         working: rings ? working(rings) : null,
@@ -217,15 +244,18 @@ function measure(revision, evidence) {
           .map((r) => r.objects[0])
           .join(", ")}`
       : null;
-    if (whole !== null && !(published !== undefined && agrees(whole, published))) {
-      why = `the rooms add up to ${whole} mm² and describe() says ${published ?? "nothing"}, so rooms may overlap`;
+    const each = quantities.rooms.map((room) => room.area_net_m2);
+    if (whole !== null && !addsUp(each, published)) {
+      const rowsSay = metres(each.reduce((n, m2) => n + m2, 0) * 1e6, 2);
+      why = `the rows add up to ${rowsSay} m² and describe() says ${published ?? "nothing"}, so rooms may overlap`;
       problem("net-total-differs", level, [], why);
       whole = null;
     }
     const total = add("net-total", "floor", {
       objects: net.map((r) => r.objects[0]),
       unit: "mm2",
-      scope: "The net rows of this storey",
+      published,
+      scope: "The net rows of this storey. The figure shown adds them as shown",
       working: whole === null ? null : sum(net),
       raw: whole,
       shown: published === undefined ? null : `${published.toFixed(2)} m²`,
@@ -242,6 +272,8 @@ function measure(revision, evidence) {
       const fits = raw !== null && agrees(raw, room.area_m2);
       return add("centreline", room.id, {
         objects: [room.id],
+        id_written: written("room", room.id),
+        published: room.area_m2,
         unit: "mm2",
         scope: "To wall centrelines, for reference. Never part of a floor total",
         working: fits ? `area inside the ${room.floor_polygon.length} corners of floor_polygon` : null,
@@ -257,7 +289,8 @@ function measure(revision, evidence) {
     });
     const known = lines.every((r) => r.raw !== null);
     const area = known ? round(lines.reduce((n, r) => n + r.raw, 0)) : null;
-    const matches = known && agrees(area, floor.totals.floor_area_m2);
+    const outlines = floor.rooms.map((room) => room.area_m2);
+    const matches = known && addsUp(outlines, floor.totals.floor_area_m2);
     add("centreline-total", "floor", {
       objects: lines.map((r) => r.objects[0]),
       unit: "mm2",
@@ -273,48 +306,80 @@ function measure(revision, evidence) {
     });
 
     const openings = new Set(floor.openings.map((o) => o.id));
-    const bands = floor.access.edges.map((edge) => {
+    // A wall to be demolished leaves a passage under its own id, one for each pair of rooms and each free stretch.
+    const passages = new Map();
+    const doorways = [];
+    for (const edge of floor.access.edges) {
+      if (edge.kind === "opening" && !openings.has(edge.doorId)) push(passages, edge.doorId, edge);
+      else doorways.push(edge);
+    }
+    // A wall or an opening made from two rooms is named after them, so its name holds as long as theirs do.
+    const roomsWritten = (between) => between.every((id) => id !== "" && written("room", id));
+    const strip = {
+      unit: "mm2",
+      scope: "Floor laid through the doorway, in no room's net area",
+      working: null,
+      raw: null,
+    };
+
+    const gone = [...passages].map(([id, edges]) => {
+      const { record } = take("paving", level, [id]);
+      if (record?.laid) problem("no-doorway", level, [id], "a demolished wall is no doorway", [record]);
+      const wall = elements.get(`wall ${id}`);
+      return add("doorway", id, {
+        ...strip,
+        objects: [...new Set([id, ...edges.flatMap((e) => e.between).filter(Boolean)])],
+        id_written: wall ? Boolean(wall._idAuthored) : roomsWritten(edges[0].between),
+        raw: 0,
+        basis: "computed",
+        sources: at("wall", id),
+        field: `access.edges[${id}]`,
+        status: "left-out",
+        reason: "the wall is demolished, and the net areas already include its strip",
+      });
+    });
+    const bands = doorways.map((edge) => {
       const ids = edge.leaves ?? [edge.doorId];
       const element = elements.get(`${edge.kind} ${ids[0]}`);
       const { host } = element ?? {};
+      const tied = element?._derived ? roomsWritten(edge.between) : ids.every((id) => written(edge.kind, id));
+      const { record, why } = take("paving", level, ids);
       const row = {
-        objects: [edge.doorId, ...edge.between.filter(Boolean)],
-        unit: "mm2",
-        scope: "Floor laid through the doorway, in no room's net area",
-        working: null,
-        raw: null,
+        ...strip,
+        objects: [...ids, ...edge.between.filter(Boolean)],
+        id_written: tied,
         basis: "unknown",
-        sources: at(edge.kind, ids[0]),
+        sources: ids.flatMap((id) => at(edge.kind, id)),
         field: `access.edges[${edge.doorId}].nominalWidth`,
       };
       const end = (more) => add("doorway", edge.doorId, { ...row, ...more });
-      const { record, why } = take("paving", level, edge.doorId);
-      const none = (reason) => end({ raw: 0, basis: record?.basis ?? "computed", status: "left-out", reason });
+      const none = (reason, from = []) =>
+        end({
+          raw: 0,
+          basis: record?.basis ?? "computed",
+          status: "left-out",
+          reason,
+          sources: [...row.sources, ...from],
+        });
       const gap = (status, reason) => end({ status, reason });
-      // A wall to be demolished leaves a passage under its own id, and the net areas already take in its strip.
-      if (edge.kind === "opening" && !openings.has(edge.doorId)) {
-        if (record?.laid) problem("no-doorway", level, [edge.doorId], "a demolished wall is no doorway", [record]);
-        return none("the wall is demolished, and the net areas already include its strip");
-      }
-      // `open between` is named after its two rooms, so its id holds as long as theirs do.
-      if (record && !element?._idAuthored && !element?._derived) {
+      if (record && !tied) {
         const reason = "the plan gives this doorway no id of its own, so nothing ties a record to it";
         problem("generated-id", level, [edge.doorId], reason, [record]);
         return gap("pending", reason);
       }
+      if (record && !record.laid) return none(`${cite(record.at)} says the floor is not laid here`, [record.at]);
+      // Which side is outside is not known either while the rooms are not, so this comes before the next question.
+      if (edge.ambiguous) return gap("unknown", "describe() cannot tell which rooms this doorway joins");
       if (edge.exterior) {
-        if (record?.laid)
+        if (record)
           problem("outside-door", level, [edge.doorId], "a doorway to the outside joins no two rooms", [record]);
         return none("opens to the outside, and only doorways between two rooms are read");
       }
       if (!record) return gap("pending", why);
-      if (!record.laid) {
-        const row = none(`${cite(record.at)} says the floor is not laid here`);
-        row.sources.push(record.at);
-        return row;
-      }
-      if (edge.ambiguous || edge.onto || edge.closedGround !== undefined || !edge.between.every(Boolean))
-        return gap("unknown", "the doorway does not join two rooms for certain");
+      // Water or a closed court has no floor area here. The strip up to it is still the agreed one.
+      const ground = edge.onto !== undefined || edge.closedGround !== undefined;
+      if (edge.between.filter(Boolean).length < (ground ? 1 : 2))
+        return gap("unknown", "describe() finds no room on one side of this doorway");
       if (!host || host.arc) return gap("unknown", host ? "the wall is curved" : "resolvePlan() names no host wall");
       return end({
         working: `${round(edge.nominalWidth)} × ${round(host.thickness)}`,
@@ -325,6 +390,7 @@ function measure(revision, evidence) {
         ...counted,
       });
     });
+    bands.push(...gone);
     const laid = bands.filter((r) => r.status === "counted");
     const waiting = bands.filter((r) => r.raw === null);
     const gaps = waiting.slice(0, 8).map((r) => r.objects[0]);
@@ -375,14 +441,16 @@ function measure(revision, evidence) {
       }
     }
     for (const { id } of floor.windows) {
-      let { record, why } = take("glazing", level, id);
-      if (record && !elements.get(`window ${id}`)?._idAuthored) {
+      let { record, why } = take("glazing", level, [id]);
+      const tied = written("window", id);
+      if (record && !tied) {
         why = "the plan gives this window no id of its own, so nothing ties a record to it";
         problem("generated-id", level, [id], why, [record]);
         record = undefined;
       }
       add("panes", id, {
         objects: record ? [id, ...record.panes] : [id],
+        id_written: tied,
         unit: "piece",
         scope: `Panes of window ${id}. They are not windows`,
         working: record ? `${record.panes.length} pane ids` : null,
@@ -412,13 +480,26 @@ export function quantityTable(revision, evidence = [], parent = null) {
   const now = measure(revision, evidence);
   if (parent !== null) onlyKeys(parent, ["revision", "evidence"], "The parent");
   const was = parent && measure(parent.revision, parent.evidence ?? []);
-  const report = { ...now, parent: was && { revision: was.revision, evidence: was.evidence, problems: was.problems } };
+  const report = { ...now, parent: null };
+  const untied = new Map();
   if (was) {
+    // The compiler numbers what has no id, so a number may pass from one object to the next between revisions.
+    const loose = was.rows.filter((r) => r.id_written === false);
+    const unmatched = loose.map(({ no, objects, raw, shown }) => ({ no, objects, raw, shown }));
+    report.parent = { revision: was.revision, evidence: was.evidence, problems: was.problems, unmatched };
     const before = new Map(was.rows.map((r) => [r.no, r]));
     const id = was.revision.id;
     for (const row of report.rows) {
       const old = before.get(row.no);
       before.delete(row.no);
+      if (row.id_written === false || old?.id_written === false) {
+        const which = row.id_written === false ? now.revision.id : id;
+        row.before = { revision: id, raw: null, shown: null };
+        row.change = null;
+        row.change_reason = `it has no id of its own in ${which}, so nothing says which object of ${id} it was`;
+        if (row.status === "counted") untied.set(row, row.change_reason);
+        continue;
+      }
       // A size nobody had before was there no times. A room nobody had before has no earlier area.
       const raw = old ? old.raw : row.unit === "piece" && row.section !== "panes" ? 0 : null;
       row.before = { revision: id, raw, shown: old?.shown ?? (raw === null ? null : SHOWN[row.unit](raw)) };
@@ -426,6 +507,7 @@ export function quantityTable(revision, evidence = [], parent = null) {
       row.change_reason = row.change !== null ? null : old ? "not known in both revisions" : `no such row in ${id}`;
     }
     for (const old of before.values()) {
+      if (old.id_written === false) continue;
       const none = old.unit === "piece" && old.section !== "panes" ? 0 : null;
       const reason = `no such row in ${now.revision.id}`;
       report.rows.push({
@@ -447,8 +529,8 @@ export function quantityTable(revision, evidence = [], parent = null) {
     for (const row of report.rows) row.change_shown = row.change === null ? null : signed(row);
   }
   report.to_check = report.rows
-    .filter((r) => r.status === "pending" || r.status === "unknown")
-    .map((r) => ({ no: r.no, objects: r.objects, needs: r.reason }));
+    .filter((r) => r.status === "pending" || r.status === "unknown" || untied.has(r))
+    .map((r) => ({ no: r.no, objects: r.objects, needs: untied.get(r) ?? r.reason }));
   return JSON.parse(JSON.stringify(report));
 }
 
@@ -511,7 +593,7 @@ const TITLES = {
   centreline: "To wall centrelines, for reference only",
   "centreline-total": "To wall centrelines, the whole storey, for reference only",
   doorway: "Floor through the doorways",
-  covered: "Floor to lay",
+  covered: "Net floor and laid doorways",
   doors: "Doors",
   windows: "Windows",
   panes: "Panes",
@@ -547,6 +629,9 @@ export function toText(report) {
         if (from.length) lines.push(`    from ${names(from)}`);
       }
     }
+  const { revision: earlier, unmatched = [] } = report.parent ?? {};
+  if (unmatched.length) lines.push("", `Without an id in ${earlier.id}, so not compared`);
+  for (const r of unmatched) lines.push(`  ${r.no}  ${r.shown ?? "unknown"}, of ${names(r.objects)}`);
   if (report.agreements.length) lines.push("", "Agreed outside the plan");
   for (const a of report.agreements) lines.push(`  ${a.id} ${a.object} [${a.basis}] ${a.method}. ${cite(a.source)}`);
   if (report.problems.length) lines.push("", "To settle first");
@@ -567,15 +652,61 @@ export function exampleTable(id) {
   return quantityTable(revisions[id], evidence, parent);
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const args = process.argv.slice(2);
-  const json = args.includes("--json");
-  const [name = "C", ...rest] = args.filter((a) => a !== "--json");
-  if (rest.length || !Object.hasOwn(parents, name)) {
-    console.error("Usage: node quantities.mjs [A|B|C] [--json]");
-    process.exitCode = 2;
-  } else {
-    const report = exampleTable(name);
-    console.log(json ? JSON.stringify(report, null, 2) : toText(report));
+const USAGE = `Usage: node quantities.mjs [A|B|C] [--json]
+       node quantities.mjs plan.arch [records.jsonl ...] [--revision name] [--json | --check table.json]
+         [--parent old.arch [--parent-revision name] [--parent-records records.jsonl ...]]`;
+const OPTIONS = {
+  "--json": "flag",
+  "--check": "one",
+  "--revision": "one",
+  "--parent": "one",
+  "--parent-revision": "one",
+  "--parent-records": "many",
+};
+
+/** The example by its letter, or a plan of your own. The records serve the parent too unless it has its own.
+ *  Code 1 means there is something to settle, or that the table sent back differs. */
+export function main(args) {
+  const { files, options } = commandLine(args, OPTIONS, USAGE);
+  const [name = "C", ...rest] = files;
+  const has = (key) => options[key] !== undefined;
+  let inputs;
+  if (/\.arch$/i.test(name)) {
+    if (has("--check") && has("--json")) fail(USAGE);
+    if (!has("--parent") && (has("--parent-revision") || has("--parent-records"))) fail(USAGE);
+    const revision = planFile(name, options["--revision"]);
+    const evidence = recordFiles(rest);
+    let parent = null;
+    if (has("--parent")) {
+      const old = planFile(options["--parent"], options["--parent-revision"]);
+      if (old.id === revision.id) old.id += " (parent)";
+      parent = {
+        revision: old,
+        evidence: has("--parent-records") ? recordFiles(options["--parent-records"]) : evidence,
+      };
+    }
+    inputs = [revision, evidence, parent];
+  } else if (rest.length || Object.keys(options).some((key) => key !== "--json") || !Object.hasOwn(parents, name))
+    fail(USAGE);
+  if (has("--check")) {
+    let sent;
+    try {
+      sent = JSON.parse(readText(options["--check"], MAX_TABLE));
+    } catch (error) {
+      fail(error instanceof RangeError ? error.message : "The table is not JSON");
+    }
+    const { ok, problems } = checkTable(sent, ...inputs);
+    const lines = problems.map((p) => {
+      const place = [p.no, p.field].filter(Boolean).join(" ");
+      return `${p.code}: ${place}, expected ${p.code === "other-input" ? p.expected : clip(p.expected)}, found ${p.found}`;
+    });
+    return ok
+      ? { output: "The table agrees with the plan and the records.", code: 0 }
+      : { output: lines.join("\n"), code: 1 };
   }
+  const report = inputs ? quantityTable(...inputs) : exampleTable(name);
+  const output = options["--json"] ? JSON.stringify(report, null, 2) : toText(report);
+  return { output, code: report.problems.length ? 1 : 0 };
 }
+
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) runCommand(main);

@@ -1,11 +1,15 @@
 /** Each quantity row leads back to its objects and source, and a changed draft is compared unrounded (AF130). */
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, it } from "vitest";
+import { withTmpDir } from "./helpers/tmp.js";
 // @ts-expect-error plain repository example outside the TypeScript program
 import { revisions } from "../tools/editor-host/delivery/evidence.mjs";
 import {
   checkTable,
   exampleAgreements,
   exampleTable,
+  main,
   quantityTable,
   toText,
   // @ts-expect-error plain repository example outside the TypeScript program
@@ -299,4 +303,216 @@ it("refuses a plan with more objects or storeys than it lists", () => {
   expect(() => quantityTable(rooms(1001))).toThrow("over 1000 rooms, doors and windows");
   const levels = Array.from({ length: 51 }, (_, i) => `  level ${i + 1} "L" { room id=r at (0,0) size 1000x1000 }`);
   expect(() => quantityTable(source(levels.join("\n")))).toThrow("over 50 storeys");
+});
+
+const shell = "  wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }";
+const halves = `${shell}
+  wall id=p partition thickness 100 { (3000,0) (3000,4000) }
+  room id=a at (0,0) size 3000x4000
+  room id=b at (3000,0) size 3000x4000`;
+const named = (body: string, id = "1") => ({
+  id,
+  file: "n.arch",
+  source: `plan "N" {\n  units mm\n  grid 1\n${body}\n}`,
+});
+/** A table that its own checker takes back, with one row to a number. */
+function settled(table: Row, ...inputs: unknown[]) {
+  expect(new Set(table.rows.map((r: Row) => r.no)).size).toBe(table.rows.length);
+  expect(checkTable(table, ...inputs)).toEqual({ ok: true, problems: [] });
+}
+
+it("compares the storey's total with the rounded rows it is published from", () => {
+  // 2004 × 1000 is 2.004 m² and shows as 2.00. Two of them show as 4.00 and measure 4.008.
+  const plan = named("  room id=a at (0,0) size 2004x1000\n  room id=b at (2004,0) size 2004x1000");
+  const table = quantityTable(plan);
+  expect(table.problems).toEqual([]);
+  for (const no of ["1.net-total.floor", "1.centreline-total.floor"])
+    expect(row(table, no)).toMatchObject({ raw: 4_008_000, shown: "4.00 m²", reason: null });
+  expect(row(table, "1.covered.floor")).toMatchObject({ raw: 4_008_000, shown: "4.0080 m²" });
+  settled(table, plan);
+});
+
+const removed = (extra: string) => `  wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,4000) (0,4000) close }
+  wall id=old partition thickness 100 status demolish { (4000,0) (4000,4000) }
+  room id=hall at (0,0) size 4000x4000
+${extra}`;
+it.each([
+  [
+    "between three rooms",
+    "  room id=bed at (4000,0) size 4000x1500\n  room id=bath at (4000,1500) size 4000x2500",
+    ["old", "hall", "bed", "bath"],
+  ],
+  [
+    "cut in two by another wall",
+    "  room id=bed at (4000,0) size 4000x4000\n  wall id=stub partition thickness 200 { (4000,1000) (5500,1000) }",
+    ["old", "hall", "bed"],
+  ],
+])("gives a demolished wall %s one row", (_, extra, objects) => {
+  const plan = named(removed(extra));
+  const parent = { revision: plan, evidence: [] };
+  const table = quantityTable(plan, [], parent);
+  expect(row(table, "1.doorway.old")).toMatchObject({ raw: 0, status: "left-out", objects });
+  settled(table, plan, [], parent);
+});
+
+it("does not take one unnamed room for another", () => {
+  const parent = {
+    revision: named("  room at (0,0) size 3000x3000\n  room at (3000,0) size 2000x3000", "A"),
+    evidence: [],
+  };
+  const plan = named("  room at (3000,0) size 2000x3000", "B");
+  const table = quantityTable(plan, [], parent);
+  const left = row(table, "1.net.room_1");
+  expect(left).toMatchObject({ raw: 6_000_000, change: null, change_shown: null, before: { raw: null, shown: null } });
+  expect(left.change_reason).toContain("no id of its own");
+  expect(table.to_check.map((c: Row) => c.no)).toContain("1.net.room_1");
+  expect(row(table, "1.net-total.floor").change).toBe(-9_000_000);
+  // The earlier rooms stay on view, and nothing says that either of them went away.
+  expect(table.parent.unmatched.filter((r: Row) => r.no.includes(".net.")).map((r: Row) => r.raw)).toEqual([
+    9_000_000, 6_000_000,
+  ]);
+  expect(table.rows.filter((r: Row) => r.status === "gone")).toEqual([]);
+  expect(toText(table)).toContain("9.00 m²");
+  settled(table, plan, [], parent);
+  // An id written in one revision only ties nothing either.
+  const half = quantityTable(named("  room id=room_1 at (3000,0) size 2000x3000", "B"), [], parent);
+  expect(row(half, "1.net.room_1").change).toBeNull();
+});
+
+it("measures a pair once, by either leaf, and a sliding door and a slanted wall like any other", () => {
+  const pair = `${halves}
+  door id=l1 on p at 1000 width 700 hinge left
+  door id=l2 on p at 1700 width 700 hinge right
+  door sliding id=s on p at 3000 width 900`;
+  const laid = (...doors: string[]) => file(...doors.map((door, i) => ({ ...paving, id: `P${i}`, door })));
+  for (const leaf of ["l1", "l2"]) {
+    const table = quantityTable(named(pair), laid(leaf, "s"));
+    expect(codes(table)).toEqual([]);
+    // 700 + 700 wide, and 100 deep.
+    expect(row(table, "1.doorway.l1")).toMatchObject({ raw: 140_000, objects: ["l1", "l2", "a", "b"] });
+    expect(row(table, "1.doorway.s").raw).toBe(90_000);
+    expect(row(table, "1.doors.sliding.900").raw).toBe(1);
+  }
+  expect(codes(quantityTable(named(pair), laid("l1", "l2")))).toEqual(["paving-twice"]);
+  const slant = `${shell}
+  wall id=p partition thickness 100 { (2000,0) (4000,4000) }
+  room id=a polygon (0,0) (2000,0) (4000,4000) (0,4000)
+  room id=b polygon (2000,0) (6000,0) (6000,4000) (4000,4000)
+  door id=d at (3000,2000) width 900 wall p`;
+  expect(row(quantityTable(named(slant), laid("d")), "1.doorway.d").raw).toBe(90_000);
+  const curved = halves.replace("(3000,0) (3000,4000)", "(3000,0) arc (3000,4000) radius 20000");
+  const arc = quantityTable(named(`${curved}\n  door id=d on p at center width 900`), laid("d"));
+  expect(row(arc, "1.doorway.d")).toMatchObject({ raw: null, status: "unknown", reason: "the wall is curved" });
+});
+
+const court = `  wall id=w exterior thickness 200 { (0,0) (9000,0) (9000,9000) (0,9000) close }
+  wall id=c exterior thickness 200 { (3000,3000) (6000,3000) (6000,6000) (3000,6000) close }
+  room id=n at (0,0) size 9000x3000
+  room id=s at (0,6000) size 9000x3000
+  room id=l at (0,3000) size 3000x3000
+  room id=r at (6000,3000) size 3000x3000
+  door id=d at (4500,3000) width 900 wall c`;
+const water = `${halves}
+  outdoor id=pool water at (6100,0) size 3000x4000
+  door id=d at (6000,2000) width 900 wall w`;
+it.each([
+  ["a closed court", court, "n"],
+  ["water", water, "b"],
+])("lays a doorway onto %s once a record says so", (_, body, room) => {
+  const open = quantityTable(named(body));
+  expect(row(open, "1.doorway.d")).toMatchObject({ raw: null, status: "pending" });
+  const laid = quantityTable(named(body), file({ ...paving, door: "d" }));
+  expect(codes(laid)).toEqual([]);
+  // 900 wide in a 200 mm wall.
+  expect(row(laid, "1.doorway.d")).toMatchObject({ raw: 180_000, status: "counted", objects: ["d", room] });
+  const dry = quantityTable(named(body), file({ ...paving, door: "d", laid: false }));
+  expect(row(dry, "1.doorway.d")).toMatchObject({ raw: 0, status: "left-out" });
+});
+
+it.each([
+  [
+    "inside, with a wall end in the middle of it",
+    `  wall id=w partition thickness 200 { (0,0) (6000,0) }
+  room id=a at (0,0) size 3000x4000
+  room id=b at (3000,0) size 3000x4000
+  room id=c at (0,-4000) size 6000x4000
+  door id=d at (3000,0) width 900 wall w`,
+  ],
+  [
+    "in the outside wall, over the gap between two rooms",
+    `  wall id=w exterior thickness 400 { (0,0) (7000,0) (7000,4000) (0,4000) close }
+  room id=a at (0,0) size 3450x4000
+  room id=b at (3550,0) size 3450x4000
+  door id=d on w at 3500 width 900`,
+  ],
+])("leaves a doorway open while its rooms are not settled: %s", (_, body) => {
+  for (const agreed of [[], file({ ...paving, door: "d" })]) {
+    const table = quantityTable(named(body), agreed);
+    expect(row(table, "1.doorway.d")).toMatchObject({ raw: null, status: "unknown" });
+    expect(row(table, "1.doorway.d").reason).toContain("which rooms");
+    expect(row(table, "1.covered.floor").raw).toBeNull();
+  }
+  const dry = quantityTable(named(body), file({ ...paving, door: "d", laid: false }));
+  expect(row(dry, "1.doorway.d")).toMatchObject({ raw: 0, status: "left-out" });
+});
+
+it("refuses a record that writes one key twice", () => {
+  const line = (text: string) => () => quantityTable(revisions.B, [{ file: "k.jsonl", version: "1", text }]);
+  const good = JSON.stringify(paving);
+  expect(line(good.replace('"laid":true', '"laid":false,"laid":true'))).toThrow(
+    'k.jsonl:1 writes the key "laid" twice',
+  );
+  expect(line(good.replace('"laid":true', '"la\\u0069d":false,"laid":true'))).toThrow('the key "laid" twice');
+  // The same word as a value, or in another object, is no repetition.
+  expect(line(good.replace(paving.method, 'laid \\" , \\"laid\\": {'))).not.toThrow();
+});
+
+it("reads plans and records from files, and checks a table that comes back", async () => {
+  await withTmpDir((dir: string) => {
+    const put = (name: string, text: string) => {
+      writeFileSync(join(dir, name), text);
+      return join(dir, name);
+    };
+    const was = put("old.arch", revisions.A.source);
+    const now = put("new.arch", `\ufeff${revisions.B.source}`);
+    const [floor, glass] = agreements.map((d: Row) => put(d.file, `\ufeff${d.text}`));
+    const inputs = [now, floor!, glass!, "--parent", was];
+    const text = main(inputs);
+    expect(text.code).toBe(0);
+    expect(text.output).toContain("Revision new, new.arch, compared with old");
+    expect(text.output).toContain("change +14,900 mm² (+0.0149 m²)");
+    const sent = put("sent.json", main([...inputs, "--json"]).output);
+    expect(main([...inputs, "--check", sent])).toEqual({
+      code: 0,
+      output: "The table agrees with the plan and the records.",
+    });
+    const table = JSON.parse(readFileSync(sent, "utf8"));
+    row(table, "1.covered.floor").raw = 87_609_800;
+    const bad = main([...inputs, "--check", put("bad.json", JSON.stringify(table))]);
+    expect(bad.code).toBe(1);
+    expect(bad.output).toContain("doorway-twice: 1.covered.floor raw");
+    // Another schedule for the earlier plan, and a name for each revision.
+    const other = [
+      now,
+      floor!,
+      "--revision",
+      "B",
+      "--parent",
+      was,
+      "--parent-revision",
+      "A",
+      "--parent-records",
+      glass!,
+    ];
+    expect(main(other).output).toContain("Revision B, new.arch, compared with A");
+    for (const args of [
+      [now, "--jsn"],
+      ["--parent", was],
+      [now, "--parent"],
+      [now, "--parent-records", glass!],
+      [now, "--check", sent, "--json"],
+    ])
+      expect(() => main(args), args.join(" ")).toThrow("Usage");
+    expect(() => main([now, put("broken.jsonl", "{")])).toThrow("broken.jsonl:1 is not JSON");
+  });
 });

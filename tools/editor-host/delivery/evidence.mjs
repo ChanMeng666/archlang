@@ -1,5 +1,6 @@
 // What the delivery examples share: the supplied records, one JSON object per line, and the example's revisions.
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
+import { basename } from "node:path";
 import { resolvePlan } from "@chanmeng666/archlang";
 import { plan } from "../continuation.mjs";
 import { digest } from "../handoff.mjs";
@@ -38,6 +39,20 @@ export function length(value, what, ok = (n) => n >= 0) {
   return value;
 }
 
+/** The first key an object of this valid JSON line writes twice. JSON.parse() would silently keep the last one. */
+function keyTwice(line) {
+  const open = [];
+  let word;
+  for (const [token] of line.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\]:]/g)) {
+    if (token === "{" || token === "[") open.push(new Set());
+    else if (token === "}" || token === "]") open.pop();
+    else if (token !== ":") word = JSON.parse(token);
+    else if (open.at(-1).has(word)) return word;
+    else open.at(-1).add(word);
+  }
+  return undefined;
+}
+
 /** Every record with the file, version and line it stands on. A blank line is skipped and still counted. */
 export function readRecords(files = []) {
   if (!Array.isArray(files) || files.length > MAX_FILES) fail(`Supply at most ${MAX_FILES} evidence files`);
@@ -63,6 +78,8 @@ export function readRecords(files = []) {
         fail(`${cite(at)} is not JSON`);
       }
       if (!isObject(value)) fail(`${cite(at)} must be an object`);
+      const twice = keyTwice(line);
+      if (twice !== undefined) fail(`${cite(at)} writes the key ${JSON.stringify(twice.slice(0, 40))} twice`);
       records.push({ at, value });
     }
   }
@@ -111,3 +128,69 @@ export const supplied = (file, version = "1") => ({
   version,
   text: readFileSync(new URL(`example/${file}`, import.meta.url), "utf8"),
 });
+
+/** A whole UTF-8 file of at most `max` bytes, without the mark some editors put in front. */
+export function readText(path, max = 4 * MAX_PLAN) {
+  const name = basename(path);
+  let bytes;
+  try {
+    const stat = statSync(path);
+    if (!stat.isFile() || stat.size > max) fail(`${name} must be a file of at most ${max} bytes`);
+    bytes = readFileSync(path);
+  } catch (error) {
+    fail(error instanceof RangeError ? error.message : `${name} cannot be read`);
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return fail(`${name} is not UTF-8`);
+  }
+}
+
+/** A plan file as a revision. Without a name it is called after its file. */
+export function planFile(path, id) {
+  const file = basename(path);
+  return { id: id ?? file.replace(/\.arch$/i, ""), file, source: readText(path) };
+}
+
+/** Record files as evidence. A file says no version, so the start of its digest stands for one. */
+export const recordFiles = (paths) =>
+  paths.map((path) => {
+    const body = readText(path);
+    return { file: basename(path), version: digest(body).slice(0, 12), text: body };
+  });
+
+/** Split a command line into files and options. `known` gives how each option is read: flag, one value or many. */
+export function commandLine(args, known, usage) {
+  const files = [];
+  const options = {};
+  for (let i = 0; i < args.length; i++) {
+    const name = args[i];
+    if (!name.startsWith("--")) {
+      files.push(name);
+      continue;
+    }
+    const kind = Object.hasOwn(known, name) ? known[name] : fail(usage);
+    if (kind !== "many" && options[name] !== undefined) fail(usage);
+    if (kind === "flag") options[name] = true;
+    else {
+      const value = args[++i];
+      if (value === undefined || value.startsWith("--")) fail(usage);
+      options[name] = kind === "many" ? [...(options[name] ?? []), value] : value;
+    }
+  }
+  return { files, options };
+}
+
+/** Print what `main` returns. Exit 2 is a bad command, file or record. */
+export function runCommand(main) {
+  try {
+    const { output, code } = main(process.argv.slice(2));
+    console.log(output);
+    process.exitCode = code;
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    console.error(error.message);
+    process.exitCode = 2;
+  }
+}

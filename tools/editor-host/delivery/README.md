@@ -1,7 +1,8 @@
 # What goes with the drawing
 
-When a draft is chosen, someone else has to order the doors and the flooring from it. These
-examples work out that paperwork from one revision of a plan and the records supplied for it. The plan is
+When a draft is chosen, someone else has to check what it says about the doors and the floor. These examples set
+that out from one revision of a plan and the records supplied for it, and say where every figure comes from. The
+tables are for checking. Do not order from them: they hold no site measurement, waste or product. The plan is
 [the two-door flat](../../../docs/plans/product-roadmap/design/four-sheets.md#revisions) in its three revisions.
 
 | Revision | What changed |
@@ -12,6 +13,25 @@ examples work out that paperwork from one revision of a plan and the records sup
 
 The scripts live in this repository only. They read files, print, and write nothing. Run them from the
 repository root after `npm run build`.
+
+## Check your own plan
+
+Name the plan, then the record files that go with it. You can start without any records and see what is missing.
+
+```sh
+node tools/editor-host/delivery/parts.mjs flat.arch parts.jsonl --revision B
+node tools/editor-host/delivery/quantities.mjs flat.arch paving.jsonl glazing.jsonl --parent older.arch
+node tools/editor-host/delivery/quantities.mjs flat.arch paving.jsonl --json > table.json
+node tools/editor-host/delivery/quantities.mjs flat.arch paving.jsonl --check table.json
+```
+
+- `--revision` names the revision. Without it, the plan's file name is used.
+- `--parent` compares with an earlier plan, and `--parent-revision` names that one. Both plans use the same records
+  unless you add `--parent-records` with a file, once for each file.
+- `--check` compares a table somebody sent back. Give the same plan, records, parent and names it was made with.
+- A record file has no version of its own here, so the rows show the first 12 characters of its digest.
+- Exit code 1 means there is something to settle, or the table differs. Exit code 2 means a wrong command, or a
+  file or record that cannot be read.
 
 ## The parts of each door
 
@@ -57,8 +77,9 @@ One JSON object per line, so that each row can cite a file, a version and a line
 - `basis` is `supplied` or `assumed`, and `method` says how the figures were taken.
 - `zero` is the edge of the opening that positions start from, such as `north`. `reference` is the level that
   heights start from.
+- Write each key once. A line that repeats one is refused, since only the last would count.
 
-Leave out what you do not know. To use your own plan, call `doorParts({ id, file, source }, evidence)`. Each
+Leave out what you do not know. From a program, call `doorParts({ id, file, source }, evidence)`. Each
 entry of `evidence` is `{ file, version, text }`.
 
 ### When the records do not agree
@@ -73,15 +94,20 @@ A record that does not fit is not used. Where two say different things, the row 
 | `basis-conflict`, `basis-not-on-wall` | Positions start from different edges, or from an edge the wall does not have |
 | `height-basis-conflict`, `cut-misses-handle` | Heights start from different levels, or the section does not pass through the handle |
 | `hinge-conflict` | The hinge is on the other edge than the plan draws |
-| `handle-conflict`, `does-not-fit` | The handle's figures do not add up, or a position cannot be right |
+| `handle-conflict`, `does-not-fit` | The handle's figures do not add up, a position cannot be right, or the leaf or the inside of the frame is wider than the opening |
 | `other-revision`, `no-such-door`, `generated-id`, `not-one-leaf` | The record is for another revision or a door this example cannot match |
+| `unsupported-wall` | The door stands in a slanted or curved wall, or `resolvePlan()` names no wall for it |
 
 If two doors are alike in width, room and wall, or only the figures of two records were exchanged, nothing here
 can tell. That takes the original documents.
 
 ### Limits
 
-- Doors of one hinged leaf in a straight wall. Other doors are listed with their opening only.
+- Records are read for doors of one hinged leaf in a wall that runs north to south or west to east. In a slanted
+  or curved wall, and for every other kind of door, only the opening is listed.
+- Each leaf of a pair is a door of its own here, with the other one under `opening.pair_with`.
+- An `opening` with no leaf is not a door and is not listed. Its floor has a row in the
+  [quantities](#the-quantities-row-by-row).
 - `resolvePlan()` gives no host wall for a door made by a component. Its wall, edges and swing are
   unknown, and a record cannot be matched to it.
 - One plan file of up to 65,536 characters with up to 200 doors, eight evidence files of the same size and 400 records.
@@ -106,9 +132,9 @@ The table of B is compared with A, and that of C with B. Widening the inner door
 
 | Section in the row number | What it counts |
 |---|---|
-| `net`, `net-total` | Floor inside the wall faces, from the exact edges in `describe --facts quantities`. The figure shown is the published one |
+| `net`, `net-total` | Floor inside the wall faces, from the exact edges in `describe --facts quantities`. The figure shown is the published one. For a storey it adds the rounded rooms, so it can differ from `raw` in the last decimal |
 | `centreline`, `centreline-total` | Areas to the wall centrelines. They are for reference and go into no total |
-| `doorway` | Floor laid through one doorway: nominal width times the full thickness of its wall, once. A doorway to the outside counts 0, and so does a demolished wall, whose strip the net areas already include |
+| `doorway` | Floor laid through one doorway: nominal width times the full thickness of its wall, once. A doorway to the outside counts 0, and so does a demolished wall, whose strip the net areas already include. A doorway onto water or into a closed court counts once a record says it is laid |
 | `covered` | The net floor and each laid doorway |
 | `doors`, `windows` | One row per kind and width, with the id of every one in it |
 | `panes` | The panes of one window. The window is still one |
@@ -116,7 +142,11 @@ The table of B is compared with A, and that of C with B. Widening the inner door
 - `raw` is the unrounded figure in mm² and `shown` the rounded one. `change` is taken from the two `raw`
   figures, never from the rounded ones. A row that only one revision has gets its own reason.
 - `takeoff` gives the matching line of `archlang takeoff --format csv` and its value.
-- A row number is the storey, the section and the object, so it stays the same from one revision to the next.
+- A row number is the storey, the section and the object. It stays the same from one revision to the next
+  for an object with an id written in the plan.
+- The compiler numbers a room, door or window without one, and the number can pass to another object when
+  something is removed. Such a row (`id_written` is false) is never compared: its change is unknown, it stands in
+  `to_check`, and `parent.unmatched` lists what the earlier plan had. Write ids to get the changes.
 
 ### What the plan does not say
 
@@ -147,6 +177,8 @@ It finds a table that does not belong to your plan. It does not check the plan i
 
 - Net floor leaves out walls only. Columns and furniture are not taken off, as in `describe()`.
 - Where rooms overlap, their sum is not the floor of the storey, so the total has no unrounded figure and `covered` is unknown.
-- A doorway in a curved wall, or a door made by a component, has no depth here and stays unknown.
+  An overlap too small to change the second decimal is not noticed.
+- A doorway in a curved wall, or a door made by a component, has no depth here and stays unknown. So does one whose
+  rooms `describe()` cannot settle, such as a door with a wall end in the middle of it.
 - Up to 1000 rooms, doorways, doors and windows, 50 storeys and 64 panes in a record.
 - No waste, packaging, prices or purchasing.
