@@ -115,6 +115,10 @@ export interface SuggestionCandidate {
   insertText: string;
   /** Why this candidate is proposed (which wall, what it connects / lights). */
   rationale: string;
+  /** The `compile` and `lint` warnings that pasting this statement alone adds, under the rules asked
+   *  for, and standing ones it makes say something more, each with its message. Absent when there are
+   *  none. `level` names the storey only when it is not the suggestion's. */
+  warnings?: Array<{ code: string; message: string; level?: number }>;
 }
 
 /** A topology suggestion: a fault, the `W_*` code it would resolve, and 1–3
@@ -609,6 +613,63 @@ function compileTrial(source: string, opts: SuggestOptions) {
 /** A level and owner distinguish e.g. two obstructed doors on different floors. */
 const warningKey = (d: Diagnostic): string => JSON.stringify([d.level, d.code, ownerOfSpan(d.span)?.id]);
 
+type Warnings = NonNullable<SuggestionCandidate["warnings"]>;
+
+/** Does `now` only leave out some of what `was` said? */
+function saysLess(now: string, was: string): boolean {
+  chargeSteps(now.length + was.length);
+  const left = new Map<string, number>();
+  for (const word of was.split(/[\s,]+/)) left.set(word, (left.get(word) ?? 0) + 1);
+  return now.split(/[\s,]+/).every((word) => {
+    const n = left.get(word) ?? 0;
+    left.set(word, n - 1);
+    return n > 0;
+  });
+}
+
+/** What a choice says of the plan with it pasted: the warnings of `added`, and each standing one that now says
+ *  something it did not (one more thing in the way, another distance). One that only says less is no new problem,
+ *  and one about a narrow door or passage is known by that place, whatever room it names (`src/pinch-compare.ts`). */
+function saidOf(
+  before: readonly Diagnostic[],
+  after: readonly Diagnostic[],
+  added: readonly Diagnostic[],
+  level?: number,
+): Warnings {
+  chargeSteps(before.length + 2 * after.length);
+  const spare = new Map<string, string[]>();
+  for (const d of before) {
+    const key = warningKey(d);
+    const list = spare.get(key);
+    if (list) list.push(d.message);
+    else spare.set(key, [d.message]);
+  }
+  const fresh = new Set(added);
+  const changed = after.filter((d) => {
+    if (fresh.has(d)) return false;
+    const had = spare.get(warningKey(d)) ?? [];
+    chargeSteps(had.length);
+    const at = had.indexOf(d.message);
+    if (at >= 0) had.splice(at, 1);
+    return at < 0 && !ownerOfSpan(d.span)?.pinch?.length;
+  });
+  for (const d of changed) {
+    // What is left of `had` is no longer said word for word.
+    const had = spare.get(warningKey(d)) ?? [];
+    const at = had.findIndex((was) => saysLess(d.message, was));
+    if (at >= 0) had.splice(at, 1);
+    else fresh.add(d);
+  }
+  return after
+    .filter((d) => fresh.has(d))
+    .map((d) => {
+      chargeSteps(d.message.length);
+      const said: Warnings[number] = { code: d.code!, message: d.message };
+      if (d.level !== undefined && d.level !== level) said.level = d.level;
+      return said;
+    });
+}
+
 /** Did a work limit keep lint from judging `code` for this room? Its silence then proves no fix.
  *  @internal Exported for its test. */
 export function unjudged(coverage: LintCoverage | null, code: Suggestion["code"], room: string, level?: number) {
@@ -706,7 +767,7 @@ function pasteCheck(
       return id;
     }
   };
-  const check = (hint: Suggestion, c: RawCandidate, text: string, rank: boolean) => {
+  const check = (hint: Suggestion, c: RawCandidate, text: string) => {
     if (warnings === undefined) warnings = measure();
     if (!warnings) return false;
     const at = hint.insertAt ?? source.lastIndexOf("}");
@@ -795,24 +856,27 @@ function pasteCheck(
         return false;
       }
     }
-    if (!rank) return "clean";
-    const added = addedWarnings(warnings, warningsOf(result.diagnostics, linted), warningKey);
-    if (added.some((d) => PLACE_CODES.has(d.code ?? ""))) return "misplaced";
-    return added.length > 0 ? "warning" : "clean";
+    const after = warningsOf(result.diagnostics, linted);
+    const added = addedWarnings(warnings, after, warningKey);
+    return {
+      said: saidOf(warnings, after, added, hint.level),
+      misplaced: added.some((d) => PLACE_CODES.has(d.code ?? "")),
+      clean: added.length === 0,
+    };
   };
   const kindOf = (hint: Suggestion) => (hint.code === "W_BEDROOM_NO_WINDOW" ? "window" : "door");
   return {
     /** `id` is for a choice that takes the place of one that needed an id, and has it. */
-    verify: (hint: Suggestion, c: RawCandidate, rank: boolean, id?: string) => {
+    verify: (hint: Suggestion, c: RawCandidate, id?: string) => {
       let text = c.insertText;
-      let result = check(hint, c, text, rank);
+      let result = check(hint, c, text);
       if (result === "duplicate") {
         const kind = kindOf(hint);
         text = `${kind} id=${id ?? fresh(kind)}${text.slice(kind.length)}`;
-        result = check(hint, c, text, rank);
+        result = check(hint, c, text);
       }
-      if (!result || result === "duplicate") return;
-      return { text, clean: result === "clean", misplaced: result === "misplaced" };
+      if (!result || typeof result === "string") return;
+      return { text, ...result };
     },
     /** A choice as verified, with another id where it has one. */
     renamed: (hint: Suggestion, text: string) =>
@@ -825,6 +889,8 @@ const idIn = (text: string) => SUGGESTED_ID.exec(text)?.[1];
 
 interface Settled {
   text: string;
+  /** The warnings it is offered with. */
+  said: Warnings;
   clean: boolean;
   misplaced: boolean;
   /** The choice as ranked, and where it was found to stand. */
@@ -861,24 +927,25 @@ function suggestionsInOrder(
 ) {
   const alternatives: (() => void)[] = [];
   const firsts: First[] = [];
+  /** A choice proved for the problem in hand while a better one is looked for, so a work limit does not lose it. */
+  let held: (First & { own: Settled }) | undefined;
+  const hold = (first: First, c: RawCandidate, proof: Omit<Settled, "ranked">) => {
+    if (held?.hint !== first.hint) held = { ...first, own: { ...proof, ranked: c } };
+  };
   /** `c` as pasted or, where it warns about its place, the first other place that does not: one that adds
    *  no warning at all before one that adds another kind. */
-  const settle = (
-    s: RawSuggestion,
-    hint: Suggestion,
-    c: RawCandidate,
-    rank = !bare || s.candidates.length > 1,
-    id?: string,
-  ) => {
-    const own = verify(hint, c, rank, id);
+  const settle = (hint: Suggestion, c: RawCandidate, id?: string, keep?: (proof: Omit<Settled, "ranked">) => void) => {
+    const own = verify(hint, c, id);
     // With nothing standing in the plan, every choice is offered where the wall's free length puts it.
     if (bare || !own?.misplaced) return own && { ...own, place: c };
     let second: (typeof own & { place: RawCandidate }) | undefined;
     for (const other of c.others?.() ?? []) {
-      const proof = verify(hint, other, true, id);
+      const proof = verify(hint, other, id);
       if (!proof || proof.misplaced) continue;
       if (proof.clean) return { ...proof, place: other };
-      second ??= { ...proof, place: other };
+      if (second) continue;
+      second = { ...proof, place: other };
+      keep?.(second);
     }
     return second;
   };
@@ -902,7 +969,7 @@ function suggestionsInOrder(
           fixed = best.length;
           if (fixed === 3) return;
         }
-        const proof = moved.get(c) ?? settle(s, hint, c);
+        const proof = moved.get(c) ?? settle(hint, c, undefined, (p) => hold({ s, hint, best }, c, p));
         if (!proof) continue;
         const { place } = proof;
         if (place.pct !== c.pct && !moved.has(c)) {
@@ -912,6 +979,7 @@ function suggestionsInOrder(
           while (to < s.candidates.length && byRank(s.candidates[to]!, waits) < 0) to++;
           chargeSteps(1 + to - next);
           if (to > next) {
+            hold({ s, hint, best }, c, proof);
             moved.set(waits, proof);
             s.candidates.splice(to, 0, waits);
             continue;
@@ -969,7 +1037,7 @@ function suggestionsInOrder(
         const moved = s.beside(taken, (candidates) => {
           for (const c of candidates) {
             if (c.tier !== own.ranked.tier) continue;
-            const proof = settle({ ...s, candidates }, hint, c, true, idIn(own.text));
+            const proof = settle(hint, c, idIn(own.text));
             if (!proof || (own.clean && !proof.clean) || (!own.misplaced && proof.misplaced)) continue;
             const found = { ...proof, ranked: c };
             if (!met(found, before)) return found;
@@ -1004,12 +1072,23 @@ function suggestionsInOrder(
     },
     /** Write the choices out, a search that a work limit stopped included. Unmetered: each first choice stands for
      *  at least one paste the meter paid for. */
-    close: () =>
+    close: () => {
+      if (held && !held.best.length) {
+        const { s, hint, best, own } = held;
+        best.push(own);
+        out.suggestions.push(hint);
+        firsts.push({ s, hint, best });
+      }
       eachFirst((f, before) => {
         const [own, ...others] = f.best;
         const said = crowded(f, before);
         const lead = leading(f);
-        const choice = (b: Settled, text = b.text) => ({ insertText: text, rationale: b.ranked.rationale });
+        const choice = (b: Settled, text = b.text): SuggestionCandidate => {
+          const [was, now] = [idIn(b.text), idIn(text)];
+          const said =
+            was === now ? b.said : b.said.map((w) => ({ ...w, message: w.message.replaceAll(was!, () => now!) }));
+          return { insertText: text, rationale: b.ranked.rationale, ...(said.length > 0 ? { warnings: said } : {}) };
+        };
         // One choice for each side of the room: a place on another side goes ahead of the one it stands for.
         const rest = lead === own ? others : others.filter((b) => b.ranked.side !== lead.ranked.side);
         const second = lead !== own && f.apart?.second !== undefined ? [choice(own!, f.apart.second)] : [];
@@ -1020,7 +1099,8 @@ function suggestionsInOrder(
           ...second,
           ...rest.map((b) => choice(b)),
         ].slice(0, 3);
-      }),
+      });
+    },
   };
 }
 

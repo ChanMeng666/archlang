@@ -839,7 +839,7 @@ $ archlang diff old.arch new.arch --json
 
 advisory door/window statements for unreachable or windowless rooms
 
-**Input:** `<file.arch|->` · **Output:** suggestions (JSON or a summary). If a work limit stops the search, --json includes `incomplete: true` and any completed suggestions, and what is missing was not looked at rather than absent. Exits 0 on a plan that does not parse or resolve. On such a plan --json returns `{ ok: false, suggestions: [], diagnostics, error_kind }` with source errors
+**Input:** `<file.arch|->` · **Output:** suggestions (JSON or a summary). A candidate that would add a warning, or make a standing one say more, lists it in `warnings` with its `code` and `message`, under the `--profile` given. If a work limit stops the search, --json includes `incomplete: true` and any completed suggestions, and what is missing was not looked at rather than absent. Exits 0 on a plan that does not parse or resolve. On such a plan --json returns `{ ok: false, suggestions: [], diagnostics, error_kind }` with source errors
 
 | Flag | Does |
 | --- | --- |

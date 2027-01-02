@@ -122,6 +122,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   new one and left the door out. A narrow door or passage is now known by what it is, not by the room its warning
   names. `impact` no longer lists such a warning as new on one room and gone from the other. A passage that furniture
   narrows is still compared room by room, so there the order of the rooms can still decide the first choice.
+- `suggest` says when a choice would add a warning: the choice lists it in `warnings`, with its code and message, in
+  `--json`, the printed answer, MCP and the playground. A standing warning that the choice makes say more is listed
+  too. They come from the lint profile the search was given.
+- When a work limit stops `suggest`, a choice it had already checked stays in the answer. It could be lost while a
+  better place was being looked for.
+- `W_HABITABLE_NO_WINDOW` says where on a curved bay the window goes when another run of the same wall only touches
+  the room's corner or edge end-on. It named the wall alone, and a window in its middle could light the next room.
 - The first choices of one `suggest` answer no longer take the same stretch of wall. A bedroom with no door and no window
   used to get both in the middle of one wall. The later one now goes to another place that is as good, with at least
   `minMullionMm` of wall between the two, and where that is on another side of the room, the place it had stays in the

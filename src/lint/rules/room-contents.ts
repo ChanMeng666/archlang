@@ -247,6 +247,8 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): Map<string, string> {
     const place = s.arc && bayPlace(ctx, r, edges, s);
     if (place !== undefined) bays.set(s, place);
   }
+  // The walls whose bay has a place to name.
+  const placed = new Set([...bays].flatMap(([s, place]) => (place && !place.sealed ? [s.wallId] : [])));
   const out = new Map<string, string>();
   for (const { a, b, out: n } of edges) {
     for (const t of [0.25, 0.5, 0.75]) {
@@ -259,12 +261,9 @@ function outsideWallsAlong(ctx: LintContext, r: RRoom): Map<string, string> {
         const bay = bays.get(s);
         if (out.has(s.wallId) || bay === null || bay?.sealed === false) continue;
         const distance = distPointToWallSegment(p, s);
-        // A perpendicular return near an endpoint cannot take this window.
-        if (
-          distance > openingReach({ at: p, host: s }, tol) ||
-          (distance > tol && Math.abs(dot2(n, segmentDirAt(s, p))) > ALONG_SIN)
-        )
-          continue;
+        if (distance > openingReach({ at: p, host: s }, tol)) continue;
+        // A perpendicular return near an endpoint cannot take this window, so it never hides the place on a bay.
+        if ((distance > tol || placed.has(s.wallId)) && Math.abs(dot2(n, segmentDirAt(s, p))) > ALONG_SIN) continue;
         if (s.thickness >= 2 * tol && pastWallEnd(p, s, tol)) continue;
         // Check the whole crossing once per sample. The first floor may be
         // a shallow neighbour, or an attached wing beyond a thick wall.

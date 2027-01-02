@@ -88,6 +88,12 @@ export function renderSuggest(el: HTMLElement, { suggestions, incomplete }: Resu
                 `<li class="sug-cand">` +
                 `<code class="sug-stmt">${escapeHtml(c.insertText)}</code>` +
                 `<span class="sug-why">${escapeHtml(c.rationale)}</span>` +
+                (c.warnings ?? [])
+                  .map((w) => {
+                    const where = w.level !== undefined ? ` (level ${w.level})` : "";
+                    return `<span class="sug-why">Adds <code>${escapeHtml(w.code)}</code>${where}: ${escapeHtml(w.message)}</span>`;
+                  })
+                  .join("") +
                 `<button class="sug-insert" type="button" data-stmt="${escapeHtml(c.insertText)}"${s.level !== undefined ? ` data-level="${s.level}"` : ""}>Insert</button>` +
                 `</li>`,
             )
