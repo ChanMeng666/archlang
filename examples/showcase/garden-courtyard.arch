@@ -49,7 +49,7 @@ plan "Garden Courtyard House" {
   door id=d_bed between r_ecorr and r_bed at 800 from start width 900 swing into r_bed
   # Sliders onto the courtyard: a swinging leaf would sweep the link or the paving.
   door id=d_court_l sliding on r_living.bottom at 2250 from start width 2400 slide left
-  door id=d_court_w sliding on r_wcorr.right at 3500 from start width 1200 slide left
+  door id=d_court_w sliding on r_wcorr.right at 3500 from start width 1700 slide left
   door id=d_garden on r_ecorr.bottom at center width 900 swing into r_ecorr
 
   # ---- windows ----

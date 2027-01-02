@@ -832,12 +832,10 @@ const EXPECTED: Record<"0.9" | "2", { accepted: number; refused: Record<string, 
     },
   },
   "2": {
-    accepted: 26,
+    accepted: 28,
     refused: {
       // A dimension written half a wall's thickness off an edge: the thickness stays, so its end is not the old one times 2.
-      "clinic.arch": "not-uniform",
       "parametric.arch": "not-uniform",
-      "tiny-house.arch": "not-uniform",
       // Furniture of a component, placed by an edge or in a mirrored copy; an opening as long as its wall.
       "hillside-villa.arch": "not-uniform",
       "relational.arch": "not-uniform",

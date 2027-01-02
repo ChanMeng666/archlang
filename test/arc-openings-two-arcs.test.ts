@@ -530,7 +530,8 @@ ${Array.from({ length: 1200 }, (_, i) => `opening at (${4900 + i / 10},0) width 
       "arc (1012,-1175) radius 6000 cw",
       4255,
       900,
-      "07335c551dddd47b52c74c742be3ca176091f581a1a84e19c98397ce895e2c84",
+      // RM9.820: overall size rounded to 0.01 mm (was 07335c55).
+      "f3bba21193acf8fc0aabf89ed617bf2ad3409f52d624f3d20835b1805f9df85b",
     ],
     [
       "glass decided once",
@@ -544,7 +545,8 @@ ${Array.from({ length: 1200 }, (_, i) => `opening at (${4900 + i / 10},0) width 
       "arc (51.96,-2870) radius 400 cw arc (2000,-1500) radius 3000 cw",
       4400,
       900,
-      "2f21c2c1607c87495cbd6fc6f7e89df22d7f947977987dbf1bebdfc681f27300",
+      // RM9.820: overall size rounded to 0.01 mm (was 2f21c2c1).
+      "272aac7b983c4c33711c2fb3824774db9c98c965ace289ebc9c78a9e6600db92",
     ],
   ] as const)("a wall of arcs is drawn as before the card: %s", (_, run, at, width, digest) => {
     const drawn = ["door", "window", "opening"].map((kind) => {

@@ -132,10 +132,10 @@ plan "Hexagon Pavilion" {
   opening id=p_se on drum at 91.667% width 1400
 
   # ---- entrance and glazing -------------------------------------------------
-  # The entrance slides. A leaf on hinges would sweep a 1.4 m quarter-disc across the
-  # middle of the one room that has to stay clear; a `sliding` leaf sweeps nothing at all,
-  # so no swing rule applies to it and the entrance keeps its own floor.
-  door id=d_main sliding on shell at 31500 width 1400 slide left
+  # The entrance slides. Leaves on hinges would sweep across the middle of the one room
+  # that has to stay clear; a `sliding` door sweeps nothing at all, so no swing rule applies
+  # to it and the entrance keeps its own floor. One of its two 1 m panels moves.
+  door id=d_main sliding on shell at 31500 width 2000 slide left
 
   window id=win_ne on shell at 3750  width 2400
   window id=win_n  on shell at 10500 width 2400
@@ -164,7 +164,7 @@ plan "Hexagon Pavilion" {
   furniture id=f_read  table at (13150,5550)  size 900x900  label "Table" in g_ne
   furniture id=f_tea   table at (3850,5550)   size 900x900  label "Tea"   in g_nw
   furniture id=f_bench bench at (12950,8450)  size 1400x450 label "Bench" in g_se
-  furniture id=f_seat  bench at (9450,12000)  size 1400x450 label "Bench" in g_s
+  furniture id=f_seat  bench at (9400,11950)  size 1400x450 label "Bench" in g_s
   furniture chair at (13350,5000) size 500x500 facing f_read in g_ne
   furniture chair at (12600,5750) size 500x500 facing f_read in g_ne
   furniture chair at (4050,5000) size 500x500 facing f_tea  in g_nw

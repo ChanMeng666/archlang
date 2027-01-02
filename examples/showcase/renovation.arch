@@ -55,7 +55,7 @@ plan "Flat 14, Elm Court: renovation" {
     door id=d_util between r_hall and r_util at 600 from start width 800 swing into r_util
     door id=d_bed between r_hall and r_bed at 550 from start width 800 hinge near end swing into r_bed
     door id=d_wiw between r_bed and r_wiw at 1100 from start width 800 hinge near start swing into r_wiw
-    door id=d_ens sliding between r_wiw and r_ens at 1350 from start width 800
+    door id=d_ens pocket between r_wiw and r_ens at 1350 from start width 800
     door id=d_balcony glazed_sliding on r_kdl.bottom at 4900 from start width 2400
 
     # ---- windows ----
