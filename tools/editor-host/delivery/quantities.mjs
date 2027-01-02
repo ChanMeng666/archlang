@@ -24,6 +24,8 @@ import {
   text,
 } from "./evidence.mjs";
 
+/** The ids a count holds that stand in the plan. The compiler's own numbers pass from one object to another. */
+const TIED = Symbol("ids of their own");
 const MAX_OBJECTS = 1000;
 const MAX_PANES = 64;
 const MAX_TABLE = 16 * 1024 * 1024;
@@ -431,6 +433,7 @@ function measure(revision, evidence) {
           problem("count-differs", level, found, `${found.length} ids for ${g.count} ${label(g)} ${g.width_mm} mm`);
         add(section, `${label(g)}.${g.width_mm}`, {
           objects: found,
+          [TIED]: found.filter((id) => written(kind, id)),
           unit: "piece",
           scope: `Every ${label(g) === "window" ? "window" : `${label(g)} door`} ${g.width_mm} mm wide. Parts are not counted here`,
           working: `${found.length} id${found.length === 1 ? "" : "s"}`,
@@ -486,6 +489,13 @@ export function quantityTable(revision, evidence = [], parent = null) {
   const report = { ...now, parent: null };
   const untied = new Map();
   if (was) {
+    // A count says how many. These say which, also when one came as another went.
+    const home = new Map(now.rows.flatMap((r) => (r[TIED] ?? []).map((id) => [slotOf(r, id), r.no])));
+    const moves = (row, old, mine) => {
+      const [had, has] = [new Set(old), new Set(mine)];
+      row.no_longer = old.filter((id) => !has.has(id)).map((id) => ({ id, now_in: home.get(slotOf(row, id)) ?? null }));
+      row.newly = mine.filter((id) => !had.has(id));
+    };
     // The compiler numbers what has no id, so a number may pass from one object to the next between revisions.
     const loose = was.rows.filter((r) => r.id_written === false);
     const unmatched = loose.map(({ no, objects, raw, shown }) => ({ no, objects, raw, shown }));
@@ -506,6 +516,10 @@ export function quantityTable(revision, evidence = [], parent = null) {
       // A size nobody had before was there no times. A room nobody had before has no earlier area.
       const raw = old ? old.raw : row.unit === "piece" && row.section !== "panes" ? 0 : null;
       row.before = { revision: id, raw, shown: old?.shown ?? (raw === null ? null : SHOWN[row.unit](raw)) };
+      if (row[TIED]) {
+        row.before.objects = old?.objects ?? [];
+        moves(row, old?.[TIED] ?? [], row[TIED]);
+      }
       row.change = raw === null || row.raw === null ? null : round(row.raw - raw);
       row.change_reason = row.change !== null ? null : old ? "not known in both revisions" : `no such row in ${id}`;
     }
@@ -528,6 +542,7 @@ export function quantityTable(revision, evidence = [], parent = null) {
         change: none === null || old.raw === null ? null : -old.raw,
         change_reason: none === null ? reason : null,
       });
+      if (old[TIED]) moves(report.rows.at(-1), old[TIED], []);
     }
     for (const row of report.rows) row.change_shown = row.change === null ? null : signed(row);
   }
@@ -537,6 +552,7 @@ export function quantityTable(revision, evidence = [], parent = null) {
   return JSON.parse(JSON.stringify(report));
 }
 
+const slotOf = (row, id) => JSON.stringify([row.level, row.section, id]);
 const signed = ({ change, unit }) => (change > 0 ? `+${SHOWN[unit](change)}` : SHOWN[unit](change).replace("-", "−"));
 const clip = (v) => String(JSON.stringify(v)).slice(0, 80);
 
@@ -626,6 +642,13 @@ export function toText(report) {
             `    was ${was} in ${r.before.revision}, change ${by}${r.change && r.unit === "mm2" ? ` (${r.change_shown})` : ""}`,
           );
         }
+        if (r.no_longer?.length)
+          lines.push(
+            `    no longer here: ${names(r.no_longer.map((o) => `${o.id}${o.now_in === null ? "" : `, now in ${o.now_in}`}`))}`,
+          );
+        if (r.newly?.length && r.before.raw) lines.push(`    new here: ${names(r.newly)}`);
+        if (r.no_longer && r.newly.length - r.no_longer.length !== r.change)
+          lines.push("    what else changed has no id of its own in one of the two, so it is not named");
         if (r.objects.length) lines.push(`    of ${names(r.objects)}`);
         const from = r.sources.map((s) => `${s.file} v${s.version} line ${s.line}`);
         if (r.field) from.push(r.field);
