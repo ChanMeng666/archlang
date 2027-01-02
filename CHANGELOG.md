@@ -119,6 +119,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the exposed parts of the column. A piece drawn less than 1 mm into it no longer warns.
   A TV over a `tv_unit` drawn with `polygon` still warns, with a suggestion to move or resize
   a piece. The outline has no built-in TV.
+- A long room or ground name, or a long `dim … text`, is no longer cut off at the edge of the page. It
+  moves to clear paper or wraps, at the size it had and never over other text, lines, walls or the north arrow.
+  Chinese and other full-width text wraps without spaces. The name of a room inside another, or on a lawn, is led back to
+  its own floor by a thin line, and a name so led is not reported as off its floor. A name pinned with `at` keeps its point
+  and only wraps. Where no clear
+  place is found the page's margins make room for the text, and if the page is then larger than its `paper`,
+  `W_DRAWING_OVERFLOW` quotes it. A plan whose text all fitted on the page is unchanged. PDF and DXF
+  files place each line of a wrapped, turned text where the SVG does, and a DXF `DIMENSION` keeps the line breaks.
 
 ### Added
 
