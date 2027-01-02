@@ -36,7 +36,7 @@ const subdirectories: [string, string][] = [
   ["examples/lib/fixtures.arch", "80a8255096c22f8c00b13eefce68f55a6e24b13213b93859d77a3050699d9987"],
   ["examples/lib/furniture.arch", "d580f515d7820f3c06a1e8828099e15c67248dbf43c9b0b35932b744c2be8d1c"],
   ["examples/showcase/cafe-bakery.arch", "3a844229d1e0550b90d6528e2f7e7c0f2dfd312fe2914c4114a0239e4b77ccdd"],
-  ["examples/showcase/city-apartment.arch", "6207c9e5edf5c3c671e58089a28956019e7b53653a1601525fc4b7d3ad26b6e4"],
+  ["examples/showcase/city-apartment.arch", "8632c738d53215c164f0589b201a261a5944e8d22d114410d5e315fd244d7551"], // RM9.949 (was 6207c9e5)
   ["examples/showcase/courtyard-home.arch", "54b6ba7a09bdcba4ad90ac70e1d899c0421a1193e6a9558db74be2faaa7031e8"],
   ["examples/showcase/drafting-sheets.arch", "bd481bc5de3a8c8571d4d3f420084f5a53f819024856d039d1ebb07c62807b08"],
   [
@@ -65,21 +65,21 @@ const subdirectories: [string, string][] = [
     "examples/showcase/drafting-sheets.theme-override.arch",
     "b440b16760f28cda0aacc4d5c3b890577252b317f68233c9fc4285e3df603f75",
   ],
-  ["examples/showcase/ferry-terminal.arch", "8ad6818cdc90aae5635a3205fe621ac36c265d8b23f731e444d35c3a3cb6c88c"],
+  ["examples/showcase/ferry-terminal.arch", "71faf3563dedb79ddc2757e5a8a5e7d0ae5d05f2fe5bcd619c787153eba54c79"], // RM9.949 (was 8ad6818c)
   ["examples/showcase/first-room.arch", "c40ed6c26ab5ecdd53481ba1ce3a0861eb43bd0fa0231fd958145daa186b744f"],
   ["examples/showcase/garden-cottage.arch", "e81ba305fbf00ebd946e63551204c346865ca3084b739aba9979c1b42244fd21"],
-  ["examples/showcase/garden-courtyard.arch", "46676283c8c70ba2648936250373aef4c2945944db7dd6f1357c79f38e2d71f1"],
-  ["examples/showcase/health-centre.arch", "efbc2e627a5c74ebcfa07c4098f7211ec47390ac7f70e1e59ad3b4189f7d5175"],
+  ["examples/showcase/garden-courtyard.arch", "dca35fdaae186c69c572b2d37e059083c81a1381e67968b3112393e730638ec7"], // RM9.949 (was 46676283)
+  ["examples/showcase/health-centre.arch", "30457140816ac6837e4ea03a86318c6e46e69cb9accca84d2078d2ccf440b8be"], // RM9.949 (was efbc2e62)
   ["examples/showcase/kit-of-parts.arch", "c0d6e21c8d5837f776122e9d98d46ea9206b3415e2543c82b17fc0a3a6abaaf1"],
   ["examples/showcase/kit-of-parts.inline.arch", "6d11f60c8f66bbae71ce6d966be418b40a5edf19c0fb141e42679e6cae36ffe8"],
   ["examples/showcase/lib/bathrooms.arch", "586c739e8035a7139f8af511fbefb5cd37e1322943896e56c81ce703a73a58ad"],
   ["examples/showcase/lib/furniture-sets.arch", "9f46c15f1abb958af709acbfc5136b248ce2b4d294cc314cf32222d6105fea8c"],
   ["examples/showcase/lib/kitchens.arch", "821a0a3cb90eaca179be9591bf1341a36f77f52e6f9f50223165bda3672dcb30"],
   ["examples/showcase/library-pavilion.arch", "74b0331bcbe310f342fa4a44b1a12661061f02fdc92a9d09132085490139e773"],
-  ["examples/showcase/renovation.arch", "bd0627e9b408c03868560ba4a2508c56db91fa9528c15e92d37955aa013d4b54"],
-  ["examples/showcase/riverside-house.arch", "5530f616ccc513d94e65069e678df987850905dccd781ac98425fa33b4b35b5d"],
+  ["examples/showcase/renovation.arch", "ba42ffd0a45f6bba21a1b9edce7547bfe157e6b1f5499ef8b210d4d7e2c0b94a"], // RM9.949 (was bd0627e9)
+  ["examples/showcase/riverside-house.arch", "e6b453deacb30cc87ca6707e435e84fbefb96a92317bfb69488c9d3b0bf9c442"], // RM9.949 (was 5530f616)
   ["examples/showcase/row-houses.arch", "455d3204b88365cb11b4a72b5f73e5e46e390c689593815902c6103c76e5596a"],
-  ["examples/showcase/studio-office.arch", "8150b7f388a1e1b03126ca900fe763a122f04357a425cfff2a1aab2a8e3288f4"],
+  ["examples/showcase/studio-office.arch", "2e29f99c69edf2d5dea5e19e8750db19b415984c66b4f9725e88a4e307e644bb"], // RM9.949 (was 8150b7f3)
 ];
 
 it("covers the entire examples tree together with the clear-room law", () => {

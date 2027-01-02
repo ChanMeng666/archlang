@@ -377,12 +377,13 @@ describe("off-wall placements (RM9.637)", () => {
 
   it.each([
     ["window", "hinge left", "E_WINDOW_KIND_CLAUSE", "window on w at 50% width 900"],
-    ["door sliding", "hinge left", "E_DOOR_KIND_CLAUSE", "door sliding on w at 50% width 900"],
-    ["door sliding", "open 2", "E_DOOR_OPEN_RANGE", "door sliding on w at 50% width 900 open 1"],
+    ["door sliding", "hinge left", "E_DOOR_KIND_CLAUSE", "door sliding on w at 50% width 1600"],
+    ["door sliding", "open 2", "E_DOOR_OPEN_RANGE", "door sliding on w at 50% width 1600 open 1"],
   ])("keeps comments when fixing %s %s by default", (kind, clause, code, corrected) => {
+    const width = /width \d+/.exec(corrected)![0];
     for (const placement of ["on w at 50%", "at (2500,0)"]) {
       for (const gap of [" ", " # keep me\n  ", " # keep me\r\n  ", "\n  "]) {
-        const src = plan(wall, `${kind} ${placement}${gap}width 900 ${clause}`);
+        const src = plan(wall, `${kind} ${placement}${gap}${width} ${clause}`);
         const ds = compile(src, { noCache: true }).diagnostics;
         expect(ds.map((d) => d.code)).toEqual([code]);
         const fixes = ds[0]!.fixes!;
@@ -438,7 +439,7 @@ describe("off-wall placements (RM9.637)", () => {
   it("only drops the refused clause when reprinting the shared door and window forms", () => {
     for (const [accepted, extra] of [
       ["door pocket on w at 50% width 900", "hinge near start"],
-      ["door sliding on w at 50% width 900", "swing inward"],
+      ["door sliding on w at 50% width 1600", "swing inward"],
       ["door on w at 50% width 900", "lift high 2500"],
       ["window fixed on w at 50% width 900 sill 500 head 1900", "hinge left"],
     ] as const) {
@@ -470,8 +471,8 @@ describe("off-wall placements (RM9.637)", () => {
   it("uses the nearer straight run in preference to the curve's chord, and refuses a slide on the curve", () => {
     const curve = "wall id=w exterior thickness 200 { (0,0) arc (4000,0) radius 2000 cw }";
     const straight = "wall id=y partition thickness 100 { (0,-1000) (4000,-1000) }";
-    const slide = "door sliding at (2000,-400) width 900";
-    paste(plan(curve, straight, slide), "door sliding on y at 50% width 900");
+    const slide = "door sliding at (2000,-400) width 1600";
+    paste(plan(curve, straight, slide), "door sliding on y at 50% width 1600");
     const ds = compile(plan(curve, slide)).diagnostics;
     expect(ds.map((d) => d.code)).toEqual(["W_DOOR_OFF_WALL", "E_DOOR_KIND_CURVED"]);
     expect(ds[0]!.fixes).toBeUndefined();

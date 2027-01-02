@@ -10,7 +10,8 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.777, original 359 inputs. Three move, by the width furniture leaves of a door from outside. Their steps stay.
+ * Taken: RM9.949, on bd81a08e: a sliding door is read by its one moving panel (describe, lint and the error texts validate prints), and the example plans whose sliding door was too narrow have a wider one, a pocket or a hinged one. The steps are unchanged.
+ * Before that: RM9.777, original 359 inputs. Three move, by the width furniture leaves of a door from outside. Their steps stay.
  * test/defect-corpus/clearances/exit-approach-blocked.arch. The sofa leaves 781 mm of the door, not 1140.
  * Previous digest 9ba803cad758871aabb115031c41974a5b6b216ab9d61a5b34b1402653b1de3d.
  * 2026-10-26-rerun-armA/6-clinic.arch. The waiting room's walk goes through the 940 mm left of the door, not 1140.
@@ -445,7 +446,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/bungalow.arch",
-    "cdef3e146d65f2c11038b7568fbd22b9a1b9307178bc58b5df93c973e7ba9143",
+    "b4ec020f714cb7d5b5675d6c68fd69ed91c423c4aff31b0238b20b74518f027e",
     947,
   ],
   [
@@ -455,7 +456,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/clinic.arch",
-    "d56e3579619aa33ae482f6a8b0bbcae4428605e89a205398c4790b05a1f0cabb",
+    "9f4b3b2bf5e219e8bd3c624bb1702d892600922d54760a3bb60702c30422bb0d",
     2066,
   ],
   [
@@ -466,12 +467,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   [
     "examples/courtyard-family.arch",
     // RM9.613: a door onto a walled-in court is no entrance (was 9ffafd84)
-    "2a10bbf612d0b192c607093a7d5f51df278259986daef66c25bc93c15c65ee37",
+    "4b04558dcda5c1cd8f1af1243ef038f557c193da31e112173f927d36ac06ed03",
     9451,
   ],
   [
     "examples/courtyard-house.arch",
-    "fa8f0697668d2c9edb6423e17fa3d52d6ce7f16cc34ae39e1354bc18b58d3440",
+    "8c3e27d875f661857b80c07d801137438022d69c47b23241aad81301f8e3382c",
     1701,
   ],
   [
@@ -486,7 +487,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/garden-house.arch",
-    "192efc769f6530ffee1a391cbb4c59e3427eeab217803073035c6e83b0b3836c",
+    "fb4612ca47b4071861eea26b0c5a17421a1babc6526aa5b05e7a080e2152ba45",
     3948,
   ],
   [
@@ -497,12 +498,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   [
     "examples/hexagon-pavilion.arch",
     // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 04a6f432).
-    "e1356ae8c80576344b5f8302e2016d1dfebfe33e211e6a92320355165026551c",
+    "8e3e9d41cdc0d6769169ea8c69504e7d4eecab64762a48b651658fcace477a80",
     1010,
   ],
   [
     "examples/hillside-villa.arch",
-    "bb236a1ec7a2cb8b3316262a7381fd7996c2b1d019c990da48a43693cb6727f0",
+    "03d6a0b2bb6be390b1ee382151615ba5c607af9d512b86d2ba8ec91b525620aa",
     5404,
   ],
   [
@@ -517,7 +518,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/laneway-house.arch",
-    "d1d07552251bd5c1ce9ba47a6183ccd53a94ea2ce0fb2a34ef5d18345d02c374",
+    "9329a4df6b5f40a8ac552494f047ffb6178c0b1c6560f006de264c673732803d",
     675,
   ],
   [
@@ -527,7 +528,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/materials.arch",
-    "8b3dd8c6e8bf6dbe21a9266b7b8371f7103518999d94bbfb733a95a849722727",
+    "c510d6b057f285993ca52cf67e67a8ea20dfa83860717fd78a51540ca14760d3",
     687,
   ],
   [
@@ -572,7 +573,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/sheet-notes.arch",
-    "b6e04de54cbd2081e6c46f32ede70ab5647dc186404a1bc759e76a3fc61ce6a9",
+    "74f5e1fb9ecb98d8d3b3075c339006c381ad08410b21b133313cee8bafa4460f",
     192,
   ],
   [
@@ -582,7 +583,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/terrace-row.arch",
-    "4e945d7cb0481d7b05432fefd1e0c9d4cd68b66f39a7426a4bb29599cf686965",
+    "29dce2bf1db98b4c1414530fe1ec426ff65255c81d7d7f7962c0e8de2b59586a",
     5482,
   ],
   [
@@ -597,12 +598,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "examples/townhouse.arch",
-    "ee640defe364940a2f51add86d76e76c33e1af7173e14bf31e49d4f1f529542f",
+    "489ac113f469313f598c979d0ac0b759b9800b7edc51da7701354f7d28ccd9fa",
     4226,
   ],
   [
     "examples/transit-hall.arch",
-    "1ac94dfe1f805f8290e145143de169739a09f6d81271c44af9813dd92091e288",
+    "af140647c06159d442763aa9e24e18f35e959f9b2646aa5ce61b52e35d20e78d",
     2678,
   ],
   [
@@ -652,12 +653,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/compact-studio.arch",
-    "1bd12fd21b0cf192b7075095875d4e99b2e9330ce181a2cb05faeb57c391256f",
+    "0baec5e7d3608afb8c0be0632dde6fbdf92c7a362ca27d1254fc379fd06563b2",
     312,
   ],
   [
     "eval/goldens/core-and-shell.arch",
-    "9e8a0d580a0cbc1b89a9eb6f68a7af7bbeb2e9f33e2e5a8de1ddd84d3507849b",
+    "c589330bfd211795a46594c1c6e7cee339e8ecc9acd46dd7136075f6a80cc44b",
     412,
   ],
   [
@@ -826,12 +827,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/circulation-privacy/bath-door-off-kitchen.arch",
-    "eb9be33b69217efa0d68692685a8a55fc5aef21232c5efea1482a3b70ab87e83",
+    "4686ddf5dbd5026192eedacc301dd7f02cb38fcd107873738b4ce28fec52d8e8",
     170,
   ],
   [
     "test/defect-corpus/circulation-privacy/bath-door-off-kitchen.clean.arch",
-    "4cae5e89433f1f45f1de1b6363cb407921e4d4c881165753cc0b2248374b65c1",
+    "0d3227b18b89ac629eb6166fa6b95438fd4fa65db11e28f13bfb9fc056050b81",
     170,
   ],
   [
@@ -876,12 +877,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/circulation-privacy/corridor-drawn-inside.arch",
-    "8aad661f7f99e73270e84155f8565fa6a684e10d219c1146394ccbb0951247b0",
+    "1d6294d57560f7e58bfa1e9e0e54cd7c3bcb0f7f560edf08c89fa95692dbe6ee",
     646,
   ],
   [
     "test/defect-corpus/circulation-privacy/corridor-drawn-inside.clean.arch",
-    "b74aaee95a0a3f5e207442944b6d3822a8704df9f208d44013617da748a1f2a4",
+    "5f8fe321aa88c1d8bf428bfaefb682b0f2cc15257f6894b6878e48db8023a542",
     497,
   ],
   [
@@ -906,12 +907,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/circulation-privacy/fire-door-inward.arch",
-    "06df1d660287bbfff1307e96c9133a2045473dd33537024e226394dfd992b1ab",
+    "dc76dfe8016384a91d4199d1608ffa9b9478f3e178384e0c51ec9619d39d13b3",
     178,
   ],
   [
     "test/defect-corpus/circulation-privacy/fire-door-inward.clean.arch",
-    "6bb3b972551376a6866d90254dddc69f8f23052db14df4686c2a51e379481b4b",
+    "7dc34419fa577751fb8cf5a7f2cae662a59135619e445004a47621852925b211",
     178,
   ],
   [
@@ -976,7 +977,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/clearances/bed-before-door-face.arch",
-    "9e9b97122e5e4c70181f0ece486958b0bec5de98b4cbe9ec827edd23b622d571",
+    "e63823d2b4642e6fcf258f7304759c3bfe8797aad0e37811c36a1c09c81fed09",
     149,
   ],
   [
@@ -986,7 +987,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/clearances/bed-blocks-alcove.arch",
-    "9ea970dc8a5dfe902ffad5f9d031c65ef501f17bc54fb58949c9623c25f84b57",
+    "6a5c8148b2085859ed122a7c71f6b4b455028ba4b9b6a85da46998eb776ec6a1",
     151,
   ],
   [
@@ -1016,7 +1017,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/clearances/bench-across-opening.arch",
-    "f08951b4965a5c9612028827cde8929a412da3cc56d1a4d1f83f94bee1833c65",
+    "b818b12c409247444dffe77f091a8485779c715b6817dc5e7cff572bdac019c0",
     129,
   ],
   [
@@ -1056,7 +1057,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/clearances/fridge-in-swing.arch",
-    "7eedf3566c9eb05a81b7112a0d6ae1f951b366e4e2d3693b8c44e3161a40769e",
+    "acac2a60576fb6c0d78f67f3869ea2dde515daba03e2f33c8786956f5691352d",
     130,
   ],
   [
@@ -1146,22 +1147,22 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/clearances/masked-route-balcony-door.arch",
-    "a6470c78ce5e283f6c95290e1071f843dc627601f697b1a294c26ab80e501bc9",
+    "63db4ee85d6797777de164da7b5be77de582e9fd3e9fbb551ca1b4b4f7d26f87",
     239,
   ],
   [
     "test/defect-corpus/clearances/masked-route-balcony-door.clean.arch",
-    "973f40551af09183c96cbea00971660f5fa01d28abf7bcb7822a78f742b8978e",
+    "11c35954ebc1d5176bf74c48300d144600a01948d3e8627c78b35f4277372266",
     239,
   ],
   [
     "test/defect-corpus/clearances/masked-route-patio-door.arch",
-    "fcd3a1b0a8f2bea8951bc69e8ba8caea3adab6eb7c6fe3db4428220905d58744",
+    "053ad62afd21757948b69211977f61ae7caf41fa65edb64842d69c52bbf8864e",
     211,
   ],
   [
     "test/defect-corpus/clearances/masked-route-patio-door.clean.arch",
-    "08dda89e35db9656cdcb45feb9ed9ceb7348eea873b4f5b588dd12b49f446b7c",
+    "7c43c53d367f7cf10f828cfbe3fff81dda017388ff571d0be9b13088b1e86e58",
     211,
   ],
   [
@@ -1186,7 +1187,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/clearances/single-leaf-2400.arch",
-    "aab776f29b62918fadeafdbff72a3c8d65f66678238d9b19aee9d9fbd8f09375",
+    "8adbfdabee4abcdcf358f3ad37e720dc2163dc574e2dac4bde5d547ce87f608c",
     74,
   ],
   [
@@ -1266,12 +1267,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/clearances/wc-side-clearance.arch",
-    "d047024ccb255c12339375b4475ad62832e0064f9c7fed10cd5f4b916fa55cf8",
+    "721ad6c00a81725e09030ca6410ce6e3f32f01704f782ed8054f0753218bb3f2",
     152,
   ],
   [
     "test/defect-corpus/clearances/wc-side-clearance.clean.arch",
-    "f5d506f9d3a0c221877800c7a0935f1ef2963814dbc672b6bf9391f01344458f",
+    "337a8851f9515fee6d01d865db7186ae32eae74c3eec1ace1f37cd4fc7a4c6a1",
     152,
   ],
   [
@@ -1481,7 +1482,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/openings-ignore-walls/fa-door-across-tee.clean.arch",
-    "9f7e3abe00d15c8c6bb2f45c2d4fe172d6bf6eed563ee6a697788a1eca472b4c",
+    "139d2b8a2c686199d607e5e71ac894477afc5ceebb62774b64caafc49a48c03e",
     159,
   ],
   [
@@ -1556,12 +1557,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/space-not-enclosed/bath-open-side.arch",
-    "76ffb71a1c6ec46b0b6de83c7c33e37611b80c4f4782d25f10d007e4d0f4fc5f",
+    "93406270b82b997af393d570bc1a26d35021082f3e7b7c932a83e5b279babe54",
     191,
   ],
   [
     "test/defect-corpus/space-not-enclosed/bath-open-side.clean.arch",
-    "3dbe7aecc8eaf4b2e5f232e958189d58ecd12f39322eb0da6715459e85abd710",
+    "919ed3775a428ae193332bfa57688883f87832d0bf4771e32d1fd7a5f95891ca",
     191,
   ],
   [
@@ -1756,7 +1757,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/stair-safety/swing-over-stair.arch",
-    "5e43bc9e2955cb41dc174e6a64bccc2919cc4150ed02a2621a6e488ece08c427",
+    "135dc2bb183753bc26e33ba3e092b79361447db10fb8a2e3c08f1626184b93b1",
     186,
   ],
   [
@@ -1936,17 +1937,17 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/1-apartment.arch",
-    "bee5a63c7cc613a75393cda2c83f8cf7372577ed3e29f51704aa9223b845b44b",
+    "0343550bd29f168ea8151b65eb3c64e9f3e9a0be061bd6e8cd26f62902ae43e9",
     849,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2-house.arch",
-    "f577229f99d6de0e82cc19df4efc64da12a7d11a9677172bea12fae15f67c4a0",
+    "1fdfc8b9ba521643708f8b36af7ce7c83b8ebbac040fa01c18582cc922f3acf3",
     1189,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-24-rerun/1-apartment.arch",
-    "13f0a438b3ca698641d4cd16266d79b19ba90ff4ae4a7cbb70cee85f5fe30a05",
+    "e42d0f8ee6a1116854959f7e01f074a110f6de881b1c1339af1336f7af24c077",
     1518,
   ],
   [
@@ -1956,12 +1957,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-24-rerun/3-studio.arch",
-    "66d32fd650b4464d0af41704082cf41d461ec213893c26ff6b43d7f76da4babc",
+    "931d2bb8a121b9385f3d1059dd72307deefb156292598fce595a54cf623d0069",
     726,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-24-rerun/4-cafe.arch",
-    "bf22b857dba9992198988ea56773d9287208e6e793cc0e7a3c9abcdd92e033ef",
+    "c102aa067a41f7a9ac9be24deb8a962edffd889320431265c8472ce07c003dbf",
     2531,
   ],
   [
@@ -1977,7 +1978,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-25-rerun/1-apartment.arch",
-    "b1792f60f31cbf573143d07f49777161ce14329cef4e35867bde3a87e30e0cf2",
+    "32e3c201293f6b8fd554a20e1bcb67fd0f3dc23a9af5bb6d50ecd4c008bfb5cd",
     2261,
   ],
   [
@@ -1992,7 +1993,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-25-rerun/4-cafe.arch",
-    "042cbe53cd621ef2dd9682debfeebfeef69f9f050bd6abbc549a7b58a43875af",
+    "3f7ebebfe2f5ffb026bba4c87362b4556bf67dafcfe9439987ddbe808489b709",
     2734,
   ],
   [
@@ -2002,12 +2003,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-25-rerun/6-clinic.arch",
-    "9fdfcd270f68ec3aad6525a111d48307d1328a46e26101e1ed63876a72fedd08",
+    "3958a608593a4a82e3b75f8072d923a6d16986b7ce6ecd163599e0490aa8aa8a",
     2138,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armA/1-apartment.arch",
-    "ef4f658a74ccdeadf28138f31ee880e577864d7c791f6e053239e907c22fdaf6",
+    "9c45e7e4ce4b2205c61af5dbb975582c7b03ab2866563320b778932ff20fbd8c",
     1453,
   ],
   [
@@ -2069,17 +2070,17 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/1-apartment.arch",
-    "e4476b6246baed721a75faf05ca00eafd96983479a883f5f6cd00590319c48d8",
+    "f2abec31acf306552b040969cea5a178c585599b010ee6ac014374b1054399e1",
     1717,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/2-house.arch",
-    "e173326858d7c2abb704d281dcb886e27da56eb0c1d6b4bb1b0dd1c6cb969913",
+    "d665e4a065fe44d9a9c49d50a79a4bd882e76663fde6a01401e2252f7b041572",
     4049,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/3-studio.arch",
-    "5aaa8f6387cdfd0e255c1b1fb205a4cd2fd877a1b7ebd98d217db5d8644407fc",
+    "3507f83399e018c1cf8bd2976057dbdd7bc5d731a38bc6e72e6eb99beb50a543",
     813,
   ],
   [
@@ -2090,7 +2091,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/5-townhouse.arch",
     // RM9.347 bed-head warning and RM9.631 stair void guidance (was 837c10e6 and 294f4612).
-    "4da813aa3a762d412456c459905d6dd7b743484f0cb500aa4ecf29fe6adce9ca",
+    "74d28a9ab932969573f0a2e3edaf01c45fa3d0f91f3ed1f0393dc814300773e6",
     5512,
   ],
   [
@@ -2100,7 +2101,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/1-apartment.arch",
-    "01c7e245dc90ad8855373d58e8039a723511bfea0f7d1cbb6fa8dacdb0b95f35",
+    "703d678765c569e9ed397ae32546e2bfcd316b9f0833e2d98275436fb8492def",
     784,
   ],
   [
@@ -2116,7 +2117,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/4-cafe.arch",
-    "62babe3abeaa9b2c3104120e223e136bf6d184a30e41178858b4a3352fd88f7e",
+    "7bb56c355e6d620aed0e7c0061f3c71153e9edac87198a7bdcad6961fd7bbab7",
     1408,
   ],
   [
@@ -2127,17 +2128,17 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-walls-first/6-clinic.arch",
-    "9ab4798859a6b4df0d6c92796c579946b69f58de8efa78db309f25d2a9dd27c7",
+    "1b3b82c87cf9173920220152c8632cbe4577326e7f5e5385cfdfb6903530ea92",
     786,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/1-apartment.arch",
-    "108f1bd6740bf8722673d5c6b4e051af30d5192afa36dde1ed3138dc966917f6",
+    "f89d31bbeabf814b2308ddc5a93d6126e775b318390d6ec7b599c06906520725",
     1890,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/2-house.arch",
-    "441a6420a01d9992345ed87aaa8740a23327c8aa8f75474af6c874da41936cfa",
+    "be3ec8e83af7fb402cd78068001eb6b345e3977da1e373baa2dfa4d7c20b47a5",
     4837,
   ],
   [
@@ -2152,7 +2153,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/5-townhouse.arch",
-    "80e807037c925f499625ce11bb4e0b28e00c9809e1ab9b559722cbfe53959845",
+    "60b8f7c4e462328e1010d1815ba84696a6461662135e93abbd4d96d38c231e04",
     4982,
   ],
   [
@@ -2164,7 +2165,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm2/1-apartment.arch",
     // RM9.138: the balcony keeps no rail along its wall. Grid 100 draws the 250 wall 300 thick and the
     // balcony 200 off its centreline, which is on the face with half a grid step. Same steps (was 54ed62e1).
-    "7960e303c165b6dc01dfa582b099c8acf85d575a0bbdf8f94929f651b4234dd5",
+    "6f8e8857b57c09cd4c0ee7490b0e6fa7474d32ad84e507c39b6261a5938d8ed2",
     2148,
   ],
   [
@@ -2195,22 +2196,22 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/3-studio.arch",
-    "0c89143c097a36c2f82d0734f1c815fc4b4fc0837d136a28c8da8fdfff5e5bde",
+    "20658c0babb13963b7d395e6336a41d300e9d0815520ac7f9c1bb33425427c47",
     500,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/4-cafe.arch",
-    "02abbce676db95d146bc678c901f4471a45aecdf59ba7cf3d0371b6af8257537",
+    "45bf190b7db8eca2a1ad2675c6efdcf00b684e7700e0c99f0422ce40e8deec17",
     1813,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/5-townhouse.arch",
-    "d3856148b2dae8cdb9b56754b3eb7bcce359903648107bc7149850b08ed08acb",
+    "1f00af782e438725c42971765e58fc4750ba3282755be2605eaaa23e6573b09c",
     1942,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/6-clinic.arch",
-    "a45ceaad84705fa0319ca6d3772958cf0a4f09884b465a52686d201668ee0ca2",
+    "f30785be955bda3fa6e16fa04959492700071bac3a05ad1d587f90f23348241a",
     1388,
   ],
   [
@@ -2230,7 +2231,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/repro/gallery-bench-pinch.arch",
-    "e44af01d68b9591e220c2b689d03f7d11e430b1d032d06f2469afe544189abd5",
+    "ec6983e67c8b040d7b659a2bf60eee09293d1566b4b59aab18a1e84f1ce47360",
     2039,
   ],
   [

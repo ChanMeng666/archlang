@@ -45,13 +45,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the new `runs` field, for each room only those at its own door. Before, the rooms were only listed in `unmeasured` with `no_threshold`.
 - **Behaviour change.** Furniture written `mat` or `doormat` is now stepped on, as a `rug` is. It no
   longer narrows a walk or takes up free floor.
-- **Behaviour change.** A `sliding` door is now estimated by the one panel that moves, half its
-  doorway, as a `glazed_sliding` door already was. A 1500 mm one read 1440 mm clear and now reads 690
-  (750 less the 60 mm allowance), in `describe()`, `W_DOOR_CLEARANCE` and `W_PATH_TOO_NARROW` alike. Existing
-  plans can gain those warnings and fail `lint --strict`: a `sliding` door needs 1400 mm for the first
-  and 1520 for the second. `pocket` and `barn` doors park clear of the doorway and keep their whole width, `slide both`
-  too. The hints of `W_SWING_OBSTRUCTED`, `W_LEAF_ACROSS_DOORWAY` and `W_LEAF_TOO_WIDE` name `sliding` only
-  where half the doorway still passes a person. No drawing changes.
+- **Behaviour change.** A sliding door of two panels (`sliding`) now counts only the width of the one
+  panel that opens, as `glazed_sliding` already did. A 1500 mm doorway read 1440 mm clear and now reads
+  690: half of it, less the 60 mm allowance. `describe()`, `W_DOOR_CLEARANCE` and `W_PATH_TOO_NARROW` all
+  read that width, so existing plans can gain those warnings and fail `lint --strict`. To clear them,
+  draw a `sliding` door at least 1550 mm wide, or use a `pocket` door, which still counts its whole
+  width. The hints of `W_SWING_OBSTRUCTED`, `W_LEAF_ACROSS_DOORWAY` and `W_LEAF_TOO_WIDE` name `sliding` only
+  where half the doorway still passes a person. Your drawings do not change. Eleven example plans had
+  such a door and now have a wider one, a `pocket` or a hinged one.
 - **Behaviour change.** A walled court whose only gate opens onto water is no longer a way in. `access`
   said its rooms could be reached while `egress` found no way out. Existing plans can gain
   `W_NO_ENTRANCE`. A `deck` drawn over the water at the gate makes it a way in again.

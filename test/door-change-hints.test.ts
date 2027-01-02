@@ -293,17 +293,20 @@ describe("a door with no swinging leaf", () => {
     expect(about(next).filter((c) => c === SWING || c === "W_POCKET_RUN")).toEqual([]);
   });
 
-  it("names `sliding` where a window or a door takes the wall on both sides", () => {
+  it("offers no `sliding` where one of its two panels is too narrow to pass, 400 mm here (RM9.949)", () => {
     const src = beside(2700).replace(
       line(2700),
       `${line(2700)}\n  opening between liv and hall at 1500 from start width 700\n  opening between liv and hall at 3900 from start width 700`,
     );
-    const got = statement(only(src, SWING));
-    expect(got).toBe("door sliding id=dl between liv and hall at 2700 from start width 800");
+    const hints = only(src, SWING).hints!.join("\n");
+    expect(hints).not.toContain("door sliding");
+    expect(hints).not.toContain("door pocket");
+    const got = "door sliding id=dl between liv and hall at 2700 from start width 800";
     const next = swap(src, line(2700), got);
     expect(errors(next)).toEqual([]);
     expect(about(next)).not.toContain(SWING);
-    // The pocket door it does not name has no room.
+    expect(about(next)).toContain("W_DOOR_CLEARANCE");
+    // The pocket door it does not name either has no room.
     expect(about(swap(src, line(2700), got.replace("sliding", "pocket")))).toContain("W_POCKET_RUN");
   });
 

@@ -134,7 +134,7 @@ const BASELINE: [string, string][] = WHOLE.rows([
   "test/fixtures/zones-wings.arch",
   "test/stair-facts-fixtures/haus_winders.arch",
   // net room stamps and basis note (was dd5572de)
-  ["test/main-entrance-fixtures/c1-courtyard.arch", "d3001a5a5e4d546e39dd627603e13baa5a112e614817d1c244a4f6fa7f3f8283"],
+  ["test/main-entrance-fixtures/c1-courtyard.arch", "a66fcb9b704709ec93079fef953c594250abf173de810f36f58dbf794ca9c6fc"], // RM9.949 (was d3001a5a)
   // net room stamps and basis note (was 359f45f8)
   [
     "test/main-entrance-fixtures/d1-chamfer-rot.arch",
@@ -146,7 +146,7 @@ const BASELINE: [string, string][] = WHOLE.rows([
   // RM9.718 (was 299e43ef). W_HABITABLE_NO_WINDOW hint only.
   [
     "test/main-entrance-fixtures/n3-street-bedroom.arch",
-    "0ce9bd0ff951b9962fc2f35983482b9fadda22649b9e8cc5776cf38510d48cfa",
+    "b8401e4729f60bfafa07aaaf9b08fa42478f399167ba10e99a2f14ac277332fd", // RM9.949 (was 0ce9bd0f)
   ],
   // net room stamps and basis note (was b70663aa)
   [
@@ -156,7 +156,7 @@ const BASELINE: [string, string][] = WHOLE.rows([
   // net room stamps and basis note (was 54b03199)
   [
     "test/main-entrance-fixtures/p3-street-slider.arch",
-    "b1732eb2e73988f303cd8e9d6b29f5d080464ec00d6acbae9099aa23a557211e",
+    "4d405dd0e62bbb361b46c1de3814e65d5f251a11c7da05605408377d951a303d", // RM9.949 (was b1732eb2)
   ],
   // net room stamps and basis note (was 81b667ab)
   // RM9.551: lint hints name a change that was tried (was 0b4e6819). RM9.552: door hints offer only what fits (was e34c8dd6).

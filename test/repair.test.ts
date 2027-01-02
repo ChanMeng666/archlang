@@ -198,7 +198,7 @@ describe("arch repair", () => {
       [wall, pair, 1100, 600, 999],
       [wall, pair, 3400, 600, 3501],
       [arc, "door at (0,1500) width 1000 hinge left swing in", 400, 400, 500],
-      [wall, "door sliding at (2000,0) width 1000", 1100, 600, null],
+      [wall, "door sliding at (2000,0) width 1600", 1100, 600, null],
     ] as const) {
       const src = `plan "P" { ${host} ${door} furniture table at (${x},${y}) size 500x500 }`;
       expect(compile(src).errors).toEqual([]);

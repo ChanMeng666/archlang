@@ -913,7 +913,7 @@
       "name": "riverside-house",
       "source": {
         "path": "examples/showcase/riverside-house.arch",
-        "sha256": "3417af7b2a62e78835a015edb7788534a9fc55258badf96d2837700355319ba4"
+        "sha256": "2a8aadfa91891be162acecad3ff4eb0bdcf32cacb4c28916f06b3f5f7322af9a"
       },
       "posters": [
         {
@@ -924,7 +924,7 @@
           "t": 1,
           "theme": "light",
           "supersample": 3,
-          "frameSha256": "cb2dc17de7d1ba71f2b9e7db7ef3a4981c886b48acca7d561b534e58c0397c40",
+          "frameSha256": "a912220219ccee38a2fcbb4bc3495987f143242ef9a599d88606156f9002dd5b",
           "webpQuality": 0.9,
           "environment": {
             "platform": "linux",
@@ -958,8 +958,8 @@
         "supersample": 2
       },
       "glb": {
-        "sha256": "2090bfde6f31894529cc739868ea1be6ecff208e1f03d96c5032853a59ad2b5e",
-        "contentSha256": "8426539abcc5d3c45e1b30d12f398e6d8f84a7835d5931504baea4d16a3af116",
+        "sha256": "8224d48f28aa880a2d809c10189c5388f8bc60c9a97241fd42e539d1d7f45f46",
+        "contentSha256": "27b57c779e068eb3820c536a77202508f7ad434581534009460ff2f45e47c148",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -972,21 +972,21 @@
         "level": 1,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "65dd4e931a48cbc6c5a89b980c925a131977c2fa792e777a8bbe1dacbd427a5d",
-        "pixelsSha256": "c84ebce7e3a4caefe3c4f58357d268878769e12266542b57db93f366332d9f1b"
+        "sha256": "d4782f279ffe242f453bdc402f365b3d20e5ceedc07443a3c31b00818981368b",
+        "pixelsSha256": "f9d27eb48ed9b1bd6d7ac5f7468647e6b523becd1297540319c96eee214194fd"
       },
       "files": [
         {
           "path": "riverside-house.poster.webp",
-          "bytes": 61520,
-          "archlang": "1.88.0",
-          "archlang3d": "0.21.0"
+          "bytes": 61508,
+          "archlang": "1.90.0",
+          "archlang3d": "0.23.0"
         },
         {
           "path": "riverside-house.poster.png",
-          "bytes": 236279,
-          "archlang": "1.88.0",
-          "archlang3d": "0.21.0"
+          "bytes": 236461,
+          "archlang": "1.90.0",
+          "archlang3d": "0.23.0"
         },
         {
           "path": "riverside-house.poster-full.webp",
@@ -1002,21 +1002,21 @@
         },
         {
           "path": "riverside-house.replay.mp4",
-          "bytes": 580228,
-          "archlang": "1.88.0",
-          "archlang3d": "0.21.0"
+          "bytes": 583294,
+          "archlang": "1.90.0",
+          "archlang3d": "0.23.0"
         },
         {
           "path": "riverside-house.glb",
-          "bytes": 1527576,
-          "archlang": "1.88.0",
-          "archlang3d": "0.21.0"
+          "bytes": 1526156,
+          "archlang": "1.90.0",
+          "archlang3d": "0.23.0"
         },
         {
           "path": "riverside-house.plan.png",
-          "bytes": 633770,
-          "archlang": "1.79.0",
-          "archlang3d": "0.17.0"
+          "bytes": 634692,
+          "archlang": "1.90.0",
+          "archlang3d": "0.23.0"
         }
       ]
     },
@@ -1024,7 +1024,7 @@
       "name": "city-apartment",
       "source": {
         "path": "examples/showcase/city-apartment.arch",
-        "sha256": "d038aa7b0901768f7c87bd22461635947aba35278e02d31bade23bdc38ccc74f"
+        "sha256": "a3a3c5ab009ef7a6698a35ac4546560ed662bf3f410a64fe974d65cbc331b2e2"
       },
       "posters": [
         {
@@ -1035,7 +1035,7 @@
           "t": 1,
           "theme": "light",
           "supersample": 3,
-          "frameSha256": "34e1554f20966dd0cb9ec8b543bbcae9b534d26441d945b22c98ee1e9eb841be",
+          "frameSha256": "6b4368ce2a59e090b36d4c7cd7c5218666b29a56c366d893fbebff24915912e4",
           "webpQuality": 0.9,
           "environment": {
             "platform": "linux",
@@ -1053,8 +1053,8 @@
         "supersample": 2
       },
       "glb": {
-        "sha256": "2c5b66c2bc617acb1dc4f6293efd04feb85819b220c72ad1d642fdda8fed9ce5",
-        "contentSha256": "67d9f944ed6a9bbf1e67addeef53225bf6f1c10832e12ed9d7b6bbbb8e3390cd",
+        "sha256": "b85fbfb1eafe82b3e5a0b16b451a160c1fab8be90b2e0eab3efae23196c461a7",
+        "contentSha256": "4830e6a3634b3131adc62f43be606f33b7de5fa2ac8a7959b06654398aa37094",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -1067,39 +1067,39 @@
         "level": 4,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "7d742d40e5ca713341b9423d2d3737703b0fd2d6c9930adf30c4654e56361ede",
-        "pixelsSha256": "c16d0a21245a79203d14fe20c381dde83ad7300be01b43a5f9246c7d772e441d"
+        "sha256": "1951d05d795b2b6ab3b7b54b05883e36a804b5d6e6a0f072da3e8c4b85dad8f4",
+        "pixelsSha256": "9c11e05bba7e6ad8467603be7a83f19271fc110d07a3bb5422009232240801b6"
       },
       "files": [
         {
           "path": "city-apartment.poster.webp",
-          "bytes": 78128,
-          "archlang": "1.88.0",
-          "archlang3d": "0.21.0"
+          "bytes": 78134,
+          "archlang": "1.90.0",
+          "archlang3d": "0.23.0"
         },
         {
           "path": "city-apartment.poster.png",
-          "bytes": 280487,
-          "archlang": "1.88.0",
-          "archlang3d": "0.21.0"
+          "bytes": 280577,
+          "archlang": "1.90.0",
+          "archlang3d": "0.23.0"
         },
         {
           "path": "city-apartment.replay.mp4",
-          "bytes": 807375,
-          "archlang": "1.88.0",
-          "archlang3d": "0.21.0"
+          "bytes": 811666,
+          "archlang": "1.90.0",
+          "archlang3d": "0.23.0"
         },
         {
           "path": "city-apartment.glb",
-          "bytes": 1162800,
-          "archlang": "1.88.0",
-          "archlang3d": "0.21.0"
+          "bytes": 1162772,
+          "archlang": "1.90.0",
+          "archlang3d": "0.23.0"
         },
         {
           "path": "city-apartment.plan.png",
-          "bytes": 886556,
-          "archlang": "1.75.0",
-          "archlang3d": "0.13.0"
+          "bytes": 887823,
+          "archlang": "1.90.0",
+          "archlang3d": "0.23.0"
         }
       ]
     },
@@ -1245,7 +1245,7 @@
       "name": "studio-office",
       "source": {
         "path": "examples/showcase/studio-office.arch",
-        "sha256": "64eba5b2353b811b930e4e01ada587c1ba0ea27c522dfc25c0608011cea2eb5c"
+        "sha256": "a0f384776a1f8a488ab9469a6807f7e0444ba515261e8c21520d429f9b39ae20"
       },
       "posters": [
         {
@@ -1256,7 +1256,7 @@
           "t": 1,
           "theme": "light",
           "supersample": 3,
-          "frameSha256": "7a0c864db46ed6e2d7db80b1d5065b699100ed3b88c54743ce42fb4c31828ad4",
+          "frameSha256": "ea234a85c395b45f2c06fce2d609a0ce034bc03bdc6366f1f4f7ddcab19a4635",
           "webpQuality": 0.9,
           "environment": {
             "platform": "linux",
@@ -1266,8 +1266,8 @@
         }
       ],
       "glb": {
-        "sha256": "2c8bf0256c9ce16fbcd6cb3e709e3ed0eb2072d1cd84509f175c813cf1828326",
-        "contentSha256": "d196a778f68f57675510c18e0180cfac613ce1c3743d121c8d87541fa9f772c6",
+        "sha256": "28b31cfcf16d613cdcf6d7d743b248b4acfff7fb9721783ff99899cc19b0429a",
+        "contentSha256": "7383728f1ccb1da54cb4cba3f24ef87bba8c45596a8db94d7037ae6a0199b4a4",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -1279,33 +1279,33 @@
         "height": 1096,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "36ab3c7c08d732d0d67c315aead97a756a58d22860c743d0fe49dc7f8abd7440",
-        "pixelsSha256": "c7a9bbdd1b7c1edba95396b66244fd87d0dd69a80cbf26c0e4d37b8b932df428"
+        "sha256": "796329cf6b5d5564237d7971cb4e1624c2ff608221a33b6fa17388c6eae0e06a",
+        "pixelsSha256": "d4427c88f0281f5666110875d3fdf2e2fa4023e6306a7ba2c8714be60d6ec435"
       },
       "files": [
         {
           "path": "studio-office.poster.webp",
-          "bytes": 80838,
-          "archlang": "1.88.0",
-          "archlang3d": "0.21.0"
+          "bytes": 80908,
+          "archlang": "1.90.0",
+          "archlang3d": "0.23.0"
         },
         {
           "path": "studio-office.poster.png",
-          "bytes": 278325,
-          "archlang": "1.88.0",
-          "archlang3d": "0.21.0"
+          "bytes": 278528,
+          "archlang": "1.90.0",
+          "archlang3d": "0.23.0"
         },
         {
           "path": "studio-office.glb",
-          "bytes": 986328,
-          "archlang": "1.88.0",
-          "archlang3d": "0.21.0"
+          "bytes": 986316,
+          "archlang": "1.90.0",
+          "archlang3d": "0.23.0"
         },
         {
           "path": "studio-office.plan.png",
-          "bytes": 408632,
-          "archlang": "1.79.0",
-          "archlang3d": "0.17.0"
+          "bytes": 408152,
+          "archlang": "1.90.0",
+          "archlang3d": "0.23.0"
         }
       ]
     },
@@ -1381,7 +1381,7 @@
       "name": "health-centre",
       "source": {
         "path": "examples/showcase/health-centre.arch",
-        "sha256": "b06a1bf1f3a2157e8b6c48741f111c9b1f190967bb2ee3219b730f52fe209e62"
+        "sha256": "3386ccd6658515d1c6f0f9fdb62630c1d113794cb23f5003cd116d3a0f2447a2"
       },
       "posters": [
         {
@@ -1392,18 +1392,18 @@
           "t": 1,
           "theme": "light",
           "supersample": 3,
-          "frameSha256": "b65d22c7583c9a588e63abcaf2983ed810985c424d10f730856b97d863c0f16b",
+          "frameSha256": "890cbf4fc8aef19c38bd38f79507cd0aab85badf1356968667ba5a200a8b0dc3",
           "webpQuality": 0.9,
           "environment": {
-            "platform": "win32",
+            "platform": "linux",
             "arch": "x64",
-            "chromium": "156.0.8078.4"
+            "chromium": "159.0.8154.112"
           }
         }
       ],
       "glb": {
-        "sha256": "27b0081e906918de99b3bdb00b2d1cef75261b06c55cba30a420b43405f11602",
-        "contentSha256": "2b8824b1db6186106fd4c7f5ec2073dca2e7a1875f5b9e70e4904d20b04b36b2",
+        "sha256": "59d8bbab6febae979f93750f622fe45c626789775570339b393635c7010844af",
+        "contentSha256": "4257d0ccebe5a2917642d7782ae9ef5340de053aa0b115b0f0cd92059ea11e14",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -1415,33 +1415,33 @@
         "height": 1118,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "0b56c0d5f57801cc8d68dafe8d6f3ff9c9eb3a1e4335def4d073450f12dc3449",
-        "pixelsSha256": "c530b8ada35162061dec2760ff492b1d15ba3d1ecb20b49233f261625fe09c34"
+        "sha256": "33f647d97e3fd093a7668743e45e524b0324f0e603ae827321ce0cb489534965",
+        "pixelsSha256": "d9a85a92381471cc46ac4c8c85c51342b3d0efb750c53cf3d9d934b9182130c7"
       },
       "files": [
         {
           "path": "health-centre.poster.webp",
-          "bytes": 65086,
-          "archlang": "1.74.1",
-          "archlang3d": "0.12.0"
+          "bytes": 65098,
+          "archlang": "1.90.0",
+          "archlang3d": "0.23.0"
         },
         {
           "path": "health-centre.poster.png",
-          "bytes": 261320,
-          "archlang": "1.74.1",
-          "archlang3d": "0.12.0"
+          "bytes": 261384,
+          "archlang": "1.90.0",
+          "archlang3d": "0.23.0"
         },
         {
           "path": "health-centre.glb",
-          "bytes": 1137132,
-          "archlang": "1.74.1",
-          "archlang3d": "0.12.0"
+          "bytes": 1137168,
+          "archlang": "1.90.0",
+          "archlang3d": "0.23.0"
         },
         {
           "path": "health-centre.plan.png",
-          "bytes": 1031594,
-          "archlang": "1.79.0",
-          "archlang3d": "0.17.0"
+          "bytes": 1031432,
+          "archlang": "1.90.0",
+          "archlang3d": "0.23.0"
         }
       ]
     },
@@ -1546,7 +1546,7 @@
       "name": "renovation",
       "source": {
         "path": "examples/showcase/renovation.arch",
-        "sha256": "9482117d5486ffc42b04c5b736f9b31d5eb9fe81dd199f2277fda697679104bd"
+        "sha256": "1623a75a19c4d4417bb8631bb65a27641a2f02bc9489dc64d7e0d2113f0df28f"
       },
       "posters": [
         {
@@ -1567,8 +1567,8 @@
         }
       ],
       "glb": {
-        "sha256": "81a8f1154967897a113d47cb7880f08a12ce867825eeb9d9f749a6b932d9f6db",
-        "contentSha256": "dc07732bb964b60bb470a7ae3f766bcc61ba3aa6f220642f0758babc0bad2733",
+        "sha256": "5e2d664af894b66fe70ed852e1b352e91bb8221bb08bba45e31658d0b7d79b4a",
+        "contentSha256": "05d3edff11107b5dc2c0b000aff2577278aa12484f5c4d5d2ab5a47b153e859c",
         "doors": "closed",
         "validator": {
           "errors": 0,
@@ -1581,8 +1581,8 @@
         "level": 4,
         "sheet": false,
         "drawingOnly": true,
-        "sha256": "455bf3009db629350f4b0883afc2fc2526386950b2be8dc1cf912bdc89b10c30",
-        "pixelsSha256": "e9996940c9ff17d37734f4c478942ce09df9ff7420289b2af25745817bdc225e"
+        "sha256": "3fe4a627c71169eb95075b2c236f47e6a1df1be5d54a1bc2a4b8d4f1ad5ca473",
+        "pixelsSha256": "267ebcb850695378f0a5f885fd4028dc4b8a51124dec1cc9289514668d10acfd"
       },
       "files": [
         {
@@ -1599,15 +1599,15 @@
         },
         {
           "path": "renovation.glb",
-          "bytes": 757148,
-          "archlang": "1.88.0",
-          "archlang3d": "0.21.0"
+          "bytes": 757144,
+          "archlang": "1.90.0",
+          "archlang3d": "0.23.0"
         },
         {
           "path": "renovation.plan.png",
-          "bytes": 956909,
-          "archlang": "1.79.0",
-          "archlang3d": "0.17.0"
+          "bytes": 956906,
+          "archlang": "1.90.0",
+          "archlang3d": "0.23.0"
         }
       ]
     },

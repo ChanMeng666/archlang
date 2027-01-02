@@ -69,7 +69,7 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
   "examples/clinic.arch",
   "examples/corner-cafe.arch",
   // RM9.347: courtyard-family bedroom window moved along the wall (was 143ac7b5).
-  ["examples/courtyard-family.arch", "17ecb639a09cac466cbf51df765581e03b7e994982ce59fe58764d2c798657e4"], // RM9.613: a door onto a walled-in court is no entrance (was 4491d901)
+  ["examples/courtyard-family.arch", "85dfe1e6fd54d43f8c738892ee2d2ca67a2692b98766e44c2202ff0d356222f1"], // RM9.949 (was 17ecb639); RM9.613: a door onto a walled-in court is no entrance (was 4491d901)
   "examples/courtyard-house.arch",
   "examples/furnished-flat.arch",
   "examples/gallery-l.arch",

@@ -105,11 +105,11 @@ const BASELINE: [string, string, string][] = [
     // RM9.641: remove window masks and preserve ARC angles (was b7387811) — DXF
     // RM9.667: round deducted stamps once (was bc9842c9).
     // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was b045b34e) — DXF
-    "547c62555058180a525716f79df679153f9be05fc5a333e510cd2b3fd516859a",
+    "59dd1eade4dbe862d446c338acf8613f3faddf28d011d24ed135c32dbf4c8d73", // RM9.949 (was 547c6255)
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was cfd55eb8). RM9.535: no box round a doorway, page at most 14,400 pt (was 3c5998d1) — PDF
     // RM9.667: round deducted stamps once (was 183aa118).
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 6387f0ce) — PDF
-    "8edcfba99669f29b2a142cd7709cb0b95515c45f038741728c6a491a7f5c4113",
+    "e3ffc042daf3e6d65ed460f008eb31b58ae449381d934cf775d6182e54279854", // RM9.949 (was 8edcfba9)
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 391bd7f8)
   [
@@ -133,13 +133,13 @@ const BASELINE: [string, string, string][] = [
     // RM9.641: remove window masks and preserve ARC angles (was 1c8b7e12) — DXF
     // RM9.347: courtyard-family bedroom window moved along the wall (was 1c8b7e12).
     // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 726282be) — DXF
-    "820f09306659e47fd5515fc6efb1cae391de4ab92b2eb7efcae990eeb4e613cc",
+    "e3dd90d91cdcc139e6fba47701ab4e61bf66370e3ef729291014a36320e89fde", // RM9.949 (was 820f0930)
     // RM9.299: fridge redrawn (was 6686358a) — PDF
     // RM9.299: bunk_bed and crib redrawn (was 1f6235e1) — PDF
     // RM9.535: no box round a doorway, page at most 14,400 pt (was f64d14cc) — PDF
     // RM9.347: courtyard-family bedroom window moved along the wall (was fe0ee96d).
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 50df9416) — PDF
-    "5150ace185118a50595de52cb76fa10d43c7e4429820b154f14d39283f38586c",
+    "8393c079390fd353437e133afa14aac1b801cdff5af781663ae61f7070469d7d", // RM9.949 (was 5150ace1)
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 0f4e8d4f)
   [
@@ -216,11 +216,11 @@ const BASELINE: [string, string, string][] = [
     // RM9.641: remove window masks and preserve ARC angles (was 88355c4f) — DXF
     // RM9.630: parallel jambs on curved doorways (was 88355c4f).
     // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was a146d463) — DXF
-    "dcb1da29521eb0bb453d4d2a685efbd3b52a4af2b1bb4a68b9048b2d7ffe5d18", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 5329f641). RM9.510: a free wall end stops on its last point (was 9f4aa5a8). RM9.367: remove duplicate φ6000 (was 114a888c)
+    "5b8a443dd3eea7c940aef19993093cafc300bdbf52fa0d83daa125e164db09d1", // RM9.949 (was dcb1da29); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 5329f641). RM9.510: a free wall end stops on its last point (was 9f4aa5a8). RM9.367: remove duplicate φ6000 (was 114a888c)
     // RM9.535: no box round a doorway, page at most 14,400 pt (was eb81ceac) — PDF
     // RM9.630: parallel jambs on curved doorways (was 957db9f1).
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was b43ef80e) — PDF
-    "c30770a6cdd507ec8070dfc6c08069216404b5123d9a3553ae75a573fe6699b9", // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e2b80d27). RM9.510: a free wall end stops on its last point (was c93804d6) — PDF. RM9.367: remove duplicate φ6000 (was f04f6e01)
+    "2feee423b0766b732f33377aa3e915f189cc825d617853a1d47cd3fb6c6a3312", // RM9.949 (was c30770a6); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e2b80d27). RM9.510: a free wall end stops on its last point (was c93804d6) — PDF. RM9.367: remove duplicate φ6000 (was f04f6e01)
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was d46dd867)
   [
@@ -397,10 +397,10 @@ const BASELINE: [string, string, string][] = [
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0170e0ba). RM9.536: no line across a doorway; extents and view (was 4369e301) — DXF
     // RM9.641: remove window masks and preserve ARC angles (was 5dcc0d0c) — DXF
     // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was e345d09a) — DXF
-    "cff02637981c2b85586b6959c526051a4b6efcc04d2702ea33cac95468e55046",
+    "cd479922383a765c658099337b7e756497bf8495e821066f40960b76ad01232f", // RM9.949 (was cff02637)
     // RM9.621: the wall-thickness figures leave the floor for one line of words (was 024cc64a). RM9.535: no box round a doorway, page at most 14,400 pt (was b783c5ae) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was e8e6b236) — PDF
-    "1e6bf9247392665192053562ae1eecadc8e809ed24c9c67ffbb92d9a8428a198",
+    "12c84225f3c4196aef4c369bd7fdcc49273fae8a677af7c0668a495ae26194a2", // RM9.949 (was 1e6bf924)
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 7286de06)
   [
@@ -460,11 +460,11 @@ const BASELINE: [string, string, string][] = [
     // RM9.641: remove window masks and preserve ARC angles (was b1e5e7db) — DXF
     // RM9.641: live automatic wall thickness (was 0dd6de57) — DXF
     // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 790e0853) — DXF
-    "262b5446502d2fc7d4113ae892b654ebbb0778af9abdb93a4b57dcfb315e6f33",
+    "66966a287b45bfb47d51b0a9b5b134e22f2a1140b09e299defe79db240db4038", // RM9.949 (was 262b5446)
     // RM9.299: fridge redrawn (was 2c7d98cb) — PDF
     // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was fb67d696). RM9.535: no box round a doorway, page at most 14,400 pt (was 71383548) — PDF
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 424b49b5) — PDF
-    "2a2bc84be9d3e7db33f012682ddb8d5080b7ca3655ac34448db90bbb5a831ffb",
+    "abda9b2d59fa68bcecb1179a61c429f8ac77820b0596462a4dd85f835910bd91", // RM9.949 (was 2a2bc84b)
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was 0d50b0b1)
   [
@@ -931,7 +931,7 @@ const worldOf = (name: string) => {
 // RM9.651: PDF content for the transit-hall totals and both piles' stamps (was ea42023a).
 // RM9.667: round deducted stamps once (was b1128a1c).
 // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was 1a0de90e).
-const PDF_CONTENT = "37dd48b9b62ac175d885bfff766e32aa95d3dd6ec8c13e5f732126f985bd1882"; // RM9.621: the wall-thickness figures leave the floor for one line of words (was 380817ef). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e0b5cc80). RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
+const PDF_CONTENT = "db1f9d6daf28dd56e689928182a702be4921910d6bbef4f5a1f63a78b629735c"; // RM9.949 (was 37dd48b9); RM9.621: the wall-thickness figures leave the floor for one line of words (was 380817ef). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e0b5cc80). RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
 
 /** The optional `pdfkit` probe, once at collection time (see `test/roof.test.ts`). */
 async function hasPdfkit(): Promise<boolean> {
