@@ -67,6 +67,20 @@ export const onWrittenFaces: Reader["onWrittenFaces"] = (...args) => required().
 export const resolvedOn: Reader["resolvedOn"] = (...args) => required().resolvedOn(...args);
 export const writtenRoomsOf: Reader["writtenRoomsOf"] = (...args) => required().writtenRoomsOf(...args);
 
+// Why an opening placed by relation is refused, and what to write instead (src/opening-refusals.ts, EMBED-SLIM7). A
+// source asks for `placeCorner` by its words. The compile that meets another ends, loads the reader and runs once more.
+export const cornerOnWall: Reader["cornerOnWall"] = (...args) => required().cornerOnWall(...args);
+export const pairReadRefusal: Reader["pairReadRefusal"] = (...args) => required().pairReadRefusal(...args);
+export const edgeChoices: Reader["edgeChoices"] = (...args) => required().edgeChoices(...args);
+export const refusePick: Reader["refusePick"] = (...args) => required().refusePick(...args);
+export const placeCorner: Reader["placeCorner"] = (...args) => required().placeCorner(...args);
+export const refuseApart: Reader["refuseApart"] = (...args) => required().refuseApart(...args);
+export const refuseAxisLabels: Reader["refuseAxisLabels"] = (...args) => required().refuseAxisLabels(...args);
+export const refuseOnRun: Reader["refuseOnRun"] = (...args) => required().refuseOnRun(...args);
+export const refuseOverlap: Reader["refuseOverlap"] = (...args) => required().refuseOverlap(...args);
+export const refusePosition: Reader["refusePosition"] = (...args) => required().refusePosition(...args);
+export const refuseUnseen: Reader["refuseUnseen"] = (...args) => required().refuseUnseen(...args);
+
 // What an error suggests for a misspelt name, and no part of a drawing: without the reader the error
 // comes without it. The editor, which shows suggestions, waits for the reader (compile-worker.ts).
 export const near: Reader["near"] = () => reader?.near();

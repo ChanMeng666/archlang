@@ -38,7 +38,7 @@
       "coverage": "nearby only"
     },
     {
-      "path": "src/opening-relation.ts:standsAlone -> exprChildren(e).every(standsAlone)",
+      "path": "src/opening-run.ts:standsAlone -> exprChildren(e).every(standsAlone)",
       "bound": "Each call takes an expression child. The parser limits expression height to MAX_NEST_DEPTH.",
       "test": "test/non-finite.test.ts",
       "coverage": "upstream limit"
@@ -482,7 +482,7 @@
       "coverage": "nearby only"
     },
     {
-      "functions": ["src/opening-relation.ts:axisLabelsRead.go"],
+      "functions": ["src/opening-run.ts:axisLabelsRead.go"],
       "bound": "Walks expression children, bounded by the parser's MAX_NEST_DEPTH.",
       "test": "test/non-finite.test.ts",
       "coverage": "upstream limit"

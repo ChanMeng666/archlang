@@ -27,7 +27,11 @@ export const mentionsDeferred = (source: string) => mentionsRoof(source) || ment
 export const mentionsInches = (source: string) =>
   /(?:^|[\r\n])[^"#\r\n]*(?:"[^\r\n]*)?\d(?:ft|in)/.test(source) || /\\[\r\n][^\r\n]*\d(?:ft|in)/.test(source);
 
-const mentionsOpening = (source: string) => mentionsJamb(source) || mentionsDeferred(source) || mentionsInches(source);
+// A window run to a corner (`at corner living.left`), which src/opening-refusals.ts places.
+const mentionsCorner = (source: string) => /\bat\s+corner\s+\w+\./.test(source);
+
+const mentionsOpening = (source: string) =>
+  mentionsJamb(source) || mentionsDeferred(source) || mentionsInches(source) || mentionsCorner(source);
 
 export const needsOpenings = (source: string, files?: Readonly<Record<string, string>>) =>
   mentionsOpening(source) || (!!files && Object.values(files).some(mentionsOpening));

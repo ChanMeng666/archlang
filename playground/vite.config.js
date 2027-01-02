@@ -51,7 +51,9 @@ const openingImports = {
       id.startsWith("./") &&
       OPENING_CHUNKS.has(id.slice(2)) &&
       from?.startsWith(CORE_DIST) &&
-      from !== CORE_DIST + OPENING_ENTRY
+      from !== CORE_DIST + OPENING_ENTRY &&
+      // The files that load together call one another directly.
+      !OPENING_CHUNKS.has(from.slice(CORE_DIST.length))
     )
       return OPENING_READER;
   },
