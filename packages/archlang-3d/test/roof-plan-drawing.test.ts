@@ -1842,7 +1842,7 @@ const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
   ["main-and-wing", "b713f389b3791c72b77f4073e3b0fe986c3319c20991b5de8aab6405e37530c1"],
   ["gable-cottage", "7ccdc7c26d7daf4028d566695c743a146dd489b228703373702e227cdf57768b"],
   ["mono-canopy", "807d6555878587a6a4aa16be9e1c996101c2605bd187ef499a45930fb40b0dff"],
-  ["veranda", "4bc3cf589acd130d731b423202b08127b343e710c3949e076031c504e12dce23"],
+  ["veranda", "b1890ca9a5e5c9f14d92618bd2257928ef607e9110dc414902790e113581bf50"], // RM9.1007: its two high sides written `wall` get their level, +2.991 (was 4bc3cf58).
   ["hip-four", "c778c440786fc905422c9105de79769fa99b0dc7cde2655850e7a2c1d6642284"],
   ["hip-point", "ad9253e4b2e0512e8d34039db6ddd59eb72d9822cd5d5eb3b9c180a6802d0092"],
   ["hip-rotated", "80d67c10045a8d46f9ee34fc7b025c81445be8b7a7fdd1e7a2f69ee3de5de21b"],

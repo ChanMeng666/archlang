@@ -56,6 +56,7 @@ export type {
   FurnitureJson,
   ClearAllowJson,
   DimJson,
+  DimMeasureJson,
   ColumnJson,
   OutdoorJson,
   OutdoorStepsJson,

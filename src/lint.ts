@@ -141,7 +141,7 @@ export { LINT_RULES } from "./lint/rules/index.js";
  * check; compile/validate surfaces those). A `profile` that is no built-in one, a `skip` that names
  * no lint code, or a `ruleset` number no rule can use, is refused as its own error with no rule run
  * (`E_UNKNOWN_PROFILE`, `E_UNKNOWN_LINT_CODE`, `E_RULESET_VALUE`). So is a `plugins` entry that is no element
- * definition (`E_PLUGIN_SHAPE`, at source offset 0). Never throws.
+ * definition, once the plan needs it (`E_PLUGIN_SHAPE`, at source offset 0). Never throws.
  *
  * With `skip`, every other finding stays, though a hint or a fix may differ ({@link LintOptions.skip}).
  * Silence is not a pass for the codes left out, and nothing here says which they were:
@@ -356,7 +356,7 @@ function lintChecked(
     });
     out.coverage = foldCoverage(LINT_RULES, notes, out.coverage.unclassifiedRooms, levels.length || 1);
   }
-  for (const ds of reports.values()) protectFixes(source, plan, ds, carry);
+  for (const ds of reports.values()) protectFixes(source, plan, ds, carry, ir.sheet?.drawingFits);
   // RM1.6b: the ruleset numbers the rules cited name the built-in profile they came from.
   stampRuleProfile(
     out.diagnostics,

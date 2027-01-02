@@ -41,7 +41,7 @@ const changed = (r: ImpactReport, name: string) => r.changed.find((c) => c.name 
 // The widening drill: repro/widen-before.arch → repro/widen-after.arch (`let AW` 4000 → 4500)
 
 const W_BOUNDARY =
-  '"Living" and "Bed" have no wall between them: they meet along 5000 mm on the line x 4500, y 0–5000 with no wall, door or opening anywhere on it, wider than a 900 mm doorway. Through that boundary they are one space that anyone walks through, but no door or opening joins them in the plan, so routes, privacy and enclosure are read as if it were walled.';
+  '"Living" and "Bed" have no wall between them: they meet along 4800 mm on the line x 4500, y 100–4900 with no wall, door or opening anywhere on it, wider than a 900 mm doorway. Through that boundary they are one space that anyone walks through, but no door or opening joins them in the plan, so routes, privacy and enclosure are read as if it were walled.';
 const W_DISCONNECTED = 'Room "Bed" has no door or opening — it can\'t be entered.';
 const W_OUTSIDE =
   'Room "Bed" has 2 m² of its floor outside the building\'s walls, up to 400 mm past their outer face. A room drawn past the outside wall has floor no wall encloses, usually a room resized or moved while its walls stayed put.';

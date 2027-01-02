@@ -1,0 +1,41 @@
+{
+  "name": "archlang-3d",
+  "version": "1.0.0",
+  "description": "ArchLang's 3D preview under its short name. It installs and runs the real package, @chanmeng666/archlang-3d.",
+  "license": "MIT",
+  "author": "Chan Meng (https://archlang.uk)",
+  "homepage": "https://archlang.uk/3d",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ChanMeng666/archlang.git"
+  },
+  "bugs": "https://github.com/ChanMeng666/archlang/issues",
+  "keywords": [
+    "archlang",
+    "floor-plan",
+    "architecture"
+  ],
+  "type": "module",
+  "bin": {
+    "archlang-3d": "cli.js",
+    "archlang3d": "cli.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "import": "./index.js"
+    }
+  },
+  "files": [
+    "cli.js",
+    "index.js",
+    "index.d.ts"
+  ],
+  "dependencies": {
+    "@chanmeng666/archlang-3d": ">=0.23.0 <1",
+    "@chanmeng666/archlang": "^1.90.0"
+  }
+}

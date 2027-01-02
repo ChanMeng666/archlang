@@ -2,7 +2,7 @@
   "name": "@chanmeng666/archlang-mcp",
   "version": "0.2.82",
   "mcpName": "io.github.ChanMeng666/archlang-mcp",
-  "description": "ArchLang turns a short text file into a floor plan with exact sizes, and points out problems such as a room with no way in. Change one number and it redraws.",
+  "description": "ArchLang turns a short text file into a floor plan with exact sizes, and points out problems such as a room with no way in. Change one number and it redraws. ArchLang by Chan Meng (https://archlang.uk).",
   "keywords": [
     "mcp",
     "model-context-protocol",

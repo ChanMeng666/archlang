@@ -377,12 +377,13 @@ describe("off-wall placements (RM9.637)", () => {
 
   it.each([
     ["window", "hinge left", "E_WINDOW_KIND_CLAUSE", "window on w at 50% width 900"],
-    ["door sliding", "hinge left", "E_DOOR_KIND_CLAUSE", "door sliding on w at 50% width 900"],
-    ["door sliding", "open 2", "E_DOOR_OPEN_RANGE", "door sliding on w at 50% width 900 open 1"],
+    ["door sliding", "hinge left", "E_DOOR_KIND_CLAUSE", "door sliding on w at 50% width 1600"],
+    ["door sliding", "open 2", "E_DOOR_OPEN_RANGE", "door sliding on w at 50% width 1600 open 1"],
   ])("keeps comments when fixing %s %s by default", (kind, clause, code, corrected) => {
+    const width = /width \d+/.exec(corrected)![0];
     for (const placement of ["on w at 50%", "at (2500,0)"]) {
       for (const gap of [" ", " # keep me\n  ", " # keep me\r\n  ", "\n  "]) {
-        const src = plan(wall, `${kind} ${placement}${gap}width 900 ${clause}`);
+        const src = plan(wall, `${kind} ${placement}${gap}${width} ${clause}`);
         const ds = compile(src, { noCache: true }).diagnostics;
         expect(ds.map((d) => d.code)).toEqual([code]);
         const fixes = ds[0]!.fixes!;
@@ -438,7 +439,7 @@ describe("off-wall placements (RM9.637)", () => {
   it("only drops the refused clause when reprinting the shared door and window forms", () => {
     for (const [accepted, extra] of [
       ["door pocket on w at 50% width 900", "hinge near start"],
-      ["door sliding on w at 50% width 900", "swing inward"],
+      ["door sliding on w at 50% width 1600", "swing inward"],
       ["door on w at 50% width 900", "lift high 2500"],
       ["window fixed on w at 50% width 900 sill 500 head 1900", "hinge left"],
     ] as const) {
@@ -470,8 +471,8 @@ describe("off-wall placements (RM9.637)", () => {
   it("uses the nearer straight run in preference to the curve's chord, and refuses a slide on the curve", () => {
     const curve = "wall id=w exterior thickness 200 { (0,0) arc (4000,0) radius 2000 cw }";
     const straight = "wall id=y partition thickness 100 { (0,-1000) (4000,-1000) }";
-    const slide = "door sliding at (2000,-400) width 900";
-    paste(plan(curve, straight, slide), "door sliding on y at 50% width 900");
+    const slide = "door sliding at (2000,-400) width 1600";
+    paste(plan(curve, straight, slide), "door sliding on y at 50% width 1600");
     const ds = compile(plan(curve, slide)).diagnostics;
     expect(ds.map((d) => d.code)).toEqual(["W_DOOR_OFF_WALL", "E_DOOR_KIND_CURVED"]);
     expect(ds[0]!.fixes).toBeUndefined();
@@ -677,13 +678,18 @@ describe("off-wall edit boundaries (RM9.637b)", () => {
     // RM9.675 (was ca43ced4). Hint only for the Verge/Edges split between the jambs.
     // RM9.718 (was 7140870e). W_HABITABLE_NO_WINDOW hint only.
     // RM9.952 (was eb58c353): `W_BOUNDARY_NO_WALL` first hint only.
-    "inline:edge-words-as-names": "7227863f7e9d22f7fd8f9a4892a71ea06db15a8738e1827a79a362b570d04c62",
+    // RM9.909 (was 7227863f). W_BOUNDARY_NO_WALL measures to the wall faces.
+    // RM9.905 (was e23b1271): W_HABITABLE_NO_WINDOW hint and JSON fix only.
+    "inline:edge-words-as-names": "46bfb71e52cd7bd3a17f21d6d9f2d9963700ec88cb0d34a8b9394e17505be632",
     // RM9.675 (was b34f089a). Hint only for the Flat/Rise split between the jambs.
     // RM9.718 (was 82c32585). W_HABITABLE_NO_WINDOW hint only.
     // RM9.952 (was f04bf7f6): `W_BOUNDARY_NO_WALL` first hint only.
-    "inline:clause-words-as-names": "bdcd8a0b8ef60cffdb0ead238a95916e922fbbf006414f0a1812a6d29d5da5a6",
+    // RM9.909 (was bdcd8a0b). W_BOUNDARY_NO_WALL measures to the wall faces.
+    // RM9.905 (was 17bb91a8): W_HABITABLE_NO_WINDOW hint and JSON fix only.
+    "inline:clause-words-as-names": "1db60b43f9e30094736cc83f28e10e0a45f28a97d47154f12fe4eb55d6a33d0e",
     // RM9.952 (was 05e5754b): `W_BOUNDARY_NO_WALL` first hint only.
-    "test/fixtures/zones-wings.arch": "f4f1155d9ed13cb3fc7a5d5bfc1b402c83ff02c648d03d028060e16883197d90",
+    // RM9.909 (was f4f1155d). W_BOUNDARY_NO_WALL measures to the wall faces.
+    "test/fixtures/zones-wings.arch": "a10d589e98ea2627500cec70fd398e497bf5294a08a777a0c6e4c2fbb0317359",
     // RM9.675 (was 1d122d51). Hint only for the door at the w3 turn.
     "test/resolve-order/rooms-and-walls-diagnose.arch":
       "c348814ff02474f34154da99746d57d28fdaa105e5ebbc108eec51eba723addb",

@@ -951,6 +951,8 @@ class Chimneys extends Map<Roof["ring"], Chimney[]> {
   readonly atLaps: SlabCuts;
   /** What telling which furniture stands through a roof, or over its wall, may cost (card RM9.982). */
   readonly atPieces = new SlabCuts();
+  /** What reading the sills and boards of thin curved walls against their neighbours may cost (card RM9.1011). */
+  readonly atTrim = new SlabCuts();
   constructor(curveTolMm?: number) {
     super();
     this.atSlab = new SlabCuts(curveTolMm);
@@ -3365,6 +3367,7 @@ function levelNodes(
     },
     (id) => downs.get(id) ?? 0,
     () => capsTooLarge,
+    chimneys.atTrim,
   );
   // Each opening's result carries its own count of them, to its own nodes below.
   capsTooLarge = 0;

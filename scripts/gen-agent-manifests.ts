@@ -136,9 +136,18 @@ export function skillNames(): string[] {
     .filter((d) => existsSync(join(ROOT, "skills", d, "SKILL.md")));
 }
 
-/** The description every non-Claude manifest shares. */
+/** The description the portable manifest carries, and the Cursor files build on. */
 const DESCRIPTION =
   "ArchLang: write floor plans as code, compiled and checked by a deterministic compiler. Skills to author, edit, review and export .arch plans through the archlang CLI, and the ArchLang MCP server.";
+
+/**
+ * The Cursor files' description: the same, opening with the public byline (`site-shared/identity.json`).
+ * `plugins/archlang/plugin.json` keeps {@link DESCRIPTION}.
+ */
+const CURSOR_DESCRIPTION = DESCRIPTION.replace(/^ArchLang:/, () => {
+  const { text, url } = JSON.parse(read("site-shared/identity.json")).byline as { text: string; url: string };
+  return `${text} (${url}):`;
+});
 
 /** Identity fields shared by every manifest, from the one hand-written plugin manifest. */
 function identity() {
@@ -242,15 +251,15 @@ export function cursorMarketplace(): string {
   return json({
     name,
     owner: { name: author.name },
-    metadata: { description: DESCRIPTION },
-    plugins: [{ name, source: CURSOR_ROOT, description: DESCRIPTION }],
+    metadata: { description: CURSOR_DESCRIPTION },
+    plugins: [{ name, source: CURSOR_ROOT, description: CURSOR_DESCRIPTION }],
   });
 }
 
 /** `.cursor-plugin/plugin.json`: only `name` is required; `skills/` is discovered by default. */
 export function cursorManifest(): string {
-  const { name, description, author, homepage, repository, license, keywords } = identity();
-  return json({ name, description, author, homepage, repository, license, keywords });
+  const { name, author, homepage, repository, license, keywords } = identity();
+  return json({ name, description: CURSOR_DESCRIPTION, author, homepage, repository, license, keywords });
 }
 
 /**

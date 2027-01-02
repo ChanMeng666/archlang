@@ -51,7 +51,7 @@ describe("W_BOUNDARY_NO_WALL", () => {
     const [d, ...rest] = only(LIVING_OVER(""), "W_BOUNDARY_NO_WALL");
     expect(rest).toEqual([]);
     expect(d!.message).toMatch(
-      /^"Upper" and "Lower" have no wall between them: they meet along 6000 mm on the line y 4000, x 0–6000 with no wall, door or opening anywhere on it, wider than a 900 mm doorway\./,
+      /^"Upper" and "Lower" have no wall between them: they meet along 5800 mm on the line y 4000, x 100–5900 with no wall, door or opening anywhere on it, wider than a 900 mm doorway\./,
     );
     expect(d!.message).not.toMatch(/r_a|r_b/);
     expect(d!.hints!.join(" ")).toContain("`wall partition thickness 100 { (0,4000) (6000,4000) }`");
@@ -65,14 +65,19 @@ describe("W_BOUNDARY_NO_WALL", () => {
   });
 
   it("measures the longest open stretch against maxBoundaryGapMm: 900 is silent, 950 fires", () => {
-    // A partition from x 0 leaves the stretch x L–6000 open.
+    // The wall at x 6000 has its inner face at x 5900.
     const upTo = (x: number): string => `  wall id=p partition thickness 100 { (0,4000) (${x},4000) }\n`;
     expect(codesOf(LIVING_OVER(upTo(5100)))).not.toContain("W_BOUNDARY_NO_WALL");
-    const [d] = only(LIVING_OVER(upTo(5050)), "W_BOUNDARY_NO_WALL");
+    expect(codesOf(LIVING_OVER(upTo(5050)))).not.toContain("W_BOUNDARY_NO_WALL");
+    expect(codesOf(LIVING_OVER(upTo(5000)))).not.toContain("W_BOUNDARY_NO_WALL");
+    const [d] = only(LIVING_OVER(upTo(4950)), "W_BOUNDARY_NO_WALL");
     expect(d!.message).toMatch(
-      /^The boundary between "Upper" and "Lower" is open for 950 mm \(y 4000, x 5050–6000\), wider than a 900 mm doorway: they meet along 6000 mm on the line y 4000, x 0–6000, and that stretch has no wall, door or opening\. Through that stretch they are one space that anyone walks through, but no door or opening joins them/,
+      /^The boundary between "Upper" and "Lower" is open for 950 mm \(y 4000, x 4950–5900\), wider than a 900 mm doorway: they meet along 6000 mm on the line y 4000, x 0–6000, and that stretch has no wall, door or opening\. Through that stretch they are one space that anyone walks through, but no door or opening joins them/,
     );
     expect(codesOf(LIVING_OVER(upTo(5050)), { ruleset: { maxBoundaryGapMm: 950 } })).not.toContain(
+      "W_BOUNDARY_NO_WALL",
+    );
+    expect(codesOf(LIVING_OVER(upTo(4950)), { ruleset: { maxBoundaryGapMm: 950 } })).not.toContain(
       "W_BOUNDARY_NO_WALL",
     );
   });
@@ -157,7 +162,7 @@ ${wall}`);
   room at (3000,3000) size 3000x3000 label "Corner" uses bedroom`);
     const ds = only(src, "W_BOUNDARY_NO_WALL");
     expect(ds).toHaveLength(1);
-    expect(ds[0]!.message).toContain("they meet along 3000 mm");
+    expect(ds[0]!.message).toContain("they meet along 2900 mm");
   });
 });
 
@@ -438,7 +443,7 @@ room at (0,0) size 6000x4000 label "Study" uses office
 room at (0,4000) size 6000x3000 label "Bedroom" uses bedroom`);
     const [d] = only(src, "W_BOUNDARY_NO_WALL");
     expect(d!.message).toBe(
-      'The boundary between "Study" and "Bedroom" is open for 2500 mm (y 4000, x 3500–6000), wider than a 900 mm doorway: they meet along 6000 mm on the line y 4000, x 0–6000, and that stretch has no wall, door or opening. A door or opening on the run joins them, but through that stretch they are one space, so privacy and enclosure are read as if it were walled.',
+      'The boundary between "Study" and "Bedroom" is open for 2400 mm (y 4000, x 3500–5900), wider than a 900 mm doorway: they meet along 6000 mm on the line y 4000, x 0–6000, and that stretch has no wall, door or opening. A door or opening on the run joins them, but through that stretch they are one space, so privacy and enclosure are read as if it were walled.',
     );
     expect(d!.message).not.toContain("no door or opening joins them");
   });

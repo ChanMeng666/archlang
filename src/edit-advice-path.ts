@@ -6,4 +6,4 @@
  *
  * `dist/edit-advice-path.js` holds no code and is left out of the npm tarball (`files` in package.json).
  */
-export { EDIT_ADVICE } from "./publish-fixes.js";
+export { EDIT_ADVICE, onFittedSheet } from "./publish-fixes.js";

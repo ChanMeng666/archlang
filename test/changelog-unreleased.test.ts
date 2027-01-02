@@ -1,8 +1,13 @@
 /** CHANGELOG placement, preservation of released lines and absolute links in new entries. */
 
+import { spawnSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
-import { changelogVerdict, checkChangelogDiff } from "../scripts/check-changelog-unreleased.mjs";
+import { changelogVerdict, checkChangelogDiff, newestSectionLinks } from "../scripts/check-changelog-unreleased.mjs";
+import { REPO_ROOT } from "./helpers/corpus.js";
+import { withTmpDir } from "./helpers/tmp.js";
 
 /**
  * `scripts/check-changelog-unreleased.mjs` (CI, every pull request): a PR's CHANGELOG lines land
@@ -124,6 +129,74 @@ describe("check-changelog-unreleased", () => {
     expect(violations[0]).toContain("CHANGELOG.md:8");
     expect(violations[0]).toContain("blob/main/docs/testing.md");
   });
+
+  it("this repository's newest section has no relative link, whichever change brought it (TR62)", () => {
+    expect(newestSectionLinks(readFileSync(join(REPO_ROOT, "CHANGELOG.md"), "utf8"))).toEqual([]);
+  });
+
+  it("reads the newest section with an entry, and no older one (TR62)", () => {
+    const doc = (unreleased: string, newest: string) =>
+      `# Changelog\n\nSee [semver](semver.md).\n\n## [Unreleased]\n${unreleased}\n` +
+      `## [1.58.0] - 2026-12-01\n\n### Fixed\n\n${newest}\n\n## [1.57.0] - 2026-11-06\n\n- [old](old.md)\n`;
+    const bad = "- a [guide](docs/testing.md), and\n  `[code](a.md)`";
+    const good = "- a [guide](https://archlang.uk/)";
+    const said = newestSectionLinks(doc(`\n### Added\n\n${bad}\n`, bad));
+    expect(said).toHaveLength(1);
+    expect(said[0]).toMatch(/^CHANGELOG\.md:9: relative link .*blob\/main\/docs\/testing\.md$/);
+    expect(newestSectionLinks(doc(`\n${good}\n`, bad))).toEqual([]);
+    // A release PR moves every entry under its own heading: that section is then the newest with one.
+    for (const empty of ["", "\n### Added\n"]) {
+      expect(newestSectionLinks(doc(empty, bad))[0]).toMatch(/^CHANGELOG\.md:1[1-4]: /);
+      expect(newestSectionLinks(doc(empty, good).replaceAll("\n", "\r\n"))).toEqual([]);
+    }
+  });
+
+  it("a `## ` inside a code block is no heading (TR62)", () => {
+    for (const [open, close] of [
+      ["```md", "```"],
+      ["~~~", "~~~"],
+    ] as const) {
+      const block = [open, "## [1.2.3]", "## Sample", "[code](a.md)", close];
+      const text = [
+        "## [Unreleased]",
+        "",
+        ...block,
+        "",
+        "- [guide](docs/testing.md)",
+        "",
+        "## [1.58.0]",
+        "- [x](x.md)",
+      ];
+      const said = newestSectionLinks(text.join("\n"));
+      expect(said).toHaveLength(1);
+      expect(said[0]).toMatch(/^CHANGELOG\.md:9: /);
+      // In a diff too: what follows the block is still under [Unreleased], and the sample makes no release.
+      const added = [...block, "- after the block"].map((t): [string, string] => ["+", t]);
+      const tail: [string, string][] = [
+        [" ", "## [1.57.0] - 2026-11-06"],
+        [" ", "- shipped"],
+      ];
+      expect(checkChangelogDiff(diff([...HEAD, ...added, ...tail]))).toEqual({ release: false, violations: [] });
+      const gone = added.map(([, t]): [string, string] => ["-", t]);
+      expect(checkChangelogDiff(diff([...HEAD, ...gone, ...tail])).violations).toEqual([]);
+      // A block left open does not unlock the released sections below it.
+      const late: [string, string][] = [["+", open], ...tail, ["+", "- late"], ["-", "- lost"]];
+      expect(checkChangelogDiff(diff([...HEAD, ...late])).violations).toHaveLength(2);
+    }
+  });
+
+  it("`--links` reads the working tree and fails on a link (TR62)", async () => {
+    await withTmpDir((cwd) => {
+      const run = (link: string) => {
+        writeFileSync(join(cwd, "CHANGELOG.md"), `# Changelog\n\n## [Unreleased]\n\n- [x](${link})\n`);
+        const script = join(REPO_ROOT, "scripts/check-changelog-unreleased.mjs");
+        return spawnSync(process.execPath, [script, "--links"], { cwd, encoding: "utf8" });
+      };
+      const red = run("docs/testing.md");
+      expect([red.status, red.stderr]).toEqual([1, expect.stringContaining("CHANGELOG.md:5: relative link")]);
+      expect(run("https://archlang.uk/").status).toBe(0);
+    });
+  }, 30_000);
 
   it("keeps a backslash literal at the end of a code span", () => {
     const code = diff([...HEAD, ["+", "`[sample](ignored.md) dir\\`"]]);

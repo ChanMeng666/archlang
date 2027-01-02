@@ -142,7 +142,7 @@ const BASELINE: [string, string, string][] = [
   [
     WHOLE.of("examples/clinic.arch"),
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was c23e64a1)
-    "7b3e95106ff67570b2ab399073f9b4857a497b397b93b0dbab769f560b753571",
+    "5fd9b2083e47b24dcaca9b1b21bb16d1083c18e97c7659642ad8fe98dc075515", // RM9.949 (was 7b3e9510)
     "examples/clinic.arch",
   ],
   [
@@ -158,7 +158,7 @@ const BASELINE: [string, string, string][] = [
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was e466b6cb)
     // SR7.74h: courtyard-family's patio 500 mm deeper, pergola 2800x2000, fire pit and chairs moved west (was 3ae32a8b); SR7.74a: courtyard-family's garden pieces moved off the overall chain (pergola 3000x2000) (was 08675f4d); CV11-examples (was 5dc7f53b): example source edited (hob landings added)
     // RM9.347: courtyard-family bedroom window moved along the wall (was 73830c8e).
-    "b4cbae409f8519829a7b797b4b0d0b4c9ed7a2bc763dbe68625466253d113f0a",
+    "2f4705deb686b4bff621637a3f25a4386c527333962fdae34fe38891596d61b8", // RM9.949 (was b4cbae40)
     "examples/courtyard-family.arch",
   ],
   [
@@ -202,7 +202,7 @@ const BASELINE: [string, string, string][] = [
     WHOLE.of("examples/hexagon-pavilion.arch"),
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 5358bb59)
     // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2e6ebd8c). CV13 (was 49686f4f): example source edited (chairs added)
-    "485fd1bc16264262d3c05a57b645325d47d4174ea51f0ab5422562b46577f8d4",
+    "96f07ac138d1cbd971aa0df458910772789ba18e742d9e653af98486f89bc6cb", // RM9.949 (was 485fd1bc)
     "examples/hexagon-pavilion.arch",
   ],
   [
@@ -210,7 +210,8 @@ const BASELINE: [string, string, string][] = [
     // CO.1: the parse holds the 3 `size` clauses the example now writes; without them, offsets mapped back, it is the parse pinned here (was db3a5d1e)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 664292dc)
     // RM1.5b: hillside-villa writes its garage door `at 2800`, was 2750: the same place (was 924a6a28). SR7.73: lounger drawn along its length (was 95c0d952); CV14: example source edited (stairwell void added) (was b122bb73); CV11-examples (was 4b224a4d): example source edited (hob landings added)
-    "a907639c44860ea6d78517f9bf66083333447a9e0028440e6fd56c9ad4a54d9b",
+    // RM9.936 (RM-D487, was a907639c): hillside-villa's garage is 200 mm short of two bays and says `expect`.
+    "963a206bf79e7af779c6ab841a466c45efc48fc1ba48049db70ddef98e981b1a",
     "examples/hillside-villa.arch",
   ],
   [
@@ -319,7 +320,7 @@ const BASELINE: [string, string, string][] = [
     WHOLE.of("examples/sheet-notes.arch"),
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was bc6256ca)
     // parse retains the revised window-width note (was afd2570d)
-    "eebbd9ac71949d2ad54f384d589bf1fad876635129a692c9af67f3f912e20be5",
+    "e4eeb78bfeb99c56f55721862f01aede519a7bacac5574c45e396d3e5767a6e3", // RM9.949 (was eebbd9ac)
     "examples/sheet-notes.arch",
   ],
   [
@@ -332,7 +333,7 @@ const BASELINE: [string, string, string][] = [
     WHOLE.of("examples/showcase/city-apartment.arch"),
     // folding_screen footprint was transposed (SR2b review): `rotate 90` added (was a0939d8c)
     // RM9.438: example source edited (was 7d437fb1). SR7.1a: `dims auto walls`, with the overall dims and the south jamb chain kept by hand; balcony pieces moved south (was 0b6972b7); CV11 examples step 2 (hob landings): a 400 mm counter between the stove and the oven; the oven and microwave 400 mm along the run (was 9942236e); review of #1279 (MINOR-1): a blank line and a comment before the landing counter(s) written last, so the AST spans after them shift (the parse digest only; SVG, describe and lint byte-identical) (was edf96cc2)
-    "6000dca9049c00363049ba869680849f93a4cd12a69e5f29c796dc270f7da5c8",
+    "2d50a5a9db6379b7d12fbc8eb968a6dca2e8962a9931e116a9dc68fb762429f5", // RM9.949 (was 6000dca9)
     "examples/showcase/city-apartment.arch",
   ],
   [
@@ -417,13 +418,13 @@ const BASELINE: [string, string, string][] = [
     // CO.1: the parse holds the `size` clause the example now writes; without them, offsets mapped back, it is the parse pinned here (was 03e2e2c2)
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was d73f013d)
     // SR7.74a: garden-courtyard's raised bed and slide moved off the overall chain (slide turned) (was 1346c233); CV13 (was ad0129d5): example source edited (chairs added)
-    "65a3eef87cda5454a616ab6810a5fd948ab1cf3a78eae1cb09b259ebe1ee510d",
+    "f54052ea5a133449d1737e3375a0355a64e67e3159830aff10f17b448790418e", // RM9.949 (was 65a3eef8)
     "examples/showcase/garden-courtyard.arch",
   ],
   [
     WHOLE.of("examples/showcase/health-centre.arch"),
     // SR7.1a: `dims auto all` replaces the hand dims; two west trees smaller and moved clear of the chains (was fc2a34c6)
-    "c0f6bbdac1ac32d798cd20150362cacbeee515dab1a612ac342d7f39e547ba15",
+    "22fb453d7b0ddbab91df67a0b3465e9bdcdb672c407cd0e867b44847c0697f55", // RM9.949 (was c0f6bbda)
     "examples/showcase/health-centre.arch",
   ],
   [
@@ -462,13 +463,13 @@ const BASELINE: [string, string, string][] = [
   [
     WHOLE.of("examples/showcase/renovation.arch"),
     // RM9.438: example source edited (was 4d5ff4ea). SR7.1a: `dims auto all` replaces the hand dims (was 222ed784); SR7.32 (was c974441e); CV11 examples step 2 (hob landings): a 600 mm fridge and sink (were 700), a 400 mm counter either side of the stove (was 27366e9b); review of #1279 (MINOR-1): a blank line and a comment before the landing counter(s) written last, so the AST spans after them shift (the parse digest only; SVG, describe and lint byte-identical) (was 54fb91d9)
-    "4e959f8864dbd2d8d1daefb69dd4455edff83d26edad1e79363764533825a97d",
+    "b5be6846401a98231ef53b9d1f9626427c1a5ae2493ba5497bab26f09afc99de", // RM9.949 (was 4e959f88)
     "examples/showcase/renovation.arch",
   ],
   [
     WHOLE.of("examples/showcase/riverside-house.arch"),
     // SR7.1a review of the dims auto showcase: the car 150 mm west in its drive, off the site line (was f34b5322); SR7.1a: `dims auto all` replaces the hand dims; sections A and B lengthened; car, gate, two trees and the dining set moved (was 83ab4e10); review of #1152: two stools on the hob-free half of the island (were three, one across from the hob); dims comment made exact (was a183eaa1); SR7.73: lounger drawn along its length; the kitchen cooks on an `island` where a `bar_counter` stood in, its wall hob and hood gone; dims comment corrected (was d0bc742d)
-    "7113886804e23b0117584c0ae0aa46503bee6dd61394cf4d562147a4ffe92bd0",
+    "7ee57aaa4a2d253b3c313f0851f16ec2b8ee73db523bad0efa4a9d7667ff8394", // RM9.949 (was 71138868)
     "examples/showcase/riverside-house.arch",
   ],
   [
@@ -481,7 +482,7 @@ const BASELINE: [string, string, string][] = [
   [
     WHOLE.of("examples/showcase/studio-office.arch"),
     // RM9.469: rack, two pods, one WC moved off columns (was ab2f77b7). SR7.1a: `dims auto all` on A2 landscape (was A3) replaces the hand dims; its W_DRAWING_OVERFLOW is gone (was 3942510f)
-    "5c6798d92c2a370c5cdf4662a9f9c9d85f1f45d1e516c4271530eba8de95ea76",
+    "4068a3ca70f3cfacb5ed1ed9582b5809988210819c93958525173ff3cd8caeb1", // RM9.949 (was 5c6798d9)
     "examples/showcase/studio-office.arch",
   ],
   [
@@ -513,7 +514,7 @@ const BASELINE: [string, string, string][] = [
     WHOLE.of("examples/townhouse.arch"),
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 355d36bd)
     // CV13 (was 15248124): example source edited (chairs added); CV08 (was fe053841): example source edited (sofa turned to face the room); CV14: example source edited (stairwell void added) (was b1a3d925); CV11-examples (was 2a4a5862): example source edited (hob landings added)
-    "9e5d64a8cd5ccc2a718a36deac5de8c926a0ca8ee8713cd470aa48f40ba22c58",
+    "6b40a681c768146d4f6d7016b91ace4ff4eda91a5bc05364f34c762f87888a54", // RM9.949 (was 9e5d64a8)
     "examples/townhouse.arch",
   ],
   [

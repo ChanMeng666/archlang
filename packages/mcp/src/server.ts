@@ -14,12 +14,13 @@
  * transport. The tools themselves live in `tools.ts`, which the hosted HTTP Worker
  * (`packages/mcp-worker`) registers too.
  */
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import type { Readable, Writable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { isEntry } from "./entry.js";
 import {
   INSTRUCTIONS,
   JSON_PAGES_NEED_NEWER_CORE,
@@ -162,15 +163,5 @@ async function main(): Promise<void> {
   await createServer().connect(stdioTransport());
 }
 
-// Run only when executed directly as the bin — not when imported by a test.
-// realpath both sides so a `node_modules/.bin` symlink still matches.
-const invokedDirectly = (() => {
-  try {
-    return (
-      process.argv[1] !== undefined && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
-    );
-  } catch {
-    return false;
-  }
-})();
-if (invokedDirectly) void main();
+// Run only as the process's own script (the bin, or the short name's), not when imported.
+if (isEntry(process.argv[1], fileURLToPath(import.meta.url))) void main();

@@ -37,6 +37,18 @@ const MAX_ENTRIES = 100_000;
 /** How far up a chain of prototypes a member is looked for: a proxy can make the chain endless. */
 const MAX_PROTOTYPES = 64;
 
+/** The other functions a definition may have, which the core calls wherever one is given. */
+const HOOKS = [
+  "contextual",
+  "settle",
+  "yieldsWalls",
+  "yieldsElements",
+  "rewall",
+  "nameOf",
+  "cadPart",
+  "annotationFootprint",
+] as const;
+
 const HINT = `Write each entry as \`{ kind, keyword, ${ELEMENT_METHODS.join(", ")} }\`: two strings, then functions. \`registerElement(def)\` checks one.`;
 const SPREAD = "Spread the inner array: `plugins: [...defs]`.";
 
@@ -95,7 +107,12 @@ export const pluginFaultOf = (e: unknown): Diagnostic | undefined =>
 export function checkedOptions<O extends { plugins?: ElementDef[] | undefined }>(opts: O, strict = false): O {
   const list = pluginList(opts.plugins);
   if (list && strict) list.ignorable = false;
-  return list && list.defs !== opts.plugins ? { ...opts, plugins: list.defs } : opts;
+  if (!list || list.defs === opts.plugins) return opts;
+  // `for…in`, not a spread: an option may be inherited.
+  const copy = {} as O;
+  for (const k in opts) if (k !== "plugins") copy[k] = opts[k];
+  copy.plugins = list.defs;
+  return copy;
 }
 
 /** May a result made with this list be kept by the identity of its definitions? Not when one of them is wrong,
@@ -195,11 +212,11 @@ function entryAt(given: readonly unknown[], i: number): PluginEntry {
     else if (!unread.has(k)) wrong.push(`its \`${k}\` is ${sortOf(value)}, not a function`);
     own.set(k, missing);
   }
-  for (const k of OPTIONAL_METHODS) {
+  for (const k of [...OPTIONAL_METHODS, ...HOOKS]) {
     const value = read(k);
-    // An empty value stands for none, as it always has; what reads the other two reports them itself.
+    // An empty value stands for none, as it always has; what reads `transform` and `reads` reports them itself.
     if (unread.has(k)) own.set(k, missing);
-    else if (value && typeof value !== "function" && (k === "measures" || k === "drawCost")) {
+    else if (value && typeof value !== "function" && k !== "transform" && k !== "reads") {
       wrong.push(`its \`${k}\` is ${sortOf(value)}, not a function`);
       own.set(k, missing);
     }
@@ -234,13 +251,17 @@ function namesOf(v: object): string[] {
 /** Is `value` what a data property of `v`, or of what it inherits from, holds (or is there none), so that the next
  *  read is the same? */
 function isPlain(v: object, k: string, value: unknown): boolean {
-  let o: object | null = v;
-  for (let n = 0; o && n < MAX_PROTOTYPES; n++) {
-    const own = Object.getOwnPropertyDescriptor(o, k);
-    if (own) return "value" in own && own.value === value;
-    o = Object.getPrototypeOf(o);
+  try {
+    let o: object | null = v;
+    for (let n = 0; o && n < MAX_PROTOTYPES; n++) {
+      const own = Object.getOwnPropertyDescriptor(o, k);
+      if (own) return "value" in own && own.value === value;
+      o = Object.getPrototypeOf(o);
+    }
+    return !o && value === undefined;
+  } catch {
+    return false; // A proxy may refuse to say. What was read still stands.
   }
-  return !o && value === undefined;
 }
 
 /**
@@ -272,10 +293,7 @@ export function withPluginInput<T extends { diagnostics: Diagnostic[] }>(
       if (wrong.length > MAX_REFUSED || (list.cut && wrong.length === MAX_REFUSED))
         refused[refused.length - 1]!.message += " Others after it may be wrong too.";
       try {
-        return runWith(
-          entries.filter((e) => !found.has(e) && !e.fatal).map((e) => e.def),
-          refused,
-        );
+        return runWith(list.option ? [] : entries.filter((e) => !found.has(e) && !e.fatal).map((e) => e.def), refused);
       } catch (e) {
         if (e instanceof StepLimitSignal) throw e;
         // Without any plugin nothing of theirs can throw.

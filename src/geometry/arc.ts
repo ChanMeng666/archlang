@@ -184,8 +184,8 @@ export function smallestSpanningRadius(
  * (by up to ~5e-4 mm on the chords measured) and, for `major`, a 25-chord "semicircle".
  * A lattice tie between values that carry more decimals is only a tie at 0.001 mm, so it
  * keeps the float construction below. Off the tie the chord stays `Math.hypot`, byte-for-byte the construction
- * every accepted arc had before (`describe()` prints `bbox_outer` unrounded, so even a
- * one-ulp change of chord would move it). An accepted near-tie whose float half-chord
+ * every accepted arc had before (`describe()` prints an arc's centre and sweep unrounded, so
+ * even a one-ulp change of chord would move them). An accepted near-tie whose float half-chord
  * still exceeds `r` (a value off the lattice, or a `hypot` that over-rounds) is caught by
  * the clamps below: `h` floors at 0 and `asin` at 1, so it builds the semicircle, never NaN.
  */

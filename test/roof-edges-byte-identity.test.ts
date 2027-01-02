@@ -85,7 +85,9 @@ const BASELINE: [string, string][] = WHOLE.digestFirst([
   // RM9.675 (was 5c1596b3). Hint only for the Verge/Edges split between the jambs.
   // RM9.718 (was f5394147). W_HABITABLE_NO_WINDOW hint only.
   // RM9.952 (was b4bea3da): `W_BOUNDARY_NO_WALL` first hint only.
-  ["inline:edge-words-as-names", "6cdbb578f401693a907b1ab243392da1b5f71f236e84a28069697329bba7ef55"],
+  // RM9.909 (was 6cdbb578). W_BOUNDARY_NO_WALL measures to the wall faces.
+  // RM9.905 (was a3fd31a1): W_HABITABLE_NO_WINDOW hint and JSON fix only.
+  ["inline:edge-words-as-names", "dc258a5e9367521b007991d696826653e6063792a0451bb07b0c36842f738895"],
   ["inline:malformed-polygon-roof", "0ba7ac9520c0538791f1ada59975a6ffa60a0f56600db556dec8e47617a0967d"],
   ["inline:edges-reassigned-after-roof", "e8c0df8662be99885eecfd517004d11f92da09f79aca00df469af5637acf21dd"],
   ["inline:edges-called-after-roof", "a7f4067e0f25f67889e29655a1b60749c33a9b6a0933c4423644a4ce228bd150"],

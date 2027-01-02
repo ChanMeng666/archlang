@@ -223,6 +223,8 @@ export const GAP_REPORTS: Readonly<Record<string, readonly string[]>> = {
   ],
   "hillside-villa.arch": [
     "1 level",
+    // RM9.936 (RM-D487): the garage says `expect`.
+    "1 extension",
     "1 stair",
     "1 zone",
     "2 level",

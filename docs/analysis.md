@@ -79,7 +79,7 @@ matter — run it yourself for the full object):
 | Field | Meaning |
 |-------|---------|
 | `caption` | one deterministic sentence summarising the whole plan (room count, total area, the rooms and their areas, door/window counts, entrance) — **always present**, composed only from the fields above so it never diverges from them. On two or more storeys it leads with the building's level count, rooms and `totals.floor_area_all_levels_m2`, then the storey's own figures under its level ([Levels](#levels--one-storeys-facts-at-a-time-v121)) |
-| `bbox` | overall extent on wall **centerlines** — the coordinate space the source is written in (room `at`/`size`, wall points), so this is the number to compute *with* |
+| `bbox` | overall extent on wall **centerlines** — the coordinate space the source is written in (room `at`/`size`, wall points), so this is the number to compute *with*. Rounded to 0.01 mm, as are `bbox_outer` and the `w` and `h` of `lot_bbox`; coordinates are not rounded |
 | `bbox_outer` | Overall extent of room rectangles and **outer wall faces**. Use this figure to quote the building's size. The outer width of `examples/materials.arch` is 16,215 mm. Where two straight wall ends form a mitre or bevel, the measurement follows the drawn corner. Straight ends that nothing meets stop at their last point. Oblique bends within one wall and curved ends (measured without caps) can differ from the drawn outline. A thickness change along a shared measured face stops at the written joint. At T joints, junctions of three or more ends, in-line centreline walls and walls too short for a mitre, the square caps match the drawing but can differ from `dims auto`. |
 | `rooms[].uses` | the room's [`uses` tags](language-reference.md#room) (or the inferred kind when none were authored) |
 | `rooms[].area_m2` | floor area in m², rounded to 2 dp — `w × h` for a rectangle, the exact **shoelace** area of the ring for a [polygon room](language-reference.md#polygonal-rooms-v123). A room is drawn on wall **centrelines**, so this runs to the middle of every wall round it |
@@ -350,7 +350,7 @@ openings) and walks it from the exterior. For the studio:
 | `open_runs_omitted` | **Present only when the storey's demolished walls were too many to read**, so which rooms they leave joined is not known: `"budget"` for the storey's own step budget, `"plan-budget"` for its share of the total across storeys (16,041,000 steps, in equal parts). `rooms` is then empty, `circulation` is `null`, `--overlay circulation` draws one line that says so in place of the walks, and the storey's `syntax` is `{ "omitted": "budget" }`; `edges` holds the doors and openings only. `lint` files a [coverage skip](#coverage-what-lint-did-not-check) and reports no room as cut off, a brief's `reachable` and an unmet `adjacency` there are `E_INTENT_UNMEASURED`, and `validate --graph` lists the pair under `unread_connections`, not as missing |
 | `edges[].leaves` | both ids of a **pair of leaves** written as two `door`s: two hinged doors on one straight run of wall (points of the wall where it does not turn may lie on it), each hinged on its outer jamb and closing onto the same point, joining the same two spaces and opening onto the same balcony or none. They are one doorway, so one edge and at most one entrance, read as a `door double` of the same span is, except that the walk always looks across both leaves; at a `door double` it looks past the middle only where furniture leaves less than one leaf's width of it, so a piece put before the middle can shorten a walk by up to about the width of a leaf. Either way furniture before one leaf leaves the other to walk through; `doorId` is the leaf written first. Leaves a millimetre apart, or hinged on the shared jamb, are two doors. `doors[]` still lists both |
 | `edges[].nominalWidth` | the connector's drawn width; of a pair of leaves, both widths together |
-| `edges[].estimatedClearWidth` | the connector's width before accounting for columns or furniture. A door loses about 60 mm to its leaf and stop, measured on one leaf of a `double` door, the moving panel of a `glazed_sliding` door or the wider leaf of a pair. An `opening` keeps its full width |
+| `edges[].estimatedClearWidth` | the connector's width before accounting for columns or furniture. A door loses about 60 mm to its leaf and stop, measured on one leaf of a `double` door, the moving panel of a `sliding` or `glazed_sliding` door or the wider leaf of a pair. An `opening` keeps its full width |
 | `edges[].exterior` | whether this connector reaches the outside. When true, the first end of the edge is the outside. See below for how to read `"exterior"` in the door and opening lists. |
 | `edges[].straddles` | as `doors[].straddles` |
 | `edges[].onto` | `"water"` when the connector opens onto an `outdoor water` surface and onto no walkable one drawn over it (a `deck` or `paving` bridge keeps it a way out): nobody walks in or out there, so its outside end is `""`, `exterior` is `false`, and it is no entrance and joins nothing. Which ground can be walked on is a property of the kind (every kind but `water`), and the topmost surface at the door decides: the last one drawn there, so a pond drawn inside a lawn is water at its door and a deck drawn over the pond is walked on. `doors[].between` still names `exterior` (the side with no room). Plan JSON's output-only `edges` leave the door out, as they do every connector that joins nothing, and `input_graph` and Plan JSON's own reachability check count it as no way in. **Present only then** |
@@ -486,7 +486,7 @@ reachable does not change; `access.entrances` still lists the balcony door.)
 
 The entrance search starts at the centre of the doorway and works outwards.
 It keeps the nearest start on each separate patch of floor, including ties.
-At a `glazed_sliding` entrance it checks the whole doorway and caps the width at
+At a `sliding` or `glazed_sliding` entrance it checks the whole doorway and caps the width at
 one leaf's clearance. The search uses bounded work, and so does measuring what furniture leaves of the
 doors from outside, in one count for all storeys. An incomplete search gives `null` for circulation.
 
@@ -2642,7 +2642,7 @@ Held (2):
   wall p stayed at x 4000 while a.right / b.left moved to x 4500 (500 mm)
   wall shell stayed at x 8000 while b.right moved to x 8500 (500 mm)
 Broke (3):
-  W_BOUNDARY_NO_WALL on b: "Living" and "Bed" have no wall between them: …
+  W_BOUNDARY_NO_WALL on b: "Living" and "Bed" have no wall between them: they meet along 4800 mm …
   W_ROOM_DISCONNECTED on b: Room "Bed" has no door or opening — it can't be entered.
   W_ROOM_OUTSIDE_SHELL on b: Room "Bed" has 2 m² of its floor outside the building's walls, …
 Healed (0): none
@@ -2945,10 +2945,12 @@ door and the only way in reads as the balcony. It reports; it does not read the 
 
 The enclosure rules compare the rooms with the walls. `W_BOUNDARY_NO_WALL` fires when two
 rooms share an edge and more than a doorway's width of it (900 mm) has no wall, door, cased
-opening or fixed counter on it, measured to where the room edges end (the centreline of a wall
-the rooms are drawn to, not its face); two rooms that are each kitchen, dining or living are an
-open-plan pair and are exempt. An outlined counter closes only the stretches where it crosses
-the shared edge. The pairs are compared in source order under a count of the
+opening or fixed counter on it. The clear width ends at the wall face, including where
+a partition turns along the shared edge or meets a curved end wall. With only end walls,
+the rooms still have no wall between them. The suggested partition reaches the wall
+centreline so rounding cannot leave a sliver open. Two rooms that are each kitchen,
+dining or living are an open-plan pair and are exempt. An outlined counter closes only
+the stretches where it crosses the shared edge. The pairs are compared in source order under a count of the
 storey's own (the evaluator's 5,000,000 steps); past it, which hundreds of rooms that overlap
 one another reach, or a storey whose walls, openings and furniture cost that much to index, the
 warnings already found stand and the pairs left are not judged: the coverage report records
@@ -3318,8 +3320,9 @@ archlang validate plan.arch --severity error --json                      # only 
 
 > **A display filter never changes gating.** `--code` and `--severity` (like `describe`'s
 > `--select` / `--room`) filter what is *shown*; `ok` and the exit code are always computed
-> from the **unfiltered** diagnostic set, and a narrowed result marks itself with
-> `filtered: true` and a `total_diagnostics` count. Reading less can never make a broken
+> from the **unfiltered** diagnostic set. A result narrowed by `--code` or `--severity` carries
+> `filtered: true` and a `total_diagnostics` count, one narrowed by `--room`, `--zone` or `--level` carries
+> `filtered: true`, and `--select` prints the keys you named with `ok`, `plan`, `units` and `diagnostics`, with no mark. Reading less can never make a broken
 > plan look sound.
 
 ### The summary line
@@ -3745,6 +3748,9 @@ row. In a name with `带` ("with") or `连` ("joined to") the room stands before
 word, so `主卧带露台` and `客厅连露台` are indoors. With `的` it stands after: `带泳池的露台` is a
 terrace, and `带露台的主卧` a bedroom. `热带庭院` is a tropical courtyard, where `热带` is one word, as
 `绿化带` is in `绿化带庭院`.
+An English name with `with`, `without`, `w/` or `w/o` in it is outdoors only when it is so both as a whole and up
+to that word: `Bedroom with balcony` is a bedroom, `Terrace with garden` a terrace, and `Garden with shed` and
+`Terrace with glass roof` are indoors. `with no roof` and `without roof` leave the rest of the name to be read.
 A roof in the name, as in `带顶的露台` or `天井带玻璃顶`, makes the place indoors.
 An English name from the list keeps its reading in the other rows when it is qualified: `Enclosed terrace`, `Glazed balcony` and `Indoor pool` are open air there and indoors
 for daylight.
@@ -3776,6 +3782,9 @@ usage (exit `3`: an unknown profile, or `--taste` together with `--brief`) fails
 
 A courtyard or light well can be a gap between rooms or a room drawn on the plan.
 A window or a `door glazed_sliding` facing it admits daylight even on a `partition`.
+A window or a glazed door between two rooms indoors admits none, to either room, whichever
+check asks: `lint`, a design brief, `suggest` or taste. `describe` still lists the window
+with its room. Where part of its clear width faces ground no room is drawn on, such as an undrawn court, it still does.
 A plain `door sliding` has a solid panel. The daylight check does not turn a door into
 an entrance.
 
@@ -3784,6 +3793,14 @@ across the full opening. The door lights each room that a window there would ser
 if the opposite side is empty or if an outdoor room covers any part of it. Beside an indoor
 room, an empty stretch also counts when it is longer than 200 mm, so the gap a partition
 leaves between two rooms does not.
+
+A narrow cavity between two rooms lights neither. A stretch is not empty when another wall stands in front of it
+with at most 300 mm of air between the two walls, and an indoor room starts within 300 mm of that wall's far
+face. Wider air is a court and admits daylight. On a sloping wall 1.4 mm is added to both, for coordinates
+rounded to whole millimetres. The facing wall hides the glass only if it is as high as the door's head (2100 mm
+by default, 1200 mm above a window's usual sill); light comes over a lower one, such as a planter. Only a
+straight wall is read as the facing wall, never a curved one.
+
 Both rooms can receive daylight for R7. The shared pane counts once for R12.
 
 If you draw the court as a room, leave out `uses` and give it an outdoor name.
@@ -3800,7 +3817,7 @@ Walls around a courtyard, garden or yard can leave it open to the sky.
 `loggia`, `deck`, `阳台` or `露台`. The words `indoor` and `室内` apply to every name,
 including `Indoor pool` and `室内天井`.
 
-A room labelled `主卧带阳台` is the bedroom, but `热带庭院` is a courtyard: there `带` is part of the
+A room labelled `主卧带阳台` or `Bedroom with balcony` is the bedroom, but `热带庭院` is a courtyard: there `带` is part of the
 word. `未封阳台` and `未封闭阳台` are outdoors. Glass round a
 porch, balcony or court closes it, so `Glazed court` counts as indoors. `中庭` does too, because
 an atrium usually has a roof. Label an open one `天井` or `庭院`.
@@ -3826,13 +3843,13 @@ ramp anchor.
 |---|---|---|---|---|
 | R3 intimacy gradient | zoning | the share of (living/dining/kitchen, bedroom) pairs where the public room is no deeper from the entrance | 0 → 1 | Alexander, *A Pattern Language*, 127 [V] |
 | R6 furniture–use match | furnishing | the share of plumbing fixtures, kitchen fittings and beds standing in a room of their use (a counter or worktop is not judged; homes only) | 0 → 1 | the fixture catalogue's zones and a bedroom's defining piece |
-| R7 daylight ratio | light | glazing (width × (head − sill); a roof window's width × length) over net floor area, per habitable room, a glazed door to the outside and a roof window over the room included; target 8 % (`generic`, `uk-` and `us-residential-advisory`), 1/7 (`cn-residential-advisory`) | 0 → the target | IRC R303.1 [S]; [GB 50096-2011 §7.1.5][gb50096-daylight] [V] for `cn` |
+| R7 daylight ratio | light | glazing (width × (head − sill); a roof window's width × length) over net floor area, per habitable room, a glazed door to the outside and a roof window over the room included, a window into another room indoors left out; target 8 % (`generic`, `uk-` and `us-residential-advisory`), 1/7 (`cn-residential-advisory`) | 0 → the target | IRC R303.1 [S]; [GB 50096-2011 §7.1.5][gb50096-daylight] [V] for `cn` |
 | R9 proportion | geometry | per habitable, bath or WC room, long ÷ short side of the minimum-area rectangle enclosing its floor (from the shape, never the bounding box; a circle reads 1) | habitable 3 → 2, bath or WC 3.5 → 2.5 | Palladio, *I Quattro Libri* I.xxi (preferred room shapes, the longest 2:1), as read in Mitrović, "Andrea Palladio's Villa Cornaro in Piombino Dese", *Nexus Network Journal* 6(2), 2004 [S]; ResPlan aspect p95 [prior] |
 | R11 kitchen–dining link | zoning | the share of kitchens with a living or dining use, or a door or opening to such a room (homes only) | 0 → 1 | Alexander 139 [V]; ResPlan 99 % [prior] |
 | R12 dwelling aspect | light | the number of compass sides that habitable rooms face through windows or glazed doors to the outside. A court counts as outside as described above. A window between two indoor rooms gives no aspect. If the rooms on either side are unclear, the window still counts. A shared pane counts once, taking the first facing in N, E, S, W order among the habitable rooms it serves. Roof windows add no side. Homes score 0 for none, 0.5 for one (0 if it is the pole side of a `site`) and 1 for two or more | — | London Plan D6, LPG C4.1 [S] |
 | R14 common area at the heart | circulation | the best rank, by total depth on the access graph, of a living or dining room | rank n → ⌈n/3⌉ | Alexander 129; Hanson 1998 |
 | R15 night-zone contiguity | zoning | the share of bedroom pairs (joined without going outside) that open onto a common hall or corridor | 0 → 1 | 动静分区; Alexander 136 [V] |
-| R16 corner doors | circulation | per door into a room under 15 m² (not a hall), whether the nearer jamb is within max(wall thickness, 600 mm) of the room's corner; rectilinear rooms only | 0 → 1 | Alexander 196 [V]; ResPlan jamb-to-corner p50 [prior] |
+| R16 corner doors | circulation | per door between two rooms, into one under 15 m² (not a hall), whether the nearer jamb is within max(wall thickness, 600 mm) of the room's corner; rectilinear rooms only | 0 → 1 | Alexander 196 [V]; ResPlan jamb-to-corner p50 [prior] |
 | R17 axis economy | geometry | distinct x and y lines of room and wall edges (lines within 100 mm are one) per room that is not circulation; four rooms or more | 2.5 → 1.5 | Brandão 2008 [S] |
 | R18 shape regularity | geometry | per bedroom, bath or kitchen, floor area ÷ the area of its minimum enclosing rectangle (a circle is skipped, including a full turn of arcs with the same centre and radius) | 0.75 → 0.9 | Alexander 191 [V]; ResPlan rectangularity p10 [prior] |
 | R20 wet stacking | zoning | on two or more storeys with a bath or WC, the share of those rooms whose floor overlaps, in plan, by more than 1 mm across, one on the nearest storey above or below that has one (touching never counts, utility rooms are excluded and one storey is not judged) | 0 → 1 | Scottish Government, *Conversion of traditional buildings: guidance*, 3.12.4 [V] |

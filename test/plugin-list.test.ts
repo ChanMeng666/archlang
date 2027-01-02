@@ -319,6 +319,63 @@ group("a wrong entry the plan does not need", () => {
 });
 
 group("what the check does to a definition", () => {
+  const HOOKS = ["contextual", "settle", "yieldsWalls", "yieldsElements", "rewall", "nameOf", "cadPart"];
+  const CHECKED = ["kind", "keyword", "parse", "idPrefix", "resolve", "bounds", "render"]
+    .concat(["transform", "measures", "drawCost", "reads", "annotationFootprint"])
+    .concat(HOOKS);
+
+  it.each([...HOOKS, "annotationFootprint"])("a `%s` that is no function is reported or never called", (k) => {
+    const plugins = [{ ...own, [k]: 5 } as unknown as ElementDef];
+    const message = `\`plugins[0]\` is not an element definition: its \`${k}\` is a number, not a function.`;
+    const seen = [
+      compile(USED, { plugins, noCache: true }).diagnostics,
+      describe(USED, { plugins }).diagnostics,
+      lint(USED, { plugins }).filter((d) => d.code === "E_PLUGIN_SHAPE"),
+      planToJson(USED, { plugins }).diagnostics,
+    ].map((ds) => ds.filter((d) => d.severity === "error"));
+    for (const ds of seen) if (ds.length) expect(ds[0]!.message).toBe(message);
+    if (["contextual", "settle", "yieldsWalls"].includes(k)) expect(seen[0]![0]?.message).toBe(message);
+    expect(compile(PLAN, { plugins, noCache: true }).svg).toBe(compile(PLAN).svg);
+  });
+
+  it("keeps an option that is inherited", () => {
+    const world = { read: () => 'plan "m" { component c() { column at (500,500) size 300x300 } }' } as never;
+    const source = `plan "P" {\n  import "./m.arch": c\n  room id=a at (0,0) size 4000x3000\n  c()\n  post (2000,1000)\n}\n`;
+    const theme = { bg: "#123456" };
+    const flat = { theme, world, plugins: [post], facts: ["depends"], skip: ["W_NO_ENTRANCE"] } as never;
+    const { plugins, ...rest } = flat as Loose;
+    const inherited = Object.assign(Object.create(rest), { plugins }) as never;
+    for (const given of [flat, inherited]) expect(compile(source, given).errors).toEqual([]);
+    expect(compile(source, inherited).svg).toBe(compile(source, flat).svg);
+    expect(compile(source, inherited).svg).not.toBe(compile(source, { world, plugins: [post] }).svg);
+    expect(describe(source, inherited)).toEqual(describe(source, flat));
+    expect(lint(source, inherited)).toEqual(lint(source, flat));
+    expect(resolvePlan(source, inherited).diagnostics).toEqual([]);
+  });
+
+  it("uses what it read of a proxy that refuses to describe its members", () => {
+    for (const trap of ["getOwnPropertyDescriptor", "getPrototypeOf"]) {
+      const shy = new Proxy(trap === "getPrototypeOf" ? Object.create(post) : { ...post }, {
+        [trap]: () => {
+          throw 0;
+        },
+      });
+      const out = compile(USED, { plugins: [shy], noCache: true });
+      expect([out.diagnostics, out.svg]).toEqual([[], compile(USED, { plugins: [post] }).svg]);
+    }
+  });
+
+  it.each(["depends", "provenance"] as const)("`describe()` with the fact `%s` takes what is no list", (fact) => {
+    const facts = [fact];
+    const plain = describe(PLAN, { facts });
+    for (const value of [{}, 0, Number.NaN, "abc", false])
+      expect(describe(PLAN, { plugins: loose(value), facts })).toEqual(plain);
+    for (const value of [["x"], [{}], [without(own, "bounds")]])
+      expect(describe(PLAN, { plugins: loose(value), facts })).toEqual(plain);
+    expect(describe(USED, { plugins: loose({}), facts }).ok).toBe(false);
+    expect(describe(PLAN, { plugins: loose([null]), facts }).ok).toBe(false);
+  });
+
   it("calls nothing in one that has no word of its own", () => {
     const called: string[] = [];
     const spy = (k: string) => () => void called.push(k);
@@ -343,7 +400,7 @@ group("what the check does to a definition", () => {
   ])("%s reads each getter of a good one once, and uses what it read", (_, run) => {
     const reads: Record<string, number> = {};
     const def = {} as Loose;
-    for (const k of ["kind", "keyword", "parse", "idPrefix", "resolve", "bounds", "render", "transform", "reads"])
+    for (const k of CHECKED)
       Object.defineProperty(def, k, {
         enumerable: true,
         get() {
@@ -352,7 +409,7 @@ group("what the check does to a definition", () => {
         },
       });
     expect(run({ plugins: loose([def]) })).toEqual(run({ plugins: [column] }));
-    expect(Object.values(reads)).toEqual(Array(9).fill(1));
+    expect(Object.values(reads)).toEqual(CHECKED.map(() => 1));
   });
 
   it("takes a class instance, a proxy and a definition with private state, as before", () => {

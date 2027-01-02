@@ -72,6 +72,7 @@ import { openAir } from "./analyze/room-kinds.js";
 import { storeyGroundOf } from "./analyze/ground-walk.js";
 import { rectOf } from "./analyze/size-rect.js";
 import type { EditAdvice } from "./publish-fixes.js";
+import { checkedOptions } from "./plugin-input.js";
 import { resolvePlanWith } from "./resolve-plan.js";
 import { gapOwners } from "./analyze/room-holding-most.js";
 import { buildingGround, storeyWalkEdges } from "./analyze/storey-walk.js";
@@ -490,7 +491,7 @@ function lotFacts(ring: readonly Point[] | undefined): Pick<SiteFacts, "lot_area
   const b = polygonBounds(ring);
   return {
     lot_area_m2: roundArea(measuredRingAreaMm2(ring)),
-    lot_bbox: { x: b.x, y: b.y, w: b.w, h: b.h },
+    lot_bbox: { x: b.x, y: b.y, ...extent(b.w, b.h) },
   };
 }
 
@@ -586,6 +587,9 @@ function buildFreedom(
 function inst(instance: string | undefined): { instance?: string } {
   return instance === undefined ? {} : { instance };
 }
+
+/** Width and height are readings. Keep the coordinates that produced them at model precision. */
+const extent = (w: number, h: number) => ({ w: roundHundredths(w), h: roundHundredths(h) });
 
 /** Build the summary from a fully resolved plan. */
 /**
@@ -997,11 +1001,11 @@ function summarizeStorey(
     ext(rect.x, rect.y);
     ext(rect.x + rect.w, rect.y + rect.h);
   }
-  const bbox = minX === Infinity ? { w: 0, h: 0 } : { w: maxX - minX, h: maxY - minY };
+  const bbox = minX === Infinity ? { w: 0, h: 0 } : extent(maxX - minX, maxY - minY);
   // The drawing already knows where each pair of straight wall ends meets.
   // Read those faces without changing the sheet's square-cap fit calculation.
   const ob = outerFaceBounds(ir.walls, [...drawnRects.values()], "drawn");
-  const bbox_outer = Number.isFinite(ob.minX) ? { w: ob.maxX - ob.minX, h: ob.maxY - ob.minY } : { w: 0, h: 0 };
+  const bbox_outer = Number.isFinite(ob.minX) ? extent(ob.maxX - ob.minX, ob.maxY - ob.minY) : { w: 0, h: 0 };
 
   const union = ir._roomUnions;
   const netFloor = netRoomTotal(rooms, (r) => r.net_area_m2, union?.all);
@@ -1184,6 +1188,7 @@ export function describeSource(
   const w = opts.wastePct;
   if (w !== undefined && !(Number.isFinite(w) && w >= 0 && w <= MAX_WASTE_PCT))
     throw new RangeError(`describe: wastePct must be a number from 0 to ${MAX_WASTE_PCT}, got ${String(w)}`);
+  opts = checkedOptions(opts);
   const { ir, diagnostics, levels, plan } = resolvePlanWith(site, source, opts, advice);
   // Each storey summarised under its own net-area total (U.22, `summarize`).
   return summarizeResolved(ir, diagnostics, levels, opts, plan, optInFacts, source);
