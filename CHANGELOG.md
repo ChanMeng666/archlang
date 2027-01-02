@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The one-page language spec (`archlang spec`, the `archlang://spec` resource) says which side of a `dim` its offset
+  lands on as drawn: a positive one lands right of the direction written, a negative one left. It said "left normal",
+  which reads as the opposite side on a page where y points down. The page is also about 600 characters shorter, with no rule removed.
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
   wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's
   approach, 300 mm short. It now reads 200 mm and 100 mm short. The hint gives the distance that clears the
