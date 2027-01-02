@@ -1151,15 +1151,22 @@ const meet = (spans: readonly Span[], up: Span | undefined, out: Span[]): boolea
   return any;
 };
 
-/** How far (µm) the rounding of a level edge's two heights can set them apart. */
-const LEVEL_UM = 2;
 /**
- * Whether an edge from `za` to `zb` is the high side of a plane with corners at `z`: level, and above its lowest.
- * An `edges` roof has no word for it, so the plan writes `verge` there (card RM9.967). Scene3D and the mesh keep the
+ * How far off level an edge may run, as a part of its plane's fall over the edge's length. A roof set at an angle has
+ * corners in whole millimetres, so its high side is a little off; a short slanting edge is off by far more than this.
+ */
+const LEVEL_PART = 0.02;
+/**
+ * Whether the edge `a`→`b` is the high side of its plane: level to a printed step, with the plane falling away from it
+ * inward (`side`, the side of the edge the plane lies on). The low edge of a notch has the plane above it. An `edges`
+ * roof has no word for a high side, so the plan writes `verge` there (card RM9.967). Scene3D and the mesh keep the
  * written word, and with it the verge board; only this drawing calls the edge what `rise` does.
  */
-const highSide = (z: readonly Um[], za: Um, zb: Um): boolean =>
-  Math.abs(za - zb) <= LEVEL_UM && za > z.reduce((low, v) => Math.min(low, v), za) + LEVEL_UM;
+function highSide(a: Pt, b: Pt, za: Um, zb: Um, { gx, gy }: Height, side: 1 | -1): boolean {
+  const off = Math.abs(za - zb);
+  const fall = Math.sqrt(gx * gx + gy * gy) * lengthOf(a, b);
+  return off <= LEVEL_STEP_UM && off < LEVEL_PART * fall && side * (gy * (b[0] - a[0]) - gx * (b[1] - a[1])) < 0;
+}
 
 /** The parameter along `a`→`b` of a point on it. */
 const paramOf = (a: Pt, b: Pt, p: Pt): number => {
@@ -1805,7 +1812,11 @@ export function roofPlan(
       // The main roof stops there under the wing's eaves, or a dormer's side, whose line it is.
       if (word === "cheek" || besideDormer(ring, words, e)) return;
       const kind: RoofLineKind =
-        word === "join" ? joinKind(a, b, za, zb) : word === "verge" && highSide(z, za, zb) ? "high" : word;
+        word === "join"
+          ? joinKind(a, b, za, zb)
+          : word === "verge" && highSide(a, b, za, zb, h.height, side)
+            ? "high"
+            : word;
       for (const [t0, t1] of drawn)
         lines.push({
           kind,
@@ -1822,7 +1833,7 @@ export function roofPlan(
         if (at)
           marks.push({
             kind,
-            z: kind === "ridge" ? Math.max(za, zb) : za,
+            z: Math.max(za, zb),
             at,
             roof: slot.ref,
             plane: h.plane as number,

@@ -776,6 +776,25 @@ describe("what the sheet says", () => {
     }
   });
 
+  it("two heights in one note are set apart by `; ` where the figures hold commas (RM9.967)", () => {
+    withoutRoofs();
+    const house = (id: string, x: number, eaves: number): string => `
+      wall id=${id} exterior thickness 200 { (${x},0) (${x + 5000},0) (${x + 5000},5000) (${x},5000) close }
+      room id=r${id} at (${x},0) size 5000x5000 label "R"
+      roof overhang 400 wall ${id} ridge x pitch 45 eaves ${eaves}`;
+    const plan = (text: string) => `plan "T" { units mm
+      height 2600
+      ${text}
+      ${house("a", 0, 1800)}
+      ${house("b", 8000, 1900)}
+    }`;
+    const said = (text: string) => draw(plan(text), elevation("south")).notes[0];
+    // At the outer wall face each roof's underside is its eaves less the 150 mm it is thick.
+    expect(said("")?.en).toContain("only up to +1.650, +1.750");
+    expect(said('sheet text { decimal "," }')?.en).toContain("only up to +1,650; +1,750");
+    expect(said('sheet text { decimal "," }')?.zh).toContain("只画到 +1,650、+1,750");
+  });
+
   // Plan 1 of the design note (`sloped-roof-in-sections.md`), its numbers open to change (card RM9.451).
   const under = ({ main = "", attic: up = "", eaves = 1250, slab = 220, room = "(0,1552) size 9000x3896" } = {}) =>
     `plan "Partition under an attic" { units mm

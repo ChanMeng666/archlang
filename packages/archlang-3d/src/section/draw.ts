@@ -308,17 +308,20 @@ export function zeroOf(scene: Scene3D, storeys: readonly Storey[]): Um {
 /** A printed number as the sheet draws it. */
 export type DrawnNumber = (printed: string) => string;
 
+/** A number as printed, for what no sheet draws. */
+export const AS_PRINTED: DrawnNumber = (printed) => printed;
+
 /**
  * How this plan's sheets draw a printed number: with a comma where its `sheet text` writes `decimal ","`, as the
  * floor plan does, else as it is (card RM9.967). For drawn text only: a ledger row and a refusal keep the point.
  */
 export function drawnNumber(storeys: readonly Storey[]): DrawnNumber {
   const comma = storeys[0]?.ir.sheetText?.entries.some((e) => e.key === "decimal" && e.value === ",");
-  return comma ? (printed) => printed.replaceAll(".", ",") : (printed) => printed;
+  return comma ? (printed) => printed.replaceAll(".", ",") : AS_PRINTED;
 }
 
 /** A height from ±0 in metres, three places: `+2.800`, `±0.000`, `-2.510`. */
-export function levelFigure(v: Um, num: DrawnNumber = (printed) => printed): string {
+export function levelFigure(v: Um, num: DrawnNumber): string {
   const mm = Math.round(Math.abs(v) / MM);
   const m = num(`${Math.floor(mm / 1000)}.${String(mm % 1000).padStart(3, "0")}`);
   return mm === 0 ? `±${m}` : `${v < 0 ? "-" : "+"}${m}`;

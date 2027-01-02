@@ -29,6 +29,7 @@ import type { Storey } from "../scene3d/build.js";
 import { sheetSide } from "../scene3d/roof.js";
 import type { Assumption, Level, Pt, Scene3D, Um } from "../scene3d/types.js";
 import {
+  AS_PRINTED,
   type DrawnNumber,
   type DrawOptions,
   type DrawResult,
@@ -757,7 +758,7 @@ function placeLabels(
     "wall-top": "wall top",
   };
   for (const m of rp.marks) {
-    const figure = levelFigure(m.z - zero);
+    const figure = levelFigure(m.z - zero, AS_PRINTED);
     // A wall standing through the roofs is named by its id, never called a chimney (§ 4.6).
     const named = (level: string): string => (m.kind === "wall-top" && m.wall ? `${m.wall.id} ${level}` : level);
     const text = named(figure);

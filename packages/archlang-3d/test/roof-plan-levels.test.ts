@@ -3,6 +3,7 @@
  * Every figure here is worked out by hand from the plan's own numbers, in the comment beside it.
  */
 import { describe, expect, it } from "vitest";
+import { widthOf } from "../src/drawing/style.js";
 import { drawView } from "../src/index.js";
 import { readSheet, type SvgText } from "./drawing-oracle.js";
 
@@ -45,6 +46,40 @@ describe("the high side of a mono-pitch roof written with `edges`", () => {
   it("a gable's sloping verges get none", () => {
     // Ridge half way, 2100 mm up the slope: 3000 + 2100 × tan 10° = 3370.3.
     expect(levels(plan("edges eave verge eave verge pitch 10"))).toEqual(["+3.000", "+3.000", "+3.370"]);
+  });
+
+  /** A roof and the walls under it on the same ring, its eaves written 3000. */
+  const on = (ring: string, edges: string) => `plan "Turned" {
+  units mm
+  wall id=s exterior thickness 200 { ${ring} close }
+  room id=r polygon ${ring}
+  roof polygon ${ring} edges ${edges} pitch 10 eaves 3000
+}`;
+  // A 6200 × 4200 rectangle turned, its corners in whole millimetres. Square on, the high side is
+  // 3000 + 4200 × tan 10° = 3740.6; turned, its two ends are 3740.4 to 3740.8, never the same height.
+  it.each([
+    [7, "(0,0) (6154,756) (5642,4924) (-512,4169)"],
+    [20, "(0,0) (5826,2121) (4390,6067) (-1436,3947)"],
+    [33, "(0,0) (5200,3377) (2912,6899) (-2287,3522)"],
+    [71, "(0,0) (2019,5862) (-1953,7230) (-3971,1367)"],
+    [110, "(0,0) (-2121,5826) (-6067,4390) (-3947,-1436)"],
+    [200, "(0,0) (-5826,-2121) (-4390,-6067) (1436,-3947)"],
+    [290, "(0,0) (2121,-5826) (6067,-4390) (3947,1436)"],
+  ])("turned %i°: written, from its higher end", (_, ring) => {
+    expect(levels(on(ring, "eave verge verge verge"))).toEqual(["+3.000", "+3.741"]);
+  });
+  // 4000 mm up the slope: 3000 + 4000 × tan 10° = 3705.3. The notch's edge half way up is a low one.
+  it.each([
+    ["(0,0) (6000,0) (6000,2000) (3000,2000) (3000,4000) (0,4000)"],
+    ["(0,4000) (6000,4000) (6000,2000) (3000,2000) (3000,0) (0,0)"],
+  ])("a notch's low edge gets none: %s", (ring) => {
+    expect(levels(on(ring, "verge verge verge verge eave verge"))).toEqual(["+3.000", "+3.705"]);
+  });
+  it("nor does a slanting edge, short or long", () => {
+    // The corner cut off is 5 mm long and climbs 3 × tan 10° = 0.5 mm, less than the last digit printed.
+    const cut = on("(0,0) (6000,0) (6000,3997) (5996,4000) (0,4000)", "eave verge verge verge verge");
+    expect(levels(cut)).toEqual(["+3.000", "+3.705"]);
+    expect(levels(on("(0,0) (6000,0) (6000,3500) (0,4000)", "eave verge verge verge"))).toEqual(["+3.000"]);
   });
 });
 
@@ -97,6 +132,18 @@ describe("the top of a parapet that runs up the sheet", () => {
     expect(levels(plan(side, thickness))).toEqual(["+3.000", "+3.000", "+4.674", "par +1.000"]);
     expect(omitted(plan(side, thickness))).toEqual([]);
   });
+  it.each(["right", "left"] as const)("on the %s, 200 mm thick: over the terrace, just clear of the wall", (side) => {
+    const v = drawView(plan(side, 200), { kind: "roof-plan" });
+    if (!v.ok) throw new Error(v.refusal.message);
+    const { denom, lines, texts: words } = readSheet(v.svg);
+    expect(denom).toBe(50);
+    const up = lines.filter((l) => l.name === "wall-top" && l.x0 === l.x1).map((l) => l.x0);
+    const t = words.find((w) => w.text === "par +1.000") as SvgText;
+    const half = widthOf(t.text, t.size) / 2;
+    // At 1:50 the wall is 4 mm wide; the figure stands 0.8 mm inside its inner face.
+    const gap = side === "right" ? Math.max(...up) - 4 - (t.x + half) : t.x - half - (Math.min(...up) + 4);
+    expect(gap).toBeCloseTo(0.8, 2);
+  });
 });
 
 describe("the decimal mark of `sheet text` on the other sheets", () => {
@@ -124,6 +171,11 @@ describe("the decimal mark of `sheet text` on the other sheets", () => {
     return drawn;
   };
   // Eaves at the storey's 2743.2, the ridge 2100 mm up the slope: 2743.2 + 2100 × tan 30.5° = 3980.2.
+  /** No figure on a sheet keeps its point, the plan's own names and title apart. */
+  const noPoint = (drawn: readonly string[]) =>
+    expect(drawn.map((t) => t.replace("K 1.0", "K").replace("Nr. 1.5", "Nr")).filter((t) => /\d\.\d/.test(t))).toEqual(
+      [],
+    );
   const HEIGHTS = [
     "-2,451 K 1.0",
     "±0,000 EG",
@@ -134,17 +186,60 @@ describe("the decimal mark of `sheet text` on the other sheets", () => {
     "Nr. 1.5",
   ];
   it("the section: levels and storey heights with a comma, the plan's own names as written", () => {
-    has(plan(COMMA), { kind: "section", at: "A" }, HEIGHTS);
+    noPoint(has(plan(COMMA), { kind: "section", at: "A" }, HEIGHTS));
   });
   it("the elevation, whose cellar is in the earth", () => {
-    has(plan(COMMA), { kind: "elevation", side: "top" }, [...HEIGHTS.slice(1, 4), "2743,2", "Nr. 1.5"]);
+    noPoint(has(plan(COMMA), { kind: "elevation", side: "top" }, [...HEIGHTS.slice(1, 4), "2743,2", "Nr. 1.5"]));
   });
   it("the roof plan: levels, pitches and the notes that quote them", () => {
     const drawn = has(plan(COMMA), { kind: "roof-plan" }, ["+3,980", "+2,743", "30,5°", "Nr. 1.5"]);
     const notes = drawn.join(" ");
     expect(notes).toContain("Levels in metres from ±0,000");
     expect(notes).toContain("2743,2 mm is taken");
-    expect(notes).not.toMatch(/[±+-]\d+\.\d|30\.5/);
+    noPoint(drawn);
+  });
+  const GABLE = "roof overhang 300 ridge x pitch 30.5";
+  /** One storey, 3000 high, and its notes in both languages. */
+  const notesOf = (site: string, roof: string, ask: Ask) => {
+    const v = drawView(
+      `plan "N" {
+  units mm
+  ${COMMA}
+  ${site}
+  section A (3000,-900)->(3000,4900) look east
+  wall id=s exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  room id=r at (0,0) size 6000x4000
+  ${roof}
+}`,
+      ask,
+    );
+    if (!v.ok) throw new Error(v.refusal.message);
+    noPoint(readSheet(v.svg).texts.map((t) => t.text));
+    return v.notes.flatMap((n) => [n.zh, n.en]);
+  };
+  it("the note on the terrain gives the ground with a comma", () => {
+    const site = "site { ground -300 terrain { tri (-5000,-5000,-300) (12000,-5000,-300) (0,12000,-300) } }";
+    const notes = notesOf(site, GABLE, { kind: "elevation", side: "top" });
+    expect(notes).toContain("未画地形；室外地面按 -0,300 画平。");
+    expect(notes).toContain("Not drawn: the terrain. The ground is drawn level at -0,300.");
+  });
+  it("so does the one on a ground the plan does not write", () => {
+    const notes = notesOf("", GABLE, { kind: "section", at: "A" });
+    expect(notes).toContain("平面图没有写室外地面标高，按 ±0,000 画。");
+    expect(notes).toContain("The plan gives no ground level; it is taken as ±0,000.");
+  });
+  it("the gap under the floor slab, in millimetres", () => {
+    // The slab is 200 thick and the ground 250.5 down: 50.5 between them.
+    const notes = notesOf("site { ground -250.5 }", GABLE, { kind: "section", at: "A" });
+    expect(notes).toContain("未画楼板与室外地面之间的部分（50,5 mm）。");
+    expect(notes).toContain("Not drawn: what stands between the floor slab and the ground (50,5 mm).");
+  });
+  it("the top of a flat roof on the roof plan", () => {
+    const roofs = `roof polygon (-300,-300) (3000,-300) (3000,4300) (-300,4300) ridge y pitch 30
+  roof polygon (3000,-300) (6300,-300) (6300,4300) (3000,4300) eaves 3200`;
+    const notes = notesOf("", roofs, { kind: "roof-plan" });
+    expect(notes).toContain("屋面 roof_2 是平屋面，顶标高 +3,200：只画轮廓，不参与遮挡。");
+    expect(notes).toContain("Roof roof_2 is flat, its top at +3,200: its outline only, and it hides nothing.");
   });
   it('without the setting, and with `decimal "."`, every sheet is the same', () => {
     for (const ask of [
