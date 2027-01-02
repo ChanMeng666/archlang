@@ -661,6 +661,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `world.ts` | The `World` seam — the compiler's single window onto its environment. | none |
 | `written-faces.ts` | What the resolver reads of a wall and a room that meet by the lengths as written and are drawn apart (RM9.945): `flush`, a fixture's derived turn and the side a door swings to are decided while a plan resolves, before anything can compare… | none |
 | `written-reading.ts` | A plan written in feet and inches, resolved again where its rounded lengths mislead (RM9.839, RM9.945): `src/analyze/written-contacts.ts` compares the readings, and this runs them. `compile()` and every analysis come through here, so what… | none |
+| `written-resolve.ts` | A parsed plan linked and resolved, and where its rounded feet and inches mislead what it asked of a wall, resolved again by the lengths as written (`src/written-reading.ts`, RM9.945): what `flush`, a derived turn, a swing and the ROOM(S)… | none |
 | `zone-fill.ts` | What a storey's `zone … fill "#rrggbb"` paints (RM9.80b): the colour each zone path gives the `outdoor` surfaces written in it, and the legend rows of the zones that colour at least one. | charges the step meter |
 
 ## `src/algebra/`

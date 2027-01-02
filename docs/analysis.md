@@ -387,7 +387,7 @@ plan is read as drawn when its step budget, which the further readings share, ru
 fixture's derived rotation, the side a door opens to, and the rooms named in the
 opening schedule. An edge with an `arc` is read on a wall that curves with it about
 the same centre. On an edge shared with another room, only the part beside the wall
-is read on its face; the two rooms still share the line as drawn. A piece placed `flush`
+is read on its face, and where two walls overlap, on the face further from the edge; the two rooms still share the line as drawn. A piece placed `flush`
 in such a polygon room can stand on the wall's face, a millimetre outside the floor as drawn.
 
 This needs feet and inches in the source. A plan written in millimetres, or

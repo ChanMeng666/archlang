@@ -29,6 +29,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   search ends with no clear place the text stays, and `W_ANNOTATION_OVERLAP` now reports it with a way
   out; `expect` accepts that warning on a door, a window or a wall too. A drawing where none of them
   touched is unchanged.
+- **Behaviour change.** On a thick wall drawn in feet and inches, `compile` now goes by the lengths as written,
+  as `describe` and `lint` do. A room that stands on the face of a `16in` wall could be drawn 1 mm off it, and the
+  opening schedule then left the room out of ROOM(S). On a wall thicker than 600 mm, `flush` measured from the
+  room's edge and a fixture was not turned to its wall; both now go by the wall's face, in `repair` and `finish` too.
+  Where sums of inches draw a shallow room several millimetres off the face, a door could open to the other side or
+  stop with `E_SWING_SIDE`; it now opens to the room. The reverse also happens: a plan that compiled because only
+  one of two rooms was drawn on its wall now stops with `E_SWING_SIDE`, for the door has floor on both faces. Name
+  the room, as in `swing into hall`. Room edges with an `arc` and edges partly shared with another room are read this
+  way too, also by `describe` and `lint`. A plan whose `if` chooses a place by the rounded length is read as drawn,
+  also with three branches, where `describe` used to report a contact that was not there. Every further reading
+  counts toward the plan's one evaluation step budget; a plan that leaves too little of it is read as drawn. Plans
+  in millimetres are unchanged. The playground and the embed page load the code that compares the lengths only for a
+  plan in feet and inches. If it does not load, the page says so and does not draw the plan without it.
 - **Behaviour change.** A door from outside that furniture or a stair partly covers is now measured
   between its jambs and the pieces. A 1000 mm front door with a cabinet over all but 550 mm of it read
   940 mm clear, and `lint` said nothing. It now reads 550 mm, and `W_PATH_TOO_NARROW` names the
@@ -66,19 +79,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a push to `main` that changes only records now reads the CI runs behind it back to the
   last full one, when it starts and when it ends. If one of them was run again and is not green, the push runs
   every leg or fails, and it no longer closes the issue that says `main` is red.
-- **Behaviour change.** On a thick wall drawn in feet and inches, `compile` now goes by the lengths as written,
-  as `describe` and `lint` do. A room that stands on the face of a `16in` wall could be drawn 1 mm off it, and the
-  opening schedule then left the room out of ROOM(S). On a wall thicker than 600 mm, `flush` measured from the
-  room's edge and a fixture was not turned to its wall; both now go by the wall's face, in `repair` and `finish` too.
-  Where sums of inches draw a shallow room several millimetres off the face, a door could open to the other side or
-  stop with `E_SWING_SIDE`; it now opens to the room. The reverse also happens: a plan that compiled because only
-  one of two rooms was drawn on its wall now stops with `E_SWING_SIDE`, for the door has floor on both faces. Name
-  the room, as in `swing into hall`. Room edges with an `arc` and edges partly shared with another room are read this
-  way too, also by `describe` and `lint`. A plan whose `if` chooses a place by the rounded length is read as drawn,
-  also with three branches, where `describe` used to report a contact that was not there. Every further reading
-  counts toward the plan's one evaluation step budget; a plan that leaves too little of it is read as drawn. Plans
-  in millimetres are unchanged. The playground and the embed page load the code that compares the lengths only for a
-  plan in feet and inches. If it does not load, the page says so and does not draw the plan without it.
+- In the repository only: `check:quick` now selects the argument spread guard for TypeScript changes
+  under `packages/archlang-3d/src/` as it does under `src/`. It also finds source scans that use a
+  directory constant or a filtered file walk.
+- In the repository only: the DXF door-move example leaves ambiguous door parts unassigned,
+  recognises wall faces shared with neighbouring openings and checks curved walls at the opening.
+  A confirmed missing part gives `failed` even when its displacement is unknown, while ambiguous
+  evidence at the required position gives `undetermined` if no error is proven.
 
 ## [1.90.0] - 2027-01-01
 
