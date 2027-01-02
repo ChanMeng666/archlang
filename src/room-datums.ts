@@ -218,9 +218,10 @@ function readAxis(
   chargeSteps(1 + scope.axes.length);
   const a = scope.axes.find((x) => x.label === label);
   if (a) return { t: "num", v: a.pos, d: DIM_LENGTH };
+  // A number is never a letter misspelt: `axis.4` is not `axis.A`.
   const near = closest(
     label,
-    scope.axes.map((x) => x.label),
+    scope.axes.map((x) => x.label).filter((l) => /\d/.test(l) === /\d/.test(label)),
   );
   onError({
     severity: "error",
