@@ -5,9 +5,9 @@
  * mode and the 3D preview import it statically. The embed page imports it dynamically, for a source with a keep, measured opening, table, outdoor layer or import (keep-measures-page.ts).
  * Read from the build entry itself (`archlang/keep-measures-path`, vite.config.js).
  */
-import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "archlang/keep-measures-path";
+import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS, onFittedSheet } from "archlang/keep-measures-path";
 
-export { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS };
+export { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS, onFittedSheet };
 
 /** This module's own URL: the compile worker imports the chunk from it. */
 export const TOOLS_URL = import.meta.url;

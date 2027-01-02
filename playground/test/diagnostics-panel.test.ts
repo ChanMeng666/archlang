@@ -5,13 +5,20 @@
  * a tool (the code, line:col, the remedy, cause and example) behind a closed "Details". The
  * diagnostics themselves are compile()'s, unchanged: only this markup is the person's.
  */
-import { compile, type Diagnostic } from "archlang";
+import { applyFixes, compile, makeVirtualWorld, type Diagnostic } from "archlang";
 import { ERROR_CATALOG } from "archlang/error-catalog";
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
-import { diagnosticRows, diagnosticsHtml, renderDiagnostics, UNDO_LABEL } from "../src/diagnostics-panel.js";
+import {
+  applicableFix,
+  diagnosticRows,
+  diagnosticsHtml,
+  renderDiagnostics,
+  UNDO_LABEL,
+} from "../src/diagnostics-panel.js";
 import { renderIntent } from "../src/intent-panel.js";
 import { loadLint, runCompileJob } from "../src/compile-worker.js";
+import "../src/keep-measures-core.js";
 import { renderLint } from "../src/lint-panel.js";
 import { proseHtml, prosePlain } from "../src/prose.js";
 
@@ -180,4 +187,36 @@ describe("a re-render under an open row (card RM9.268)", () => {
     renderDiagnostics(el, rowsOf(OVERLAP), OVERLAP);
     expect(openRows(el)).toEqual([]);
   });
+});
+
+it("Apply fix respects the sheet after a worker reply, including an imported room", async () => {
+  await loadLint(new URL("../src/lint-core.ts", import.meta.url).href);
+  const files = { "lib.arch": 'plan "L" { room at (0,0) size 5000x7000 }' };
+  const world = makeVirtualWorld(files);
+  const plan = `plan "P" {
+  import "lib.arch" as unit
+  paper A4 landscape
+  scale 1:50
+  schedule rooms
+  title { project "P" }
+  place unit() as u at (0,0)
+  dim (0,0)->(5000,0) offset 1200
+}`;
+  for (const source of [plan, plan.replace("A4", "A3")]) {
+    const reply = structuredClone(
+      runCompileJob({ source, files, seq: 1, theme: "", accessible: false, paths: false, lintProfile: "" }),
+    );
+    expect(reply.errors).toEqual([]);
+    expect(reply.fittedSheet).toBe(true);
+    const row = reply.lint!.find((d) => d.code === "W_DIM_INSIDE");
+    const best = applicableFix(row, reply.fittedSheet, world);
+    expect(best).toBeDefined();
+    const report = applyFixes(source, [best!]);
+    if (source === plan) {
+      expect(report.skipped[0]?.reason).toContain("W_DRAWING_OVERFLOW");
+      expect(report.output).toBe(source);
+    } else {
+      expect(report.output).toBe(source.replace("(0,0)->(5000,0)", "(5000, 0)->(0, 0)"));
+    }
+  }
 });

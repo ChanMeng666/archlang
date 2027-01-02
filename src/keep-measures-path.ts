@@ -14,5 +14,5 @@
 // Every drawing of the playground's page needs the annotations among them: `src/scene-annotations.ts` has a file of its own.
 export { SHEET_RENDERERS } from "./sheet-renderers.js";
 // What publishes verified edits, for the editor alone. The embed takes the other two and never reads this one.
-export { EDIT_ADVICE } from "./publish-fixes.js";
+export { EDIT_ADVICE, onFittedSheet } from "./publish-fixes.js";
 export { KEEP_MEASURES } from "./keep-measure.js";

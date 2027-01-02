@@ -14,7 +14,7 @@ import { lexUnmemoised } from "./lexer.js";
 import { parseUnmemoised } from "./parser.js";
 import type { Registry } from "./registry.js";
 import { resolveAllUnmemoisedWith } from "./resolve-unmemoised.js";
-import type { World } from "./world.js";
+import { NULL_WORLD, type World } from "./world.js";
 
 /** Reason for withholding a machine edit, shared by the compiler and fix clients. */
 export const COMMENT_LOSS = "The automatic edit would remove a comment.";
@@ -169,6 +169,15 @@ function separate(text: string, edit: FixEdit): FixEdit {
 /** Only edits offered for a drawing that fits need a sheet check. Retain the
  * already-read module texts, never a live reader, for a pure replay by applyFixes. */
 export const fittedSheetOf = new WeakMap<FixSuggestion, World>();
+
+/** Worker replies carry the fit verdict but lose weak keys. Pair the selected
+ * copy with the editor's in-memory library without changing the posted row. */
+export function onFittedSheet(fix: FixSuggestion, library: World = NULL_WORLD): FixSuggestion {
+  if (fittedSheetOf.has(fix)) return fix;
+  const local = { ...fix };
+  fittedSheetOf.set(local, library);
+  return local;
+}
 
 /** Use each alternative's own module offsets. Never change a memoised
  * diagnostic or drop the other suggestions when a replacement erases a comment. */

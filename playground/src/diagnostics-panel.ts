@@ -19,7 +19,8 @@
  */
 import { escapeHtml } from "./escape.js";
 import { proseHtml, prosePlain } from "./prose.js";
-import { diagnosticFix, offsetToLineCol, rankFixes, type Diagnostic, type FixSuggestion } from "archlang";
+import { diagnosticFix, offsetToLineCol, rankFixes, type Diagnostic, type FixSuggestion, type World } from "archlang";
+import { onFittedSheet } from "./keep-measures-core.js";
 import { type Drawn, drawnNoteHtml, recoveryHtml } from "./recovery.js";
 // The catalogue from its own built file, not from `archlang`: so it loads with this panel (edit
 // mode), not with every first compile (card RM0.7; vite.config.js says why).
@@ -44,12 +45,17 @@ export const UNDO_LABEL = "Undo my last change";
 const undoButton = `<button class="diag-undo" type="button">${UNDO_LABEL}</button>`;
 
 /**
- * The fix "Apply fix" makes: the best-ranked one, as `arch fix` ranks them, when `applyFixes` would
- * apply it to this document. It refuses one that may be wrong, and one that belongs to an imported file.
+ * Offer only the top-ranked machine edit in this file. On a press the editor also
+ * supplies the worker's sheet verdict and the library the drawing used.
  */
-export function applicableFix(d: Diagnostic | undefined): FixSuggestion | undefined {
+export function applicableFix(
+  d: Diagnostic | undefined,
+  fittedSheet = false,
+  library?: World,
+): FixSuggestion | undefined {
   const best = d?.fixes?.length ? rankFixes(d.fixes)[0] : undefined;
-  return best?.applicability === "machine-applicable" && best.file === undefined ? best : undefined;
+  if (best?.applicability !== "machine-applicable" || best.file !== undefined) return;
+  return fittedSheet ? onFittedSheet(best, library) : best;
 }
 
 /** What to do about an error with no fix to apply: the diagnostic's own words, else where to read on. */
@@ -95,8 +101,7 @@ export function diagnosticsHtml(rows: Diagnostic[], source: string, opts: Diagno
       // root-first fix, RM9.4): the remedy's words, in Details.
       const fix = (d as { fix?: string }).fix ?? diagnosticFix(d, () => cat?.fix) ?? d.hints?.[0] ?? "";
       // A machine-applicable fix (ADR 0011) can be applied for real, not just read.
-      // `rankFixes` picks the same best candidate `arch fix` would take, so the button
-      // and the CLI agree. Multiple fixes on one diagnostic are ALTERNATIVES — offer one.
+      // The button and CLI rank alternatives alike. Offer just the first.
       const best = applicableFix(d);
       const applyBtn = best
         ? `<button class="diag-apply" type="button" data-i="${i}" title="${escapeHtml(prosePlain(best.title))}">Apply fix</button>`
