@@ -224,6 +224,70 @@ suite("a straight room edge crossing an arc wall", () => {
   });
 });
 
+suite("a partition short of a shared edge's end wall", () => {
+  function body(end: number, backwards = false, thickness = 1400) {
+    const run = (points: string) => (backwards ? points.split(" ").reverse().join(" ") : points);
+    return `wall exterior thickness ${thickness} { ${run("(0,0) (6000,0) (6000,7000) (0,7000)")} close }
+      wall id=p partition thickness 100 { ${run(`(0,4000) (${end},4000)`)} }
+      room id=a at (0,0) size 6000x4000 uses bath
+      room id=b at (0,4000) size 6000x3000 uses office`;
+  }
+
+  function warnings(src: string, limit?: number) {
+    expect(compile(src).errors).toEqual([]);
+    const ds = lint(src, limit === undefined ? {} : { ruleset: { maxUnenclosedMm: limit, maxBoundaryGapMm: limit } });
+    expect(ds.filter((d) => d.severity === "error")).toEqual([]);
+    return ds.filter((d) => d.code === "W_BOUNDARY_NO_WALL" || d.code === "W_ROOM_NOT_ENCLOSED");
+  }
+
+  it.each(transforms)("measures both gaps to the face under %s", (transform) => {
+    for (const backwards of [false, true]) {
+      const src = placed(body(5060, backwards), transform);
+      // The inside face is at 5300. Neither default threshold is exceeded.
+      expect(warnings(src)).toEqual([]);
+      expect(warnings(src, 240)).toEqual([]);
+      const ds = warnings(src, 239);
+      expect(ds.map((d) => d.code).sort()).toEqual(["W_BOUNDARY_NO_WALL", "W_ROOM_NOT_ENCLOSED"]);
+      for (const d of ds) expect(d.message).toContain("240 mm");
+    }
+  });
+
+  it.each([200, 1200, 1201, 1400])("keeps the same face test across thicknesses (%i mm)", (thickness) => {
+    const end = 6000 - thickness / 2 - 900;
+    const src = plan(body(end, false, thickness));
+    expect(warnings(src, 900)).toEqual([]);
+    const more = plan(body(end - 1, false, thickness));
+    const ds = warnings(more, 900);
+    expect(ds.map((d) => d.code).sort()).toEqual(["W_BOUNDARY_NO_WALL", "W_ROOM_NOT_ENCLOSED"]);
+    for (const d of ds) expect(d.message).toContain("901 mm");
+  });
+
+  it("uses the face across an extra vertex and ignores a cap that only touches the line", () => {
+    const shared = body(4200).replace(
+      "at (0,0) size 6000x4000",
+      "polygon (0,0) (6000,0) (6000,4000) (5100,4000) (0,4000)",
+    );
+    // The 3:4:5 crossing reaches 875 mm along the line. The square cap covers no length.
+    const diagonal = "wall partition thickness 1400 { (4500,2000) (7500,6000) }";
+    const cap = "wall partition thickness 1400 { (5500,2000) (5500,4000) }";
+    const ds = warnings(plan(`${shared}\n${diagonal}\n${cap}`));
+    expect(ds.map((d) => d.code).sort()).toEqual(["W_BOUNDARY_NO_WALL", "W_ROOM_NOT_ENCLOSED"]);
+    for (const d of ds) expect(d.message).toContain("925 mm");
+  });
+
+  it("reports the clear stretch and closes it at the quoted point", () => {
+    for (const end of [4350, 4399]) {
+      const src = plan(body(end));
+      const boundary = warnings(src).find((d) => d.code === "W_BOUNDARY_NO_WALL");
+      expect(boundary?.message).toContain(`open for ${5300 - end} mm (y 4000, x ${end}–5300)`);
+      const move = /from `([^`]+)` to `([^`]+)`/.exec(boundary!.hints![0]!)!;
+      expect(move.slice(1)).toEqual([`(${end},4000)`, "(5300,4000)"]);
+      expect(warnings(src.replace(move[1]!, move[2]!), 0)).toEqual([]);
+    }
+    expect(warnings(plan(body(4400))).map((d) => d.code)).toEqual(["W_ROOM_NOT_ENCLOSED"]);
+  });
+});
+
 suite("straight wet-room edges through crossing walls", () => {
   const room = "room at (0,0) size 4000x3000 uses bath";
   const sides = "wall partition thickness 100 { (0,0) (0,3000) (4000,3000) (4000,0) }";

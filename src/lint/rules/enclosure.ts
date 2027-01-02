@@ -435,7 +435,7 @@ export function sharedRuns(ctx: LintContext, a: RRoom, b: RRoom): SharedRun[] {
  * {@link WallBodyTest}: the wall's centreline ± half its thickness, plus
  * {@link WALL_BODY_SLACK_MM}, meets the gap between the two room edges), no door and no cased
  * opening stands, nor any wall body that crosses the run (clipped to the gap between the room
- * edges; one across an END of the run is the wall the rooms are drawn to and splits nothing).
+ * edges). At either end a crossing wall covers the run up to its face.
  * A fixed counter closes a stretch only when it STRADDLES the line and what it leaves open there
  * totals no more than a doorway (`maxBoundaryGapMm`); a token counter in a wide gap closes
  * nothing.
@@ -491,12 +491,10 @@ export function openStretches(ctx: LintContext, run: SharedRun, near: RunCandida
     const clipped = clipStrip(quad, across, half);
     if (clipped.length === 0) continue;
     const al = clipped.map(along);
-    const lo = minOf(al);
-    const hi = maxOf(al);
-    // A wall across an END of the run is the wall the two rooms are drawn to, ending it: it
-    // splits nothing, and the run is still measured centreline to centreline.
-    if (lo <= EPS || hi >= len - EPS) continue;
-    covered.push([lo, hi]);
+    // An end wall covers only the part inside the run, just as it does on a wet-room edge.
+    const lo = Math.max(0, minOf(al));
+    const hi = Math.min(len, maxOf(al));
+    if (hi > lo) covered.push([lo, hi]);
   }
   let connector = false;
   // A run a demolished wall leaves open (B3a) joins the two rooms as an opening does.
