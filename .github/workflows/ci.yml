@@ -282,9 +282,8 @@ jobs:
   # (about 0.6 min), so it is the leg's pole by about that much: test/sequencer.ts balances only
   # the tests, by ESTIMATED cost (recorded seconds, a file the table lacks at its median), to
   # within one file's estimate. test/sequencer.test.ts pins the extra steps to the last shard.
-  # `node-20-tests` is the same job
-  # on Node 20; two job ids, not one matrix, so each `Node <n>` aggregator below reads only
-  # its own shards' result (a matrix job's result combines every leg).
+  # Node 18 uploads its own timings. Node 20 uses the Node 22 table.
+  # Separate job ids let each `Node <n>` aggregator read only its own shards' result.
   node-18-tests:
     name: Node ${{ matrix.node }} tests ${{ matrix.shard }}/7
     runs-on: ubuntu-latest
@@ -327,13 +326,27 @@ jobs:
       # is still report-only. Every leg runs the plain suite, the pass/fail signal.
       # `--shard` balances by recorded duration (test/sequencer.ts), as on Node 22.
       - name: Test
-        run: npx vitest run --shard=${{ matrix.shard }}/7
+        env:
+          TEST_DURATIONS_OUT: node18-test-durations-${{ matrix.shard }}.json
+        run: npx vitest run --shard=${{ matrix.shard }}/7 --reporter=default --reporter=github-actions --reporter=./test/durations-reporter.ts
+
+      # Only timing uploads may fail without failing a test shard.
+      - name: Upload the shard's per-file durations
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: node18-test-durations-${{ matrix.shard }}
+          path: node18-test-durations-${{ matrix.shard }}.json
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
 
       - name: Authorability eval (offline golden regression guard)
         if: matrix.shard == 7
         run: npm run eval:ci
 
-  # `node-18-tests` on Node 20, step for step.
+  # Node 20 uses the default CI table and does not upload a timing map.
   node-20-tests:
     name: Node ${{ matrix.node }} tests ${{ matrix.shard }}/7
     runs-on: ubuntu-latest
@@ -893,7 +906,21 @@ jobs:
         run: npm ci
 
       - name: Test
-        run: npx vitest run --shard=${{ matrix.shard }}/7
+        env:
+          TEST_DURATIONS_OUT: windows-test-durations-${{ matrix.shard }}.json
+        run: npx vitest run --shard=${{ matrix.shard }}/7 --reporter=default --reporter=github-actions --reporter=./test/durations-reporter.ts
+
+      # Only timing uploads may fail without failing a test shard.
+      - name: Upload the shard's per-file durations
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-test-durations-${{ matrix.shard }}
+          path: windows-test-durations-${{ matrix.shard }}.json
+          if-no-files-found: ignore
+          retention-days: 14
+          overwrite: true
 
       - name: Generated artifacts are in sync
         if: matrix.shard == 7

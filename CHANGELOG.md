@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The playground loads it before the first drawing only for a plan that needs it, and otherwise just after it. The
   embed page loads it only for a plan that needs it. This split changes no drawing. If a plan needs that
   code and it does not load, the page says so and does not draw the plan without it.
+- In the repository only: Windows and Node 18 CI shards assign and start test files using their
+  own recorded durations. Each shard uploads a timing map for future refreshes.
 
 ### Fixed
 
