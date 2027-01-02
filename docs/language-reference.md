@@ -2646,6 +2646,10 @@ the span at its outer edge when it has a room of its own. A wall on the
 chord of the arc it closes is no such facade, and the arc ends the span. Walls that meet
 end to end are read as one run, whether or not the outline has a gap elsewhere.
 
+On a house that is not quite square to the page, as a survey often is, the overall figures are still the full
+width and height of the drawn outline. Beside a wall less than about 10 degrees off square, the witness lines start
+on the wall faces as drawn, so they are never longer than the house and the distance the chain stands off it.
+
 The `φ` call-out sits **on** the diameter, through the centre,
 where a room name would otherwise be. Move the *name* with `label "…" at (x,y)`, since the compiler
 never relocates a dimension to make room for a label. A `dim radius` or `dim diameter` you wrote

@@ -57,11 +57,11 @@ import {
   TICK_TOL,
   chainEnds,
   cleanTicks,
-  facadeAt,
   facadeOpenings,
   measureExtent,
   openingsBySide,
   sideGeoms,
+  witnessAt,
   wallChainTicks,
   wallsMeetingFacade,
 } from "./facade.js";
@@ -333,10 +333,10 @@ const sidePt = (s: SideGeom, v: number): Point => (s.axis === "h" ? pointAt(v, s
 
 /** Where the extension (witness) line for a tick at `v` STARTS: on the facade itself,
  *  not on the chain's straight baseline (which is where {@link sidePt} measures). */
-const witnessPt = (s: SideGeom, v: number): Point => {
+const witnessPt = (s: SideGeom, v: number, offset: number): Point => {
   if (v === s.lo && s.low) return s.low;
   if (v === s.hi && s.high) return s.high;
-  const cross = facadeAt(s.profile, s.out, v) ?? s.outer;
+  const cross = witnessAt(s, v, offset);
   return s.axis === "h" ? pointAt(v, cross) : pointAt(cross, v);
 };
 
@@ -413,7 +413,7 @@ function emitChain(side: SideGeom, ticks: readonly number[], offset: number, dim
       // The measured endpoints stay on the chain baseline (so the dimension line, its
       // ticks and its text are untouched); only the witness lines reach back to the
       // wall, which on a stepped or angled facade is not under the baseline at all.
-      witness: { from: witnessPt(side, from), to: witnessPt(side, to) },
+      witness: { from: witnessPt(side, from, offset), to: witnessPt(side, to, offset) },
       // Alternate spans put their number on the inner side of the line. Parity runs from
       // the chain's tick order, which `cleanTicks` has already sorted ascending — so the
       // pattern does not depend on which facade this is or which way `side.sign` points.

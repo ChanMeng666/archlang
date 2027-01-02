@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** On a house drawn slightly off square, `dims auto` no longer runs its witness lines far past the
+  building: a 4 m square turned by 0.1 degrees came out on a page about 120 m wide. Beside a wall less than about
+  10 degrees off square, each witness line now starts on the wall faces as drawn. Witness lines that ran along such a
+  wall, or through it, to a corner on the far side now start at the near corner where the two corners are almost in
+  line, and otherwise at the corner they measure. No figure changes, and plans that are square or clearly sloped draw
+  as before.
+  [Language reference](https://archlang.uk/language-reference).
 - The SVG and the PNG now stack what is drawn in the same order as the PDF. A `void` over a stair lost its dashed
   outline and cross behind the stair's fill when another `void` was written earlier in the plan, because the SVG
   draws each CAD layer as one group. An element of any layer that belongs over something in a later group now goes in
