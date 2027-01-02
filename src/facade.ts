@@ -9,7 +9,7 @@
  * drawing to disagree. Pure & deterministic — no I/O, no time.
  */
 
-import { pointAt } from "./algebra/coordinates.js";
+import { pointAt, distanceBetween, translated, difference, innerProduct } from "./algebra/coordinates.js";
 import type { Opening, ResolvedPlan, RRoom, RWall } from "./ir.js";
 import type { Bounds, WallSegment } from "./geometry.js";
 import { distPointToWallSegment, emptyBounds, extendBounds, segmentFaceExtremes, segmentsOfWall } from "./geometry.js";
@@ -26,8 +26,10 @@ import {
   loopWinding,
   loopBBox,
   pointKey,
-  reverseEdge,
+  reverseLoop,
 } from "./geometry/band.js";
+import { lineCircleParams } from "./geometry/intersect.js";
+import { cross3, segmentsProperlyCross } from "./geometry/polygon.js";
 import { boxesMeet } from "./geometry/grid-index.js";
 import type { Point } from "./ast.js";
 import { SIDE_NORMAL } from "./algebra/d4.js";
@@ -118,7 +120,7 @@ export interface FacadeProfile {
   rings: EdgeLoop[];
   /** Uncapped faces of open exterior runs, including separate returns. */
   runs: Map<string, Run[]>;
-  /** An open seam left an end of this axis unresolved. */
+  /** No dependable witness for an end of this axis. */
   uncertain?: boolean;
 }
 
@@ -151,7 +153,7 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeP
   const alongOf = (p: Point): number => (axis === "h" ? p.x : p.y);
   const crossOf = (p: Point): number => (axis === "h" ? p.y : p.x);
   const profile: FacadeProfile = { segs: [], curves: [], rings: [], runs: new Map() };
-  const curves = axis === "h" && walls.some((w) => w.arcs && w.category === "exterior");
+  const curves = axis === "h" && walls.some((w) => w.arcs);
   for (const w of walls) {
     // The segments that have a band, each with its own two faces, index for index. A wall with
     // no band (no positive thickness) is a resolve error and never reaches a drawing.
@@ -171,7 +173,7 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeP
           profile.runs.set(start, list);
         };
         add(a, b, [...f.plus!]);
-        add(b, a, f.minus!.map(reverseEdge).reverse());
+        add(b, a, reverseLoop([...f.minus!]));
       }
     }
     f.segs?.forEach((s, i) => {
@@ -290,37 +292,17 @@ function outermostStraight(profile: FacadeProfile, out: 1 | -1, v: number, withi
 /** Does segment `p`–`q` meet the circle of `face` at a point within its sweep? Closed form. */
 function segmentMeetsArc(p: Point, q: Point, face: Arc): boolean {
   if (!(face.r > 0)) return false;
-  const dx = q.x - p.x;
-  const dy = q.y - p.y;
-  const fx = p.x - face.center.x;
-  const fy = p.y - face.center.y;
-  const a = dx * dx + dy * dy;
-  if (a === 0) return false;
-  const b = 2 * (fx * dx + fy * dy);
-  const c = fx * fx + fy * fy - face.r * face.r;
-  const disc = b * b - 4 * a * c;
-  if (disc < 0) return false;
-  const root = Math.sqrt(disc);
-  for (const t of [(-b - root) / (2 * a), (-b + root) / (2 * a)]) {
-    if (t < 0 || t > 1) continue;
-    if (arcContainsRay(face, pointAt(p.x + t * dx, p.y + t * dy))) return true;
-  }
-  return false;
+  const d = difference(q, p);
+  return lineCircleParams(p, d, face.center, face.r).some(
+    (t) => t >= 0 && t <= 1 && arcContainsRay(face, translated(p, d, t)),
+  );
 }
 
-/** Do segments `a`–`b` and `c`–`d` meet (touching counts)? */
+/** At a radial end a shared vertex or a collinear overlap counts too. */
 function segmentsMeet(a: Point, b: Point, c: Point, d: Point): boolean {
-  const side = (p: Point, q: Point, r: Point): number => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
-  const d1 = side(c, d, a);
-  const d2 = side(c, d, b);
-  const d3 = side(a, b, c);
-  const d4 = side(a, b, d);
-  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) return true;
-  const on = (p: Point, q: Point, r: Point): boolean =>
-    Math.min(p.x, q.x) <= r.x && r.x <= Math.max(p.x, q.x) && Math.min(p.y, q.y) <= r.y && r.y <= Math.max(p.y, q.y);
-  return (
-    (d1 === 0 && on(c, d, a)) || (d2 === 0 && on(c, d, b)) || (d3 === 0 && on(a, b, c)) || (d4 === 0 && on(a, b, d))
-  );
+  const on = (p: Point, q: Point, r: Point) =>
+    cross3(q, r, p) === 0 && innerProduct(difference(p, q), difference(p, r)) <= 0;
+  return segmentsProperlyCross(a, b, c, d) || on(a, c, d) || on(b, c, d) || on(c, a, b) || on(d, a, b);
 }
 
 /**
@@ -586,17 +568,20 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
     o[s] = outlineOuter(profile, s, ext, probes[s], ir.grid, hasRooms);
     // The cap of a perpendicular run can project past the written end.
     const across = profile === h ? v : h;
+    const sign = SIDE_OUT[s];
     if (!hasRooms && ir.autoDims !== "walls") {
-      const sign = SIDE_OUT[s];
       for (const seg of across.segs)
         if (!seg.m) for (const [a, , b] of seg.faces) o[s] = sign * Math.max(sign * o[s], sign * a!, sign * b!);
     }
     // A probe can land in the bay itself, between two straight runs.
     // A chamfer is not a parallel facade (RM-D93).
-    return !probes[s] && !profile.segs.some((seg) => !seg.m && Math.abs(seg.c0 - base[s]) <= CONTACT_EPS);
+    return (
+      !probes[s] && !profile.segs.some((seg) => !seg.m && Math.abs(seg.c0 + sign * seg.half - o[s]) <= CONTACT_EPS)
+    );
   });
   if (
-    (ir.autoDims === "overall" || ir.autoDims === "all" || ir.autoDims === "walls") &&
+    ir.autoDims &&
+    ["overall", "all", "walls"].includes(ir.autoDims) &&
     (h.segs.length || v.segs.length) &&
     missed.length &&
     h.curves.length
@@ -606,20 +591,18 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
     };
     // Only rooms on an unresolved boundary can supply it. Reserve the
     // ring/room comparisons and winding reads before doing the work.
+    let cost = 0;
     const boundary = rooms.flatMap((r) => {
       const b = roomExtent(r);
       const sides = missed.filter((s) => Math.abs(sideLines(b)[s] - base[s]) <= 1e-9);
-      return sides.length ? [{ b, sides, edges: roomEdges(r) }] : [];
+      if (!sides.length) return [];
+      const edges = roomEdges(r);
+      cost += 2 * edges.length;
+      return [{ b, sides, edges }];
     });
     let left = 1_000_000 / (ir._storeyCount ?? 1);
-    const cost = boundary.reduce((n, r) => n + 2 * r.edges.length, 0);
     const sidesFor = (edges: EdgeLoop) => {
       if (!hasRooms) return missed;
-      left -= boundary.length + edges.length * cost;
-      if (left < 0) {
-        missed.forEach(omit);
-        return [];
-      }
       const box = loopBBox(edges);
       const inside = boundary.filter(
         (r) =>
@@ -631,6 +614,7 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
     // Follow each directed face once, joining at authored endpoints.
     // A straight return and a curved run can have different cap corners.
     // Bridges close the winding test only. Only actual arcs supply witnesses.
+    let open = false;
     const seen = new Set<Run>();
     for (const starts of h.runs.values())
       for (const start of starts) {
@@ -644,14 +628,24 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
             edges.push(e);
           }
           const pair: Run[] | undefined = h.runs.get(run.end);
-          run = pair?.length === 2 ? pair.find((r) => r.wall !== run!.wall) : undefined;
+          const wall = run.wall;
+          run = pair?.length === 2 ? pair.find((r) => r.wall !== wall) : undefined;
         }
-        if (run === start) {
-          edges.push({ t: "line", a: edgeEnd(edges.at(-1)!), b: edgeStart(edges[0]!) });
-          h.rings.push(edges);
-        } else if (!hasRooms || boxesMeet(loopBBox(edges), ext)) missed.forEach(omit);
+        if (run !== start) {
+          if (hasRooms && !boxesMeet(loopBBox(edges), ext)) continue;
+          open = true;
+          // A lone open arc cannot establish a ring on its own.
+          if (!start.faces.some((e) => e.t === "line")) continue;
+        }
+        edges.push({ t: "line", a: edgeEnd(edges.at(-1)!), b: edgeStart(edges[0]!) });
+        h.rings.push(edges);
       }
     for (const edges of h.rings) {
+      left -= boundary.length + edges.length * cost;
+      if (left < 0) {
+        missed.forEach(omit);
+        break;
+      }
       const sides = sidesFor(edges);
       if (!sides.length) continue;
       for (const e of edges)
@@ -665,6 +659,7 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
               }
             }
     }
+    if (open) for (const s of missed) if (!contact[s]) omit(s);
     // A window redraws the outside face. A door or a cased opening
     // removes it, so omit a span whose actual witness is in that cut.
     for (const el of ir.elements) {
@@ -673,7 +668,7 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
       for (const s of missed) {
         const p = contact[s];
         if (!p) continue;
-        const r = Math.hypot(p.x - arc.center.x, p.y - arc.center.y);
+        const r = distanceBetween(p, arc.center);
         if (
           Math.abs(r - arc.r) <= el.host.thickness / 2 + CONTACT_EPS &&
           arcContainsRay(spanArc(arcOpeningSpan(arc, el.at, el.width, jambHalf(arc, el.width, el.jambs, r)), r), p)

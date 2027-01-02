@@ -133,6 +133,10 @@ const cutBay = `${bay}
 
 it("keeps the straight facade beside a bay, including the pier and the two overall chains (RM-D93)", () => {
   for (const body of [bay, cutBay]) overall(drawing(body), "6200", "4200");
+  const starts = drawing(cutBay).nodes.flatMap(({ layer, prim }) =>
+    layer === "dims" && prim.t === "line" ? [prim.a] : [],
+  );
+  expect(starts).toContainEqual({ x: -100, y: -100 });
   const all = figures(drawing(cutBay, "all"));
   expect(all.filter((value) => value === "4200")).toHaveLength(2);
   expect(all).toContain("550");
@@ -183,18 +187,31 @@ it("reads the arc across separate runs and declines an unresolved return", () =>
     .replace("(5500,0)", "(5500,0) } wall exterior thickness 200 { (5500,0)")
     .replace("close", "(0,0)");
   overall(drawing(split + "\n" + round), "6678.13", "3200");
+  const partial = chamfer.replace("close", "(0,400)");
+  overall(drawing(glazed(partial, 7380) + "\n" + round), "6678.13", "3200");
   const open = drawing(chamfer.replace("close", "") + "\n" + round);
-  expect(figures(open).filter((x) => /^\d/.test(x))).toEqual([]);
+  expect(figures(open).filter((x) => /^\d/.test(x))).toEqual(["3200"]);
 });
 
-it("keeps the radius call-outs when bounded work leaves the overall unresolved", () => {
-  const shells = (count: number, y: number) =>
-    drawing(`for i in 0..${count} {
-    let X = i*9000
-    wall exterior thickness 200 { (X,0) (X+6000,0) arc (X+6000,3000) radius 1500 cw (X,3000) close }
-    room at (X+100,${y}) size 5500x${3000 - 2 * y} label ""
-  }`);
-  overall(shells(2, 500), "16700", "3200");
-  overall(shells(180, 0), "1618700", "3200");
-  expect(figures(shells(180, 500))).toEqual(Array(180).fill("R1500"));
+it("keeps the other axis and radii when bounded work leaves one span unresolved", () => {
+  const levels = Array.from({ length: 15 }, (_, i) => `level ${i + 2} { room at (0,0) size 4000x3000 label "" }`).join(
+    "\n",
+  );
+  const shells = (extra: string) =>
+    drawing(`level 1 {
+    for i in 0..45 {
+      let X = i*9000
+      wall exterior thickness 200 { (X,0) arc (X+6000,0) radius 3000 cw (X+6000,3000) arc (X,3000) radius 3000 cw close }
+      room at (X,0) size 6000x3000 label ""
+    }
+    ${extra}
+  }
+  ${levels}`);
+  // Only the added rooms reach the north and south limits in the control.
+  overall(
+    shells('room at (800,-1500) size 2000x1000 label "" room at (800,3500) size 2000x1000 label ""'),
+    "402200",
+    "9200",
+  );
+  expect(figures(shells(""))).toEqual(["402200", ...Array(90).fill("R3000")]);
 });
