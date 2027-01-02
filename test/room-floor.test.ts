@@ -401,6 +401,38 @@ suite("under `rendered`, a floor-only word washes its room (card RM8.7, RM-D28)"
     expect(roomFloorFill(rendered, undefined)).toBe(rendered.roomFill);
   });
 
+  it("washes a room colour written with alpha digits, and keeps them (RM9.999)", () => {
+    for (const word of FLOOR_PATTERNS) {
+      const opaque = roomFloorFill({ ...rendered, roomFill: "#aabbcc" }, word);
+      for (const [colour, alpha] of [
+        ["#aabbcc80", "80"],
+        ["#AABBCC80", "80"],
+        ["#abc8", "88"],
+        ["#abcf", "ff"],
+        [" #aabbccff ", "ff"],
+        ["#aabbcc01", "01"],
+      ] as const) {
+        const t = { ...rendered, roomFill: colour };
+        expect(roomFloorFill(t, word), `${word} ${colour}`).toBe(opaque + alpha);
+        expect(floorWash(t, word), `${word} ${colour}`).toBe(opaque + alpha);
+      }
+      // Nothing shows through a wholly transparent colour, so there is nothing to wash.
+      for (const colour of ["#aabbcc00", "#abc0"])
+        expect(roomFloorFill({ ...rendered, roomFill: colour }, word)).toBe(colour);
+      // A material's tint with alpha digits lends its colour alone.
+      const m = FLOOR_TINT_MATERIAL[word]!;
+      const tinted = (tint: string): Theme => ({
+        ...rendered,
+        materialTints: { ...rendered.materialTints, [m]: tint },
+      });
+      expect(roomFloorFill(tinted("#10203080"), word)).toBe(roomFloorFill(tinted("#102030"), word));
+      expect(roomFloorFill(tinted("#10203000"), word)).toBe(rendered.roomFill);
+    }
+    const styled = (c: string) =>
+      floorFill(room3(`theme rendered\n  style room { fill: "${c}" }\n  `, " floor timber"));
+    expect(styled("#aabbcc80")).toBe(`${styled("#aabbcc")}80`);
+  });
+
   it("is a drawing fact: `describe()` and `lint()` under `rendered` read as the plan without it", () => {
     for (const word of FLOOR_PATTERNS) {
       const floored = room3("theme rendered\n  ", ` floor ${word}`);

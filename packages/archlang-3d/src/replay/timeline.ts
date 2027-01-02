@@ -80,11 +80,14 @@ export const PHASE = {
  */
 export const FIXTURE_FAMILIES: ReadonlySet<string> = new Set([
   "wc",
+  "toilet",
   "basin",
   "bath",
   "shower",
   "bidet",
   "urinal",
+  "squat_wc",
+  "squat_toilet",
   "kitchen_sink",
   "stove",
   "hob",

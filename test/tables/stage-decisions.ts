@@ -70,6 +70,7 @@ export const DECIDED: Record<AuthoringStage, string[]> = {
     "W_WET_ROOM_DOOR",
   ],
   fixtures: [
+    "W_ACCESSIBLE_WC_NO_SEAT",
     "W_ACCESSIBLE_WC_SIDE_WALL",
     "W_BED_UNDERSIZED",
     "W_BED_HEAD_AT_WINDOW",

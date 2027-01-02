@@ -144,11 +144,13 @@ export async function recheck(get, { repo, before, anchor }) {
   return { ok: false, reason, whole: true };
 }
 
-/** A 5xx answer or a timeout, of the whole request or of its connection. */
+/** A 5xx answer, a timeout of the whole request or of its connection, a reset connection, or a resolver that says "again". */
 const transient = (e) =>
-  (e?.status >= 500 && e.status < 600) || e?.name === "TimeoutError" || /TIMEDOUT|TIMEOUT/.test(e?.cause?.code ?? "");
+  (e?.status >= 500 && e.status < 600) ||
+  e?.name === "TimeoutError" ||
+  /TIMEDOUT|TIMEOUT|^(?:ECONNRESET|EAI_AGAIN)$/.test(e?.cause?.code ?? "");
 
-/** `get`, tried twice more on a 5xx or a timeout, like main-red.yml's `read`; `stopped()` ends the tries. */
+/** `get`, tried twice more on a `transient` failure, like main-red.yml's `read`; `stopped()` ends the tries. */
 const retrying = (get, wait, stopped) => async (path) => {
   for (let attempt = 1; ; attempt++) {
     if (stopped()) throw new Error("timed out");

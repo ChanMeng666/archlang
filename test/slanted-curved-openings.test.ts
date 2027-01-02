@@ -280,9 +280,9 @@ group("the reasons given", () => {
     const r = repair(source);
     expect(r.changes).toMatchObject([{ id: "it", to: { x: 1300, y: 1250 } }]);
     expect(reasons(source)).toEqual([
-      'at its final position it overlaps "low" — cannot rule out blocking an unmeasured approach on a curved wall',
+      'at its final position it overlaps "low" — cannot rule out blocking an unmeasured approach on a curved wall; adjust manually',
     ]);
-    expect(reasons(r.source)).toEqual(reasons(source));
+    expect(reasons(r.source).map((why) => `${why}; adjust manually`)).toEqual(reasons(source));
   });
 
   it("moves no piece into the approach of a doorway in a slanting wall", () => {
@@ -291,9 +291,9 @@ group("the reasons given", () => {
     const r = repair(source);
     expect(r.changes).toMatchObject([{ id: "it", to: { x: 1300, y: 1250 } }]);
     expect(reasons(source)).toEqual([
-      'at its final position it overlaps "low" — would block the clear approach through opening "o" in a wall at a slant',
+      'at its final position it overlaps "low" — would block the clear approach through opening "o" in a wall at a slant; adjust manually',
     ]);
-    expect(reasons(r.source)).toEqual(reasons(source));
+    expect(reasons(r.source).map((why) => `${why}; adjust manually`)).toEqual(reasons(source));
     // Out of its reach the same move is made.
     const away = repair(pushed("(0,500) (3000,700)", "(600,540)"));
     expect(away.changes).toMatchObject([{ id: "it", to: { x: 1300, y: 850 } }]);
@@ -310,6 +310,8 @@ group("the reasons given", () => {
       furniture table id=l at (150+0,1500) size 2350x400
       furniture table id=r at (4400+0,1500) size 1450x400
       furniture armchair id=bench at (2800,1500) size 600x600
+      furniture box id=up at (2600,900) size 900x600
+      furniture box id=down at (2700,2110) size 700x700
       furniture table id=it at (3300,1520) size 400x400`);
     const r = repair(source);
     expect(r.changes.map((c) => c.id)).toEqual(["it"]);

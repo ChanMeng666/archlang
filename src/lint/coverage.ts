@@ -53,6 +53,9 @@ export type LintSkipReason =
   | "no-uses"
   /** The calling program left the codes out (`skip`, `LintOptions`): a choice of the caller's, not of the plan's. */
   | "caller-skipped"
+  /** A `squat_wc`, whose sides `W_WC_SIDE_CLEARANCE` does not measure: its figure was read for a
+   *  seated WC (RM9.1031). */
+  | "squat-pan"
   /** The plan declares no `site`, so no window has a compass facing. */
   | "no-site"
   /** The plan's `site` writes neither a `street` nor a `hemisphere` (only a `boundary` or a
@@ -356,6 +359,7 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
     "the step limit stopped the transfer search, so routes from stairs, lifts and escalators were not fully checked",
   "opening-budget": "the step limit stopped the opening-overlap check on this storey",
   "caller-skipped": "the calling program left them out",
+  "squat-pan": "a squat WC's sides are not measured, since the figure was read for a seated WC",
 };
 
 /**
@@ -536,6 +540,26 @@ export function foldCoverage(
     });
   }
   return { families, unclassifiedRooms: [...unclassified] };
+}
+
+/** A family that did not fully run, and why: what `validate --strict --json` says of it. */
+export interface SkippedCheck {
+  family: LintFamily;
+  /** `skipped`: the family judged nothing. `partial`: some rooms, storeys or rules were not judged. */
+  status: "partial" | "skipped";
+  /** Each reason once. The rooms, storeys and codes are in `lint --json`'s `coverage`. */
+  skipped: Pick<LintCoverageSkip, "reason" | "why">[];
+}
+
+/** The families of a report that did not fully run, without their rooms, so its size has a bound. */
+export function skippedChecks(c: Pick<LintCoverage, "families">): SkippedCheck[] {
+  const out: SkippedCheck[] = [];
+  for (const { family, status, skipped = [] } of c.families) {
+    if (status === "ran") continue;
+    const reasons = new Map(skipped.map(({ reason, why }) => [`${reason}|${why}`, { reason, why }]));
+    out.push({ family, status, skipped: [...reasons.values()] });
+  }
+  return out;
 }
 
 /** `A`, `A and B`, `A, B and C`. */

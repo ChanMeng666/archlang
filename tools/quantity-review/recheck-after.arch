@@ -1,0 +1,11 @@
+# The next draft of face.arch. Its window stands 500 mm further along the north wall.
+plan "One wall face" {
+  units mm
+  wall id=north exterior thickness 150 height 2700 { (0,0) (6000,0) }
+  wall id=west exterior thickness 150 height 2700 { (0,0) (0,4000) }
+  wall id=south exterior thickness 150 height 2700 { (0,4000) (6000,4000) }
+  wall id=east exterior thickness 150 height 2700 { (6000,0) (6000,4000) }
+  room id=studio at (0,0) size 6000x4000 label "Studio" uses living
+  door id=D1 on west at 3000 from start width 900 head 2100
+  window id=W1 on north at 3000 from start width 1200 sill 900 head 2400
+}

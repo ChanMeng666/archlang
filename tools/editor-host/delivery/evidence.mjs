@@ -42,7 +42,7 @@ export function length(value, what, ok = (n) => n >= 0) {
 }
 
 /** The first key an object of this valid JSON line writes twice. JSON.parse() would silently keep the last one. */
-function keyTwice(line) {
+export function keyTwice(line) {
   const open = [];
   let word;
   for (const [token] of line.matchAll(/"(?:[^"\\]|\\.)*"|[{}[\]:]/g)) {

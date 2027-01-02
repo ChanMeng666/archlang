@@ -494,7 +494,8 @@ export function furnishStage(
       reason,
       ...(codes && codes.length > 0 ? { codes } : {}),
       ...(scope ? { scope } : {}),
-      ...(room.span ? { span: room.span } : {}),
+      // A span is read in this source: a room of an imported file has none here.
+      ...(room.span && room._file === undefined ? { span: room.span } : {}),
     });
   };
 
