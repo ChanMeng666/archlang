@@ -12,7 +12,14 @@ import { an } from "../../article.js";
 import { isDerivedWall, wallRef } from "../../wall-ref.js";
 import { backCandidateEdges, backEdgeForRotate, rotateForBackEdge, type RectEdge } from "../../analyze.js";
 import { rectOf } from "../../analyze/size-rect.js";
-import { backedEdgeList, wallBackedEdges } from "../../fixture-backing.js";
+import {
+  backedEdgeList,
+  servedFault,
+  type ServedFault,
+  servingWalls,
+  type ServingWalls,
+  wallBackedEdges,
+} from "../../fixture-backing.js";
 import { outlineInRoomBox, rectInRoomBox } from "../../analyze/room-kind-checks.js";
 import { frontClearanceRect, isAgainstWall } from "../../analyze/fixture-clearance.js";
 import type { D4 } from "../../algebra/d4.js";
@@ -41,6 +48,8 @@ import {
   backsOntoWall,
   frontClearanceMm,
   requiresWall,
+  servedAtBack,
+  wallSideOf,
 } from "../../fixtures-catalog-facts.js";
 import type { LintContext, LintRule } from "../context.js";
 import { aboveAt, frontEntry, frontNeedMm, isWc, roomOf } from "../clearance-measure.js";
@@ -221,7 +230,7 @@ function columnMoves(ctx: LintContext): (f: RFurniture, c: RColumn) => string {
   };
   /** Does the piece's back stay on its wall, and does no other edge of it come to stand on one? */
   const keepsBack = (f: RFurniture, before: readonly RectEdge[], moved: BBox): boolean => {
-    const back = backEdgeForRotate(f.rotate);
+    const back = wallSideOf(f.category, f.rotate);
     const after = walled(moved);
     if (after.includes(back)) return true;
     if (before.includes(back) || (requiresWall(f.category) && before.length > 0 && after.length === 0)) return false;
@@ -476,6 +485,72 @@ function sizeTurnHint(
 }
 
 /**
+ * The `W_FIXTURE_BACK_TO_ROOM` warning for a piece people are served at the back of
+ * ({@link servedFault}). The turn it asks for keeps the floor the piece covers. A piece placed
+ * `against` takes no `rotate` (`E_FURN_AGAINST`): the hint writes the same floor as `at (x,y)` with
+ * the turn, and leaves the position to the author where a number would be wrong: in a component, for
+ * one of several pieces a statement draws, and off the plan's grid, which `at` snaps to. No fix is
+ * attached where only an end is at a wall, at an outside window, where people may be served, nor to a piece with a
+ * `clear` zone, which the turn would carry to another side.
+ */
+function servedFaultWarning(
+  f: RFurniture,
+  { at: sides, across, end, to, through, window }: ServedFault,
+  g: D4 | null,
+  grid: number,
+  alone: () => boolean,
+): Omit<Diagnostic, "span"> {
+  const own = (deg: 0 | 90 | 180 | 270) => (g === null ? null : actOnQuarterTurn(inverse(g), deg));
+  const turn = to === null ? null : own(to);
+  const tied = f._againstWall !== undefined || f._relation !== undefined;
+  const why = through ? "it serves people through the wall" : "its staff side is at the wall";
+  const floor = (): string => {
+    const local = g !== null && g.k % 2 === 1 ? { w: f.size.h, h: f.size.w } : f.size;
+    const snaps = grid > 0 && (f.at.x % grid !== 0 || f.at.y % grid !== 0);
+    const at = f._instance === undefined && !snaps && alone() ? `(${fmt2(f.at.x)},${fmt2(f.at.y)})` : "(x,y)";
+    return `at ${at} size ${fmt2(local.w)}x${fmt2(local.h)}`;
+  };
+  const choice = (): string => {
+    const [a, b] = f.size.w > f.size.h ? ([0, 180] as const) : ([90, 270] as const);
+    const turns = g === null ? "the `rotate`" : `\`rotate ${own(a)}\` or \`rotate ${own(b)}\``;
+    const how = tied
+      ? `In place of its \`against\` and of any \`size\`, write \`${floor()}\` with ${turns}`
+      : `Write ${turns} ${f._facing !== undefined ? "in place of its `facing`" : "on it"}`;
+    return `${how}, ${g === null ? "the one that" : "whichever"} puts its staff side, where its chair is drawn, where the staff stand.`;
+  };
+  const hints = [
+    turn === null
+      ? choice()
+      : tied
+        ? `${across ? "Its symbol lies across its size. In place of its `against`" : "`against` puts the side visitors come to at the wall. In place of it"} and of any \`size\`, write \`${floor()} rotate ${turn}\`, so ${why}.`
+        : f._facing !== undefined
+          ? `Write \`rotate ${turn}\` in place of its \`facing\`, so ${why}.`
+          : `Write \`rotate ${turn}\` on it, so ${why}.`,
+    ...(window
+      ? [
+          across
+            ? `If people are served through the window there, write \`rotate ${to === null ? null : own(((to + 180) % 360) as 0)}\` instead, and \`expect W_FIXTURE_BACK_TO_ROOM reason "…"\` before it.`
+            : 'If people are served through the window there, keep it and write `expect W_FIXTURE_BACK_TO_ROOM reason "…"` before it.',
+        ]
+      : []),
+    ...(f._clear !== undefined ? ["Its `clear` zones turn with it: check them after the turn."] : []),
+  ];
+  const fixed = turn !== null && !tied && !window && f._facing === undefined && f._clear === undefined;
+  const where = sides.join("/");
+  return {
+    severity: "warning",
+    code: "W_FIXTURE_BACK_TO_ROOM",
+    message: end
+      ? `Fixture "${pieceName(f)}" is drawn across its size, with only an end of it at the wall on its ${where} side.`
+      : across
+        ? `Fixture "${pieceName(f)}" is drawn across its size: the wall is on its ${where} side, and its ends face along it.`
+        : `Fixture "${pieceName(f)}" has the side visitors come to at the wall on its ${where} side.`,
+    hints,
+    ...(fixed ? fixesFrom(fixtureRotateFix(f, turn, why)) : {}),
+  };
+}
+
+/**
  * A wall-requiring fixture that IS touching a wall but has its **back to the room**
  * — the WC whose cistern faces the space instead of the wall it stands on. Distinct
  * from `W_FIXTURE_FLOATING` (which is about a fixture touching no wall at all): here
@@ -495,6 +570,9 @@ function sizeTurnHint(
  * touches the wall with a side or an end, and the rule declines (a bed side-on to a wall, a
  * wardrobe end-on to one: plan-soundness PS2.50), unless its back must reach any wall it
  * touches ({@link backsOntoWall}: a services or wall-mounted piece).
+ *
+ * A piece people are served at the back of ({@link servedAtBack}: a reception desk) is read the
+ * other way round ({@link servedFault}).
  */
 export const fixtureBackToRoom: LintRule = {
   name: "fixture-back-to-room",
@@ -504,7 +582,19 @@ export const fixtureBackToRoom: LintRule = {
   stage: "fixtures",
   codes: ["W_FIXTURE_BACK_TO_ROOM"],
   readsFurniture: true,
-  check({ furniture, ir, rooms, rules, wallSegs, at, frameOf, building, skip }: LintContext): Diagnostic[] {
+  check({
+    furniture,
+    windows,
+    openings,
+    ir,
+    rooms,
+    rules,
+    wallSegs,
+    at,
+    frameOf,
+    building,
+    skip,
+  }: LintContext): Diagnostic[] {
     const out: Diagnostic[] = [];
     // A POLYGON room has no north/south/east/west sides, so "which edge is the back?"
     // has no answer there — the rule declines rather than derive a rotation from a
@@ -513,6 +603,9 @@ export const fixtureBackToRoom: LintRule = {
     const polyRooms = rooms.filter((r) => r.poly);
     const reads = polyRooms.reduce((n, r) => n + r.poly!.length, backingReads(wallSegs.length));
     const pairs = pairAllowance(building.planSteps);
+    let serving: ServingWalls | undefined;
+    let drawn: Map<string, number> | undefined;
+    const statement = (f: RFurniture): string => `${f._file ?? ""}|${f.span?.start}`;
     for (const f of furniture) {
       if (f.poly || !orientationMatters(f.category)) continue;
       if (!pairs.take(pairReads(reads))) break;
@@ -524,8 +617,28 @@ export const fixtureBackToRoom: LintRule = {
         continue;
       }
       const backing = wallBackedEdges(rectOf(f), ir.walls, rules.fixtureWallTolMm, wallSegs);
-      const back = backEdgeForRotate(f.rotate);
-      if (backing[back] !== null) continue; // back is on a wall — correctly oriented
+      if (servedAtBack(f.category)) {
+        if (backedEdgeList(backing).length === 0) continue;
+        if (!pairs.take(pairReads(windows.length + openings.length + wallSegs.length))) break;
+        const wrong = servedFault(
+          rectOf(f),
+          f.rotate,
+          backing,
+          () => (serving ??= servingWalls(ir.elements, ir.walls)),
+          rules.fixtureWallTolMm,
+        );
+        if (wrong === null) continue;
+        const alone = (): boolean => {
+          if (!drawn) {
+            drawn = new Map();
+            for (const o of furniture) drawn.set(statement(o), (drawn.get(statement(o)) ?? 0) + 1);
+          }
+          return drawn.get(statement(f)) === 1;
+        };
+        out.push({ ...at(f), ...servedFaultWarning(f, wrong, frameOf(f), ir.grid, alone) });
+        continue;
+      }
+      if (backing[backEdgeForRotate(f.rotate)] !== null) continue; // correctly oriented
       const walled = backedEdgeList(backing);
       if (walled.length === 0) continue; // touches no wall at all — W_FIXTURE_FLOATING's business
       const name = pieceName(f);
