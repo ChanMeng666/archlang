@@ -245,6 +245,16 @@ describe("a sync on throwaway repositories", { timeout: 60_000 }, () => {
       files: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Buffer.from(v).toString("base64")])),
     });
 
+  it("carries the root link refusal into the sync report", () => {
+    const r = setup({ "CHANGELOG.md": "## [Unreleased]\n\n- [guide](docs/testing.md)\n" }, { "src/c.txt": "c\n" });
+    writeFileSync(r.payload, files({}));
+    const trial = r.sync();
+    const report = trial.result();
+    expect(report.state).toBe("conflict");
+    expect(report.conflicts.join("\n")).toContain("relative link");
+    expect(report.conflicts.join("\n")).not.toContain("outside [Unreleased]");
+  });
+
   it("the second merge repeats the trial's tree from the payload alone, and prints the law 3 line", () => {
     const r = setup({ "gen/out.txt": "1\n", "src/b.txt": "b\n" }, { "gen/out.txt": "2\n", "src/c.txt": "c\n" });
     const trial = r.sync({ regenerate: () => writeFileSync(r.payload, files({ "gen/out.txt": "3\n" })) });

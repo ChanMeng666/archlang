@@ -13,7 +13,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, posix, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { FC_SCALE, runs } from "./setup/fast-check.js";
+import { FC_SCALE, fuzzOptions, runs } from "./setup/fast-check.js";
 
 const ROOT = resolve(__dirname, "..");
 const TEST_ROOTS = [
@@ -123,6 +123,22 @@ describe("fast-check run policy", () => {
     expect(runs(300)).toBe(Math.max(1, Math.round(300 * FC_SCALE)));
     expect(runs(1)).toBeGreaterThanOrEqual(1);
     expect(runs(0)).toBe(1);
+  });
+
+  it("retains inherited and explicit limits through PR scale and bounds extra draws", () => {
+    for (const scale of [0.25, 1]) {
+      expect(fuzzOptions(undefined, scale)).toEqual({});
+      expect(fuzzOptions(30_000, scale)).toEqual({ timeout: 30_000 });
+      expect(fuzzOptions(60_000, scale)).toEqual({ timeout: 60_000 });
+    }
+    for (const scale of [0.25, 1, 1.5, 10]) {
+      expect(fuzzOptions(120_000, scale).timeout).toBe(120_000);
+    }
+    expect(fuzzOptions(30_000, 1.25)).toEqual({ timeout: 37_500 });
+    expect(fuzzOptions(undefined, 10)).toEqual({ timeout: 50_000 });
+    expect(fuzzOptions(30_000, 10)).toEqual({ timeout: 120_000 });
+    expect(fuzzOptions(60_000, 1000)).toEqual({ timeout: 120_000 });
+    expect(fuzzOptions(30_000).timeout).toBe(FC_SCALE <= 1 ? 30_000 : Math.min(120_000, Math.round(30_000 * FC_SCALE)));
   });
 
   it("the detector reads a call's whole body (red on an unseeded claim)", () => {
