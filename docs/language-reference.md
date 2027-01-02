@@ -7565,7 +7565,7 @@ names or imports (`plugins`, `hatches`, `themes`, `world`). `noCache` changes no
 
 An option `compile()` does not know, or a value of the wrong kind (`theme: "blueprint"` for
 `theme: THEMES.blueprint`), is the warning `W_COMPILE_OPTION` at source offset 0, and the plan is still
-drawn. `null` and `undefined` count as left out. Input validation also covers `source`, which is a string.
+drawn. `null` and `undefined` count as left out for an option it knows. Input validation also covers `source`, which is a string.
 
 ### Source anchors (annotate mode)
 

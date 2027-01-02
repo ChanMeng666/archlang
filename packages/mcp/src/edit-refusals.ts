@@ -3,7 +3,7 @@
  * (`src/cli/commands-edit.ts`).
  */
 // Types only, so the server still loads on a core without `edit`.
-import type { EditResult } from "../../../src/edit.js";
+import type { EditResult } from "@chanmeng666/archlang";
 
 type Refusal = Extract<EditResult, { ok: false }>;
 type Said = Partial<Pick<Refusal, "parameter" | "word" | "wall" | "side" | "line">>;

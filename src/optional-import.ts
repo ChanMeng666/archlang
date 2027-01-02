@@ -7,6 +7,8 @@
  * holds one. `webpackIgnore` leaves the call alone in webpack, `@vite-ignore` silences Vite's
  * warning about a name it cannot read. `test/optional-import-bundlers.test.ts` holds the built form.
  */
+import { echoName } from "./element-name.js";
+
 const PDFKIT = "pdfkit";
 const RESVG = "@resvg/resvg-js";
 const CLIPPER = "clipper2-wasm";
@@ -23,7 +25,7 @@ export function optionalDepError(format: "PDF" | "PNG", cause: unknown): Error {
   if (e?.code === "ERR_MODULE_NOT_FOUND" && said.includes(`'${name}'`))
     return new Error(`${format} export needs the optional dependency '${name}'. Install it: npm install ${name}`);
   return new Error(
-    `${format} export could not load its optional dependency '${name}' here (${said.slice(0, 300)}). The export runs in Node.js, not in a web page or a Worker. Under Node.js, the installed package is incomplete or does not fit this system.`,
+    `${format} export could not load its optional dependency '${name}' here (${echoName(said, 300)}). The export runs in Node.js, not in a web page or a Worker. Under Node.js, the installed package is incomplete or does not fit this system.`,
   );
 }
 
