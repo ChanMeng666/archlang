@@ -33,8 +33,9 @@ function inverseOf(f: Frame): Frame {
 function standing(el: ResolvedElement, stands: ResolvedElement | undefined, back: Frame): ResolvedElement {
   if (el.kind !== "door" && el.kind !== "window" && el.kind !== "opening") return el;
   if (stands?.kind !== el.kind || !stands.host) return el;
-  // A new host (the first was demolished) has its own direction; the first one's is the local one.
-  const moved = el.host && stands.host.wallId !== `${back.prefix}.${el.host.wallId}`;
+  // A new host has its own direction; the first one's is the local one. It is new where the first was demolished,
+  // and where the component had none and the plan's wall took the opening after placement (RM9.1058).
+  const moved = !el.host || stands.host.wallId !== `${back.prefix}.${el.host.wallId}`;
   if (stands._written === undefined && !moved) return el;
   const host = moved ? transformSegment({ ...back, prefix: "" }, stands.host) : el.host;
   return { ...el, at: tp(back, stands.at), host } as ResolvedElement;

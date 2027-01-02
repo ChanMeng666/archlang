@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `W_OPENING_HOST_TIE` names both. A curved wall segment does not host this way, and `wall <id>` in a component
   still names only its own walls. A plan whose components' openings all stand on their own walls is unchanged.
   See [ADR 0016](https://github.com/ChanMeng666/archlang/blob/main/docs/adr/0016-component-instances-and-frames.md).
+- `wall <id>` on a `door`, `window` or `opening` at a point, in a component that draws no wall, names nothing and is now
+  reported as `W_DOOR_OFF_WALL`, `W_WINDOW_OFF_WALL` or `W_OPENING_OFF_WALL`. Before, the opening stood on no wall and
+  nothing said so. A `wall <category>` that some wall of the plan has is not a name and is not reported.
+- A `keep` in a component that names a door, window or opening hosted by a wall outside the component now measures it
+  on that wall, and its message names the rooms on the two sides. It read the opening as if it stood on no wall.
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
   wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's
   approach, 300 mm short. It now reads 200 mm and 100 mm short. The hint gives the distance that clears the

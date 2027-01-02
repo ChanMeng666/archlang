@@ -122,7 +122,8 @@ where a finished element stands, never about what a component's statements can n
    (`at (x,y)`), which lies on no wall its component could see: the component and its descendants
    draw no wall, or the point is past the reach of the nearest one (`onWallReach`, the
    `W_*_OFF_WALL` test). One written `on <wall> at …`, `between A and B` or with `wall <id>` names
-   its host and is untouched. `wall <category>` (`wall exterior`) keeps its meaning: only walls
+   its host and is untouched, except that a `wall <id>` in a component that draws no wall names
+   nothing and is reported (`W_DOOR_OFF_WALL`, or the window's or opening's). `wall <category>` (`wall exterior`) keeps its meaning: only walls
    of that category are searched.
 2. **When.** After every instance is carried into the plan and the root has resolved, before the
    openings are put on their walls' lines and registered. The component's body has finished by

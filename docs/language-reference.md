@@ -757,7 +757,9 @@ within reach of its placed point, as the same statement written in the plan woul
 be. The wall is cut, the door is `between` the rooms on its two sides, and
 `W_NO_ENTRANCE` counts it. So a component can be an entrance set or a bay of
 windows, and the plan draws the walls. The component's statements still see
-nothing outside: `wall <id>` and `on <wall>` name only its own walls, and
+nothing outside: `wall <id>` and `on <wall>` name only its own walls (in a component
+that draws none, `wall <id>` is reported as `W_DOOR_OFF_WALL`, or the window's or
+opening's code), and
 `swing into`, `swing inward` and an inherited head read only what it can see
 (`wall exterior` and the other categories do filter the plan's walls). Where two
 different walls are equally near, neither is cut and `W_OPENING_HOST_TIE` says how

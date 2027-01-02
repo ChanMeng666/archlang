@@ -230,6 +230,81 @@ suite("a component that draws a wall, and a door off it", () => {
   });
 });
 
+suite("`wall <name>` in a component that draws no wall (RM9.1058)", () => {
+  const said = (src: string) => compile(src, { noCache: true }).diagnostics;
+
+  it.each([
+    ["door", "W_DOOR_OFF_WALL", "Door"],
+    ["window", "W_WINDOW_OFF_WALL", "Window"],
+    ["opening", "W_OPENING_OFF_WALL", "Opening"],
+  ])("a %s that names nothing is reported", (kind, code, noun) => {
+    const src = placed(`${kind} at (2000,0) width 900 wall w1`);
+    const d = said(src);
+    expect(d.map((x) => [x.code, x.instance, x.component])).toEqual([[code, "e", "kit"]]);
+    expect(d[0]!.message).toBe(`${noun} "e.${kind}_1" names \`wall w1\`, but its component draws no wall`);
+    expect(src.slice(d[0]!.span!.start, d[0]!.span!.end)).toBe(`${kind} at (2000,0) width 900 wall w1`);
+    expect(d[0]!.hints![0]).toContain("Delete `wall w1`");
+    // The hint, applied.
+    const fixed = placed(`${kind} at (2000,0) width 900`);
+    expect(said(fixed)).toEqual([]);
+    expect(hostOf(fixed, `e.${kind}_1`)).toBe("shell");
+  });
+
+  it("so is the id of a wall outside it, in every instance and every turn of a loop", () => {
+    const s = placed(
+      "for i in 0..2 {\n    door at (1000 + i * 2000, 0) width 900 wall shell\n  }",
+      SHELL,
+      "place kit() as a at (0,0)\n  place kit() as b at (0,3000) mirror x",
+    );
+    expect(said(s).map((x) => [x.code, x.instance])).toEqual([
+      ["W_DOOR_OFF_WALL", "a"],
+      ["W_DOOR_OFF_WALL", "a"],
+      ["W_DOOR_OFF_WALL", "b"],
+      ["W_DOOR_OFF_WALL", "b"],
+    ]);
+  });
+
+  it("where the plan draws no wall at all, and on an upper storey", () => {
+    expect(compileCodes(placed("door at (2000,0) width 900 wall w1", "room id=main at (0,0) size 4000x3000"))).toEqual([
+      "W_DOOR_OFF_WALL",
+    ]);
+    const s = `plan "t" {\n  component kit() {\n  door at (2000,0) width 900 wall w1\n  }\n  level 1 {\n  ${SHELL}\n  }\n  level 2 {\n  wall id=up exterior thickness 200 { (0,0) (4000,0) }\n  place kit() as e at (0,0)\n  }\n}`;
+    expect(said(s).map((x) => [x.code, x.level])).toEqual([["W_DOOR_OFF_WALL", 2]]);
+  });
+
+  it("a category some wall of the plan has is a kind, near or far", () => {
+    const glass = "wall id=g glass thickness 100 { (0,0) (4000,0) }";
+    expect(compileCodes(placed("door at (2000,0) width 900 wall glass", glass))).toEqual([]);
+    expect(compileCodes(placed("door at (2000,2000) width 900 wall glass", glass))).toEqual([]);
+    expect(compileCodes(placed("door at (2000,0) width 900 wall glas", glass))).toEqual(["W_DOOR_OFF_WALL"]);
+  });
+
+  it("a component that draws a wall, itself or in an instance inside it, reports once, as before", () => {
+    const own = placed(
+      "wall id=z partition thickness 100 { (0,9000) (4000,9000) }\n  door at (2000,0) width 900 wall w1",
+    );
+    expect(said(own).map((x) => x.message)).toEqual(['Door "door_1" does not lie on any wall']);
+    const nested = plan(
+      `component leaf() {\n  wall id=z partition thickness 100 { (0,9000) (4000,9000) }\n  }\n  component kit() {\n  place leaf() as l at (0,0)\n  door at (2000,0) width 900 wall w1\n  }\n  ${SHELL}\n  place kit() as e at (0,0)`,
+    );
+    expect(compileCodes(nested)).toEqual(["W_DOOR_OFF_WALL"]);
+  });
+
+  it("a wall refused under that name is its own error's, and is not said to be undrawn", () => {
+    const s = placed("wall id=w1 partition thickness 0 { (0,0) (4000,0) }\n  door at (2000,0) width 900 wall w1");
+    const codes = compileCodes(s);
+    expect(codes.length).toBeGreaterThan(0);
+    expect(said(s).filter((x) => x.message.includes("draws no wall"))).toEqual([]);
+  });
+
+  it("a long name many doors write is paid for before it is printed", () => {
+    const name = `w${"x".repeat(60_000)}`;
+    const d = said(placed(`for i in 0..1500 {\n    window at (i * 50, 0) width 50 wall ${name}\n  }`));
+    expect(d.map((x) => x.code)).toContain("E_STEP_LIMIT");
+    expect(JSON.stringify(d).length).toBeLessThan(6_000_000);
+  }, 30_000);
+});
+
 suite("`W_OPENING_HOST_TIE`: two walls equally near", () => {
   const TWO =
     "wall id=a exterior thickness 200 { (0,0) (4000,0) }\n  wall id=b exterior thickness 200 { (0,0) (4000,0) }";
