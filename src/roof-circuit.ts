@@ -50,8 +50,13 @@ export function suggestedRing(all: readonly RWall[]): RoofWallRing | null {
   return listedRing(paths);
 }
 
-/** At most two walks. Keep the longer matching prefix for a useful failure at the far join. */
-export function listedRing(refs: NonNullable<RoofNode["walls"]> | RWall[], ctx?: ResolveCtx): RoofWallRing | null {
+/** At most two walks. Keep the longer matching prefix for a useful failure at the far join. `gone`: the roof comes
+ *  out, so its walls may too. */
+export function listedRing(
+  refs: NonNullable<RoofNode["walls"]> | RWall[],
+  ctx?: ResolveCtx,
+  gone = false,
+): RoofWallRing | null {
   chargeSteps(3 * refs.length);
   const byId = ctx && (ctx.roofWallIndex?.() ?? indexRoofWalls(ctx.walls));
   const walls: RWall[] = [];
@@ -76,7 +81,8 @@ export function listedRing(refs: NonNullable<RoofNode["walls"]> | RWall[], ctx?:
     const name = `Wall "${shortWallId(id)}"`;
     if (seen.has(id)) return fail(i, `${name} repeats member ${seen.get(id)! + 1}.`);
     if (!w) return fail(i, `${name} is missing on this storey.`);
-    if (!openExterior(w)) return fail(i, `${name} must be a standing open exterior wall.`);
+    if (!openExterior(w, gone))
+      return fail(i, `${name} must be ${gone ? "an open exterior wall" : "a standing open exterior wall"}.`);
     chargeSteps(w.points.length);
     if (ctx) noteDoorway(w.points, Infinity);
     if (wallHasArc(w)) return fail(i, `${name} has an arc. Use \`roof polygon …\`.`, "E_ROOF_CURVED");

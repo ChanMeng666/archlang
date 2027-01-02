@@ -81,6 +81,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   digits, such as `style furniture { stroke: "#33669980" }`, or beside walls that do, now get the same outline colour
   as with the digits left off, and keep the alpha of their own colour. The outline used to be in the colour of the
   detail lines. It still is where the walls are wholly transparent.
+- **Behaviour change.** A lawn beside the head of a stair, drawn above flat roofs that are all written lower
+  than it, is no longer taken for a landing. `W_STAIR_NO_LANDING` reports it with both heights and a hint
+  that gives the `eaves` for a roof that does come up to the lawn. Existing plans can gain this warning. It is
+  raised only when each roof there is flat with a written `eaves` and every storey from the roof up to the
+  lawn writes its `height`. A lawn level with a flat roof that has no room under it was wrongly reported, and
+  no longer is.
+- `finish` no longer furnishes a storey as if its stairs needed no clear floor when the stair check has
+  passed its work limit there. It leaves each room it would have filled empty, with the reason in `unresolved`.
+- A roof marked `status demolish` can name walls that are marked `status demolish` too, as `wall <id>` or
+  in a list. It was refused with `E_ROOF_WALL`. A roof that stays still needs walls that stay.
+- **Behaviour change.** A room whose only roof on its own storey is marked `status demolish` now says
+  so: `describe --facts headroom` gives `omitted: "roof-demolished"` where it gave `no-lining`, and the `woflv`
+  facts carry the same reason in `withheld_by`. It still has no figures and no headroom lines.
 
 ### Added
 

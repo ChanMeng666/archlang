@@ -1475,6 +1475,10 @@ keep `hostWallId` only when it fits. The storey's `depends.omitted` is `"budget"
 rows says so. No list is ever cut short.
 `impact` lists these rows under `unknown` with the reason `budget`.
 
+**An old roof on an old wall.** A `roof overhang … status demolish` can name a wall that is marked `demolish` too. That wall is in the roof's
+`on` and in its `hostWallId` or `hostWallIds`, but has no row in `elements[]`, which lists the plan after the
+demolition. Look its `id` up in `wall_status.walls[]` instead.
+
 What it does not record, so you can tell an empty list from a missing one:
 
 - **Direct reads only.** `let w = base * 2` read by a room puts `w` in its `params`, not
@@ -1865,6 +1869,7 @@ For `no-lining`, the overlay skips rooms that read as open to the sky (a terrace
 It names the others, including a “Winter garden”, if another room on the storey was measured under a
 finished roof lining, even within a single height band. A hint quotes a known `clear_height` because
 that figure alone cannot tell you whether the storey's flat ceiling covers the room.
+`roof-demolished` is reported on the same terms, and no line is drawn from the old roof.
 
 For `slab-above-too-thick`, the overlay also names a terrace, veranda or deck when a lining's
 bounding box overlaps the room's box or a roof is carried up to the room from below. Without either,
@@ -1938,7 +1943,7 @@ weights them (a schedule, a counted area) works from the unrounded figures, not 
 | `uncovered_m2`, `uncovered_reason` | floor of the room no lining covers, and why: `no-lining`, or `roof-junction` (past that line, where another roof stands against the eaves), or an array of both; present only when it rounds to at least 0.01 m² |
 | `uncovered_by_reason_m2` | only when `uncovered_reason` is an array, an object with the area in m² under each key, `no-lining` and `roof-junction`. Each figure rounds independently, so their sum can differ from `uncovered_m2` by 0.01 m² |
 | `lines[]` | each boundary between two different bands, and at `threshold_mm: 0` the line where a lower storey's roof meets the floor: `threshold_mm`, `from` and `to` (mm, plan coordinates, to 0.01 mm), ordered by threshold, then `from.x`, then `from.y` |
-| `omitted` | instead of every figure, why the room is not measured: `slab-above-too-thick` (the slab above leaves no clear height and the level writes no `clear`), `no-lining` (no lining over it), `roof-outline` (no lining over it, and a roof with no planes, of its storey or one between, keeps a lower storey's roof from it), `roof-not-carried` (a lower roof reaches this storey but has a nonrectangular patch), `curved-room` (a circle or an arc edge), `curved-wall` (a wall with an arc near it), `overlapping-ceilings` (two roofs' linings over the same floor), `out-of-range`, or `budget` |
+| `omitted` | instead of every figure, why the room is not measured: `slab-above-too-thick` (the slab above leaves no clear height and the level writes no `clear`), `no-lining` (no lining over it), `roof-demolished` (no lining over it, and the only roof of its storey over it is marked `status demolish`), `roof-outline` (no lining over it, and a roof with no planes, of its storey or one between, keeps a lower storey's roof from it), `roof-not-carried` (a lower roof reaches this storey but has a nonrectangular patch), `curved-room` (a circle or an arc edge), `curved-wall` (a wall with an arc near it), `overlapping-ceilings` (two roofs' linings over the same floor), `out-of-range`, or `budget` |
 
 A line is where the lining crosses a threshold inside a sloped patch, or a seam between two patches
 whose sides fall in different bands (a flat collar at exactly 2.00 m beside its slope). A room's
@@ -2025,7 +2030,9 @@ high the roof stands above the room.
   is unknown there. Its bands and the 1.00 m and 2.00 m lines are upper limits. When the lining does run on past the floor, end the lower
   storey's flat ceiling with `clear <mm>` on its `level` instead of the roof's `flat <mm>`.
 - **Which rooms.** The search is per room: its own storey first, then each storey below, and the first
-  with a roof over the room settles it. A roof marked `status demolish` does not count. An `overhang` counts by its wall ring, not by its eaves, and a
+  with a roof over the room settles it. A roof marked `status demolish` does not count;
+  where it is the only one of the room's storey over the room, and none is carried up, the room reads `roof-demolished`.
+  A roof that stays over part of the room, or an old roof that is a storey lower, leaves `no-lining`. An `overhang` counts by its wall ring, not by its eaves, and a
   `polygon` only when it covers the whole room, by itself or together with others of its storey.
   A roof on the room's own storey with planes and no lining ordinarily gives `no-lining`.
   If an eaves outline hides a roof that would otherwise be carried up, `roof-outline` takes the place
@@ -2194,7 +2201,7 @@ other reasons in `withheld` and what they rest on in `withheld_by`.
 
 | `withheld` | When | `withheld_by` |
 |-----|-------|-------|
-| `coverage` | the room is not measured, some of its floor has no lining over it (where `headroom` prints `uncovered_m2`), or `headroom` marks it `unlined` | the `headroom` reason (`no-lining`, `curved-room`, …), `uncovered`, `unlined`, or `budget` |
+| `coverage` | the room is not measured, some of its floor has no lining over it (where `headroom` prints `uncovered_m2`), or `headroom` marks it `unlined` | the `headroom` reason (`no-lining`, `roof-demolished`, `curved-room`, …), `uncovered`, `unlined`, or `budget` |
 | `use` | the room is not known to be an ordinary room of the dwelling: no use is known (from `uses`, else the label or id), one is not `living`, `kitchen`, `dining`, `bedroom`, `bath`, `wc`, `hall`, `circulation`, `entry` or `office` (storage behind a kneewall counts only once its use is settled), or it is open to the sky (balconies and terraces have weights of their own) | the other uses, `open-air`, or nothing when no use is known |
 | `deduction` | something WoFlV §3 may deduct before weighting stands on its floor: a stair (deducted with its landings when it has more than three risers), a `fireplace` (a chimney is deducted when over 1.50 m high and over 0.10 m²) or a `column`, and, though WoFlV does not name them, a lift or escalator. The plan does not settle which a surveyor deducts, so any of them withholds. A stair is its flights and landings, never the box round them, and floor the bands do not hold (inside a wall's band, or a `void` such as a stairwell) deducts nothing. An object stands on floor when what it covers of it, summed over its pieces, is 0.005 m² or more, the line `headroom` prints `uncovered_m2` by; on less it deducts nothing | their ids |
 
