@@ -8,7 +8,9 @@
   footrests to 30 mm. Nothing is built below the floor (card RM9.1031).
 - `assumptions` has a `room-floor-offset-omitted` row for each room that writes a `floor_offset` other than 0: the
   preview does not raise or lower a floor yet, so the room, its doors and its windows stand on the storey floor
-  (card RM9.975).
+  (card RM9.975). `archlang3d section` and `elevation` say it in a note on the sheet, on stderr and in `--json`'s
+  `notes`, with the level the plan gives each floor (card RM9.1096). See
+  [the room clause](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md#room).
 
 ### Fixed
 
