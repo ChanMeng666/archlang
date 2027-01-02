@@ -179,8 +179,10 @@ function compare(ctx: LintContext, out: Diagnostic[]): void {
   let read = false;
   const ringOf = (id: string): Point[] | undefined => {
     if (!read) {
-      chargeSteps(ctx.ir.walls.length + ctx.ir.walls.reduce((n, w) => n + 2 * w.points.length, 0));
-      for (const w of ctx.ir.walls) rings.set(w.id, effectiveVertices(w.points));
+      // A roof that comes out may follow a wall that does, which only the drawing keeps.
+      const walls = ctx.ir.drawn?.walls ?? ctx.ir.walls;
+      chargeSteps(walls.length + walls.reduce((n, w) => n + 2 * w.points.length, 0));
+      for (const w of walls) rings.set(w.id, effectiveVertices(w.points));
       read = true;
     }
     return rings.get(id);

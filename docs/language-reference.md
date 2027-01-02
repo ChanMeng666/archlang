@@ -3751,7 +3751,8 @@ plan "Separate exterior walls" {
 }
 ```
 
-- Use each wall once, on this storey, without `close` or `status demolish`. Ends must coincide
+- Use each wall once, on this storey, without `close`, and without `status demolish` unless the roof
+  [comes out too](#status-in-a-remodel). Ends must coincide
   exactly after grid snapping. A path can be read backwards to meet the next one. If either
   direction works, the first wall keeps its written direction. Doors and windows stay on their walls.
 - The walls must form one simple loop with at least three corners. A branch outside the list
@@ -4072,7 +4073,12 @@ the resolved plan. It supplies no ceiling on its own storey or above. Headroom, 
 lines and the WoFlV table use the roofs that remain. The checks for rooms, stairs, wall
 openings and the exterior wall ring use those same roofs. A roof marked `existing` or `new`
 counts just like one with no status. Where an existing and a new roof both have a lining over
-the same floor, the room still reads `overlapping-ceilings`.
+the same floor, the room still reads `overlapping-ceilings`. A room whose only roof on its own storey comes out has no
+headroom figures: it reads `omitted: "roof-demolished"`, and the overlay draws no line from the old roof.
+
+A roof marked `demolish` may name walls that are marked `demolish` too, as `wall <id>` or in a list, so
+the old walls and the old eaves can be written together. A roof with any other status, or none, still
+needs walls that stay ([`E_ROOF_WALL`](error-codes.md#e_roof_wall)).
 
 The 3D preview and the roof plan omit a roof marked for demolition along with its skylights.
 The preview records the omission once per roof. If no roof remains over the top storey,
@@ -5206,7 +5212,8 @@ widths, a scale or angle in a legend row (`Mauerwerk x1,5`), the scale bar (`0,5
 
 **What it never reaches.** `describe()` does not read the block and its numbers keep their point, as
 do Plan JSON and every coordinate. `lint()` messages stay English. A DXF's numeric fields keep their
-point; its `TEXT` entities are drawn text, so they carry the comma as the SVG does. The accessible
+point; its `TEXT` entities are drawn text, so they carry the comma as the SVG does. The sections, elevations
+and roof plan that `archlang3d` draws from the same file take the decimal mark, but none of the words. The accessible
 `<title>` and `<desc>`, the CLI's messages and the review sheet stay English, as do the markers and
 footnotes of the `woflv` overlay's table, and the deprecated `--view`
 draws no sheet. Plan JSON has no field for the block: an export reports it in `dropped`, the words
@@ -6542,7 +6549,9 @@ rewrites the file in place, prints the diff on stderr, and takes `--dry-run`, `-
 for, and every room left empty, one the furnish table has no row for included, is an `unresolved`
 note with that `room` (and the blocking `codes`, when a diagnostic blocked it). The first kind also
 carries `scope: "outside-table"`: it asks nothing of the author unless the room should hold
-furniture, and `scope`, never `reason`, is what tells it from a note to act on. A room that holds
+furniture, and `scope`, never `reason`, is what tells it from a note to act on. On a storey where the
+stair check passes its work limit (`stair-budget` in `archlang lint --json`), the floor its stairs need is not
+known, so the furnish stage leaves every room it would fill empty and says so. A room that holds
 some furniture but lacks a piece its use requires is an `unresolved` note with that `room` too,
 naming the missing pieces; it is never topped up. On a plan with `level` blocks a furnish change or
 room note also carries the `level`, because the same id on two levels is two rooms.
@@ -7085,7 +7094,7 @@ column, so an offset on line 1 reads the same `col` as without it, while its spa
   `CENTER` linetype, a 2.00 m line in `HIDDEN` and a 0.00 m line in `CONTINUOUS`. A room the measurement
   leaves out (`omitted` in `describe`), or draws with its 0.00 m lines only
   (its `unlined`), is named by [`W_HEADROOM_NOT_DRAWN`](error-codes.md#w_headroom_not_drawn).
-  For `no-lining`, the overlay skips rooms that read as open to the sky. It names indoor rooms if
+  For `no-lining` and `roof-demolished`, the overlay skips rooms that read as open to the sky. It names indoor rooms if
   another room on the storey was measured under a finished roof lining, even without a contour.
   A hint quotes the storey's clear height when known. For `slab-above-too-thick`, the overlay also
   names open-air rooms such as a covered terrace where a lining's bounding box overlaps the room's

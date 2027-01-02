@@ -41,9 +41,10 @@ export const shortWallId = (id: string) => echoName(id, 72, 69);
 
 export const end = (w: RWall, last: boolean) => w.points[last ? w.points.length - 1 : 0]!;
 
-/** The same open paths qualify for a list and for advice about listing walls. */
-export const openExterior = (w: RWall) =>
-  w.status !== "demolish" &&
+/** The same open paths qualify for a list and for advice about listing walls. `gone`: for a roof that comes out, whose
+ *  walls may come out with it. */
+export const openExterior = (w: RWall, gone = false) =>
+  (gone || w.status !== "demolish") &&
   w.category === "exterior" &&
   !w.closed &&
   w.points.length >= 2 &&

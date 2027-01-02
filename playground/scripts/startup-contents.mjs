@@ -41,7 +41,7 @@ export const SENTINELS = [
   ["src/near-name.ts", String.raw`^stair_\d+_*$`, "opening", "bootAndEmbed"],
   ["src/elements/roof-dormers.ts", "and no wall for its front to stand on", "opening", "bootAndEmbed"],
   ["src/elements/roof-body.ts", "needs at least 3 points — `roof polygon", "opening", "bootAndEmbed"],
-  ["src/roof-circuit.ts", "must be a standing open exterior wall.", "opening", "bootAndEmbed"],
+  ["src/roof-circuit.ts", "a standing open exterior wall", "opening", "bootAndEmbed"],
   ["src/scene-annotations.ts", "data-arch-primary", "keep", "embed"],
   ["src/keep-measure.ts", "This keep names a positioning axis, and the plan declares none", "keep", "drawing"],
   // RM9.926: the tables and the edit checks beside it. The first is a swatch's frame, which no other file has.

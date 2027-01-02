@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fixtures into private directories to avoid rebuilding the same history for each case.
 - In the repository only: a test reads the lockfile and fails when a package under the core's optional
   dependencies leaves out the oldest Node the core supports. npm skips such a dependency without an error.
+- In the repository only: a test reads the lockfile and fails when a package under the core's optional
+  dependencies leaves out the oldest Node the core supports, or the npm that Node came with. npm skips such a dependency without an error.
 
 ### Fixed
 
@@ -80,6 +82,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** Furniture, fixtures and stairs drawn with a colour that has alpha digits, such as
   `style furniture { stroke: "#33669980" }`, or beside walls that do, now get their darker outline as opaque ones do,
   with the furniture colour's own alpha. The outline used to be as light as the detail lines.
+- **Behaviour change.** Furniture, fixtures, stairs, elevators and escalators drawn with a colour that has alpha
+  digits, such as `style furniture { stroke: "#33669980" }`, or beside walls that do, now get the same outline colour
+  as with the digits left off, and keep the alpha of their own colour. The outline used to be in the colour of the
+  detail lines. It still is where the walls are wholly transparent.
+- **Behaviour change.** A lawn beside the head of a stair, drawn above flat roofs that are all written lower
+  than it, is no longer taken for a landing. `W_STAIR_NO_LANDING` reports it with both heights and a hint
+  that gives the `eaves` for a roof that does come up to the lawn. Existing plans can gain this warning. It is
+  raised only when each roof there is flat with a written `eaves` and every storey from the roof up to the
+  lawn writes its `height`. A lawn level with a flat roof that has no room under it was wrongly reported, and
+  no longer is.
+- `finish` no longer furnishes a storey as if its stairs needed no clear floor when the stair check has
+  passed its work limit there. It leaves each room it would have filled empty, with the reason in `unresolved`.
+- A roof marked `status demolish` can name walls that are marked `status demolish` too, as `wall <id>` or
+  in a list. It was refused with `E_ROOF_WALL`. A roof that stays still needs walls that stay.
+- **Behaviour change.** A room whose only roof on its own storey is marked `status demolish` now says
+  so: `describe --facts headroom` gives `omitted: "roof-demolished"` where it gave `no-lining`, and the `woflv`
+  facts carry the same reason in `withheld_by`. It still has no figures and no headroom lines.
 
 ### Added
 
@@ -89,6 +108,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   It also lists net floor areas, the floor laid through doorways, doors, windows and panes, with the unrounded
   change since the parent revision, and checks such a table when one is sent back. Both read your own plan from a
   file. The tables are for checking, not for ordering.
+- In the repository only: the source of a Python package, `archlang`, whose command and `compile()` function
+  run the npm package, and a workflow, started by hand, that publishes it to PyPI. It is not published yet.
+- In the repository only: [tools/editor-host/interchange](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/interchange/README.md) takes two
+  plans that may export the same files and lists, for each one, what a Plan JSON round trip and a tracing of the
+  sheet still say about it. A window that only stands at the right coordinate is never called centred, and
+  a height nobody wrote is never called checked. Both sides of the room are moved to test it.
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md) also takes a list of what
+  each drawing states and where. When a detail is reissued it names the objects that rely on it, keeps the
+  confirmations that still hold, and lists each open question with the values, their places and what would
+  settle it. Which revision replaces which comes from the host, never from the sheet number.
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#how-much-of-this-wall-face) also measures one
+  face of one straight wall between two stated ends, with the gross area, each opening and the net area. Where an end, the height, the top or an
+  opening is left open it gives the reason and no net area.
+- A page on [what a passed check says, and what it does not](https://github.com/ChanMeng666/archlang/blob/main/docs/passed-check.md): what each family of checks looks
+  for, a numbered list of what `lint` leaves unchecked by design, what can make a pass misleading and how the
+  checks were tested. A small plan behind each limit, where one plan can show it, is run as a test.
 
 ## [1.90.0] - 2027-01-01
 
