@@ -6971,7 +6971,8 @@ The returned `PlanDiff` reports:
   the same spaces gives `changed`, even if the centre stays put. A move that changes only the rule's numbers
   has no row: [`impact`](analysis.md) lists it as `moved`, and a lock reports it. Such a `changed` row carries
   `placementChanged: true`. A window whose `reveal` or `frame` changed is `changed` too, with `revealBefore` and
-  `revealAfter` (`reveal outside 100 frame 70`, or `none`). A `resized` row whose rule also changed carries it too.
+  `revealAfter` (`reveal outside 100 frame 70`, or `none`), and a door whose `leaf` or `clear opening` changed, with
+  `sizesBefore` and `sizesAfter` (`leaf 826 clear opening 765`, or `none`). A `resized` row whose rule also changed carries it too.
   `hostBefore`/`hostAfter` name the wall as a
   person would (`wall "p"`, `the partition between "a" and "b"`,
   `the exterior wall derived from the rooms`, `no wall`), `relationBefore`/`relationAfter`

@@ -354,7 +354,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   swing rules read the leaf, and the walking checks read the clear opening in place of their estimate. On a
   `double` door `leaf` is one leaf and `clear opening` is the width with both open, of which the
   checks read half, one leaf. Sizes that do not fit are the new error `E_DOOR_LEAF`.
-  `describe()`, Plan JSON, `format` and `schedule openings` carry both. A plan that writes neither draws, describes
+  `describe()`, Plan JSON, `format`, `diff` and `schedule openings` carry both. A plan that writes neither draws, describes
   and lints as before. ([#2839](https://github.com/ChanMeng666/archlang/issues/2839))
 - `archlang-mcp --help` (or `-h`) says what the MCP server is, how to add it to a client and where its
   documentation is, and `--version` (or `-V`) prints its version. It used to print nothing and wait for a client. Started any

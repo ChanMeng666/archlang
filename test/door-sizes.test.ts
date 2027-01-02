@@ -11,6 +11,7 @@ import {
   applyFixes,
   compile,
   describe as describePlan,
+  diffPlans,
   format,
   lint,
   planFromJson,
@@ -490,6 +491,32 @@ suite("every format carries both sizes", () => {
         .join("\n");
     expect(bad({ leaf: 0 })).toContain("greater than 0");
     expect(bad({ door_kind: "pocket" })).toContain("only a hinged or double door");
+  });
+
+  it("`diff` says what it was and what it is, beside a width or alone", () => {
+    const rows = (a: string, b: string) => {
+      const r = diffPlans(inner(a), inner(b));
+      return { sentences: r.summary, rows: r.openings };
+    };
+    const alone = rows("width 900 leaf 826 clear opening 765", "width 900 leaf 800 clear opening 765");
+    expect(alone.rows).toHaveLength(1);
+    expect(alone.rows[0]).toMatchObject({
+      id: "d",
+      change: "changed",
+      sizesBefore: "leaf 826 clear opening 765",
+      sizesAfter: "leaf 800 clear opening 765",
+    });
+    expect(alone.sentences).toEqual(["door d leaf sizes: leaf 826 clear opening 765 → leaf 800 clear opening 765"]);
+    expect(rows("width 900", "width 900 clear opening 765").rows[0]).toMatchObject({
+      sizesBefore: "none",
+      sizesAfter: "clear opening 765",
+    });
+    expect(rows("width 900 leaf 826", "width 950 leaf 876").rows[0]).toMatchObject({
+      change: "resized",
+      sizesAfter: "leaf 876",
+    });
+    expect(rows("width 900 leaf 826", "width 950 leaf 826").rows[0]).not.toHaveProperty("sizesBefore");
+    expect(rows("width 900 leaf 826", "leaf 826 width 900").rows).toEqual([]);
   });
 
   it("the schedule has a column for each size some door writes", () => {

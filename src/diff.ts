@@ -30,7 +30,7 @@ import { reportedSpaces } from "./analyze/access-graph.js";
 import { EXTERIOR_NODE } from "./analyze/rooms.js";
 import { roomAreaMm2, roomCurveCount } from "./geometry/room-ring.js";
 import { chargeSteps } from "./expr.js";
-import { roundArea, roundAway, roundHundredths } from "./num-format.js";
+import { fmtMessage, roundArea, roundAway, roundHundredths } from "./num-format.js";
 import type { RRoom } from "./ir.js";
 import type {
   DescribeOptions,
@@ -101,8 +101,8 @@ export interface RoomChange {
 export interface OpeningChange {
   id: string;
   kind: "door" | "window" | "opening";
-  /** With unchanged width, `rehosted` means another wall or joined spaces, `changed` another placement rule, or
-   *  another `reveal` or `frame`. */
+  /** With unchanged width, `rehosted` means another wall or joined spaces, `changed` another placement rule,
+   *  another `reveal` or `frame`, or another `leaf` or `clear opening`. */
   change: "added" | "removed" | "resized" | "rehosted" | "changed";
   /** The placement rule changed on the same wall and between the same spaces, also on a resize. */
   placementChanged?: true;
@@ -125,6 +125,9 @@ export interface OpeningChange {
    *  on each side (`reveal outside 100 frame 70`), or `none`. */
   revealBefore?: string;
   revealAfter?: string;
+  /** The same of a door's own sizes (`leaf 826 clear opening 765`), or `none`. */
+  sizesBefore?: string;
+  sizesAfter?: string;
   /** Appended (RM9.575), as on a row of `impact`: no `id=` is written and nothing else tells it apart, so only
    *  the order written pairs it, and the row may compare two different openings. */
   by_number?: true;
@@ -750,7 +753,15 @@ interface OpeningLike {
   between?: string[];
   room?: string | null;
   reveal?: WindowSummary["reveal"];
+  leaf?: number;
+  clear_opening?: number;
 }
+
+/** A door's `leaf` and `clear opening` as its statement writes them; `none` with neither. */
+const ownSizes = (o: OpeningLike): string =>
+  [o.leaf ? `leaf ${fmtMessage(o.leaf)}` : "", o.clear_opening ? `clear opening ${fmtMessage(o.clear_opening)}` : ""]
+    .filter(Boolean)
+    .join(" ") || "none";
 
 /** A window's `reveal` and `frame` as its statement writes them, each number as it prints; `none` with neither. */
 function framePlace(r: WindowSummary["reveal"], room: (id: string) => string): string {
@@ -823,6 +834,8 @@ function diffOpenings(
     const [wasPlaced, isPlaced] = placementChanged && !written ? [rule.before, rule.after] : relations;
     const now = framePlace(b.reveal, (id) => id);
     const revealMoved = framePlace(a.reveal, hosts.roomAfter) !== now;
+    const sizes = [ownSizes(a), ownSizes(b)] as const;
+    const resized = sizes[0] !== sizes[1];
     const extra: Partial<OpeningChange> = {
       ...(placementChanged ? { placementChanged: true as const } : {}),
       ...(wallMoved || placementChanged || written
@@ -835,6 +848,7 @@ function diffOpenings(
         : {}),
       ...(spacesMoved ? { betweenBefore: sa } : {}),
       ...(revealMoved ? { revealBefore: framePlace(a.reveal, (id) => id), revealAfter: now } : {}),
+      ...(resized ? { sizesBefore: sizes[0], sizesAfter: sizes[1] } : {}),
     };
     if (a.width !== b.width)
       out.push({
@@ -846,7 +860,7 @@ function diffOpenings(
         between: b.between ? sb : undefined,
         ...extra,
       });
-    else if (wallMoved || placementChanged || spacesMoved || revealMoved)
+    else if (wallMoved || placementChanged || spacesMoved || revealMoved || resized)
       out.push({
         id,
         kind,
@@ -1291,6 +1305,7 @@ export function diffSides(
       if (o.betweenBefore !== undefined)
         base.summary.push(`${who} joins ${spacesPhrase(o.betweenBefore)} → ${spacesPhrase(o.between)}`);
       if (o.revealBefore !== undefined) base.summary.push(`${who} ${revealChange(o.revealBefore, o.revealAfter!)}`);
+      if (o.sizesBefore !== undefined) base.summary.push(`${who} leaf sizes: ${o.sizesBefore} → ${o.sizesAfter}`);
       // Only diffPlans publishes these arrays. Added and removed rows already have the wire spelling.
       if (!areas) {
         if (o.betweenBefore) o.betweenBefore = reportedSpaces(o.betweenBefore);
