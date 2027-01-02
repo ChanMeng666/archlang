@@ -11,7 +11,7 @@
  * nothing is guessed.
  */
 import * as core from "@chanmeng666/archlang";
-import type { Diagnostic, PlanNode, Point, RDoor, RWall, World } from "@chanmeng666/archlang";
+import type { Diagnostic, PlanJson, PlanNode, Point, RDoor, RWall, World } from "@chanmeng666/archlang";
 import { assetFor, isHandedAsset } from "../mesh/t0.js";
 import { assembleScene, isBypass, type SheetFacts, type StepsFact, type Storey } from "../scene3d/build.js";
 import type { MixedHeightJoint } from "../walls/ownership.js";
@@ -108,7 +108,7 @@ function idsOfPages(
   source: string,
   world: World | undefined,
   n: number,
-  idsOf: (page: core.PlanJson) => string[],
+  idsOf: (page: PlanJson) => string[],
 ): Array<ReadonlySet<string> | null> {
   const unknown = Array.from({ length: n }, (): ReadonlySet<string> | null => null);
   const planToJson = (core as Partial<typeof core>).planToJson;
