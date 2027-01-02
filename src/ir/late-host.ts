@@ -62,17 +62,20 @@ function byPosition(
     : { name: n.wall };
 }
 
-/** The root's host search over `walls`, which also says whether a second wall is as near. */
+/** The root's host search over the standing ones of `walls`, which also says whether a second wall is as near. */
 function search(
   walls: readonly RWall[],
   at: Point,
   category: string | undefined,
 ): { host: WallSegment; wall: RWall; tied?: RWall } | undefined {
+  // A demolished wall hosts nothing (B3a): a new one on its line is no tie.
+  const standing = (w: RWall): boolean =>
+    w.status !== "demolish" && (category === undefined || w.category === category);
   let host: WallSegment | undefined;
   let wall: RWall | undefined;
   let best = Infinity;
   for (const w of walls) {
-    if (category !== undefined && w.category !== category) continue;
+    if (!standing(w)) continue;
     for (const s of segmentsOfWall(w)) {
       const d = distPointToWallSegment(at, s);
       if (d < best) {
@@ -84,7 +87,7 @@ function search(
   }
   if (!host || !wall || best > onWallReach(wall.thickness) || host.arc) return undefined;
   for (const w of walls) {
-    if (w === wall || (category !== undefined && w.category !== category)) continue;
+    if (w === wall || !standing(w)) continue;
     if (best + TIE_MM > onWallReach(w.thickness)) continue;
     for (const s of segmentsOfWall(w)) {
       if (distPointToWallSegment(at, s) <= best + TIE_MM) return { host, wall, tied: w };
@@ -194,8 +197,8 @@ export function hostAfterPlacement(
       report(tieDiagnostic(el, found.wall, found.tied), e);
       continue;
     }
-    // Only an opening its component gave a far host was warned about.
-    const warned = el.host !== null;
+    // Its component warned of a far host, or of walls none of which is of the category asked for.
+    const warned = el.host !== null || how.category !== undefined;
     el.host = found.host;
     if (warned) withdraw(e);
   }

@@ -130,8 +130,13 @@ ${rooms}
       const alone = plan(id, `component leaf() { door at (0,0) width 900 }\n  place leaf() as u at (4000,2000)${turn}`);
       for (const source of [placed("door at (4000,2000) width 900"), alone]) {
         expect(found(source, "W_BOUNDARY_NO_WALL").hints![0], source).toContain(
-          "a door on its line is in the component placed as `u`",
+          "a door on its line is in the component placed as `u`, where `wall <id>` names only walls drawn there: draw the partition in that component, or outside it if the door has no `wall` clause",
         );
+        // Both ways the hint gives, for this door with no `wall` clause.
+        const wall = "wall partition thickness 100 { (4000,0) (4000,4000) }";
+        const fixed =
+          source === alone ? source.replace(/}$/, `  ${wall}\n}`) : source.replace("  door at", `  ${wall}\n$&`);
+        expect(all(fixed)).toEqual([]);
         expect(pasted(source, "W_BOUNDARY_NO_WALL").rows).toEqual([]);
       }
       // The component's own wall carries it, and a wall outside closes a boundary with no such door.

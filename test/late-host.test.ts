@@ -217,6 +217,22 @@ suite("a component that draws a wall, and a door off it", () => {
     expect(compileCodes(s)).toEqual([]);
   });
 
+  it.each(["door", "window", "opening"])(
+    "withdraws it where the %s asks for a category its component has none of",
+    (kind) => {
+      const s = placed(
+        `wall id=own partition thickness 100 { (1000,1500) (3000,1500) }\n  ${kind} at (2000,0) width 900 wall exterior`,
+      );
+      expect(hostOf(s, `e.${kind}_1`)).toBe("shell");
+      expect(compileCodes(s)).toEqual([]);
+      // Out of every exterior wall's reach it stays.
+      const far = placed(
+        `wall id=own partition thickness 100 { (1000,1500) (3000,1500) }\n  ${kind} at (2000,1000) width 900 wall exterior`,
+      );
+      expect(compileCodes(far)).toEqual([`W_${kind.toUpperCase()}_OFF_WALL`]);
+    },
+  );
+
   it("keeps it when no wall outside is near either", () => {
     const s = placed(inner, "wall id=far exterior thickness 200 { (0,9000) (4000,9000) }");
     expect(hostOf(s, "e.door_1")).toBe("e.own");
@@ -306,6 +322,34 @@ suite("`wall <name>` in a component that draws no wall (RM9.1058)", () => {
     expect(d.map((x) => x.code)).toContain("E_STEP_LIMIT");
     expect(JSON.stringify(d).length).toBeLessThan(6_000_000);
   }, 30_000);
+});
+
+suite("a demolished wall hosts nothing after placement (RM9.1058)", () => {
+  const old = (y = 0) => `wall id=old exterior thickness 200 status demolish { (0,${y}) (4000,${y}) }`;
+  const fresh = (y = 0) => `wall id=new exterior thickness 200 status new { (0,${y}) (4000,${y}) }`;
+  const DOOR = "door at (2000, 0) width 900";
+
+  it.each([DOOR, `${DOOR} wall exterior`])("alone it leaves the opening as it was: %s", (door) => {
+    const s = placed(door, old());
+    expect(hostOf(s, "e.door_1")).toBeNull();
+    expect(compileCodes(s)).toEqual([]);
+    expect(compile(s, { noCache: true }).svg).toContain("<svg");
+  });
+
+  it.each([
+    ["the old wall first", `${old()}\n  ${fresh()}`],
+    ["the new wall first", `${fresh()}\n  ${old()}`],
+    ["the old wall nearer", `${old()}\n  ${fresh(50)}`],
+  ])("beside a new wall it is no tie, and the new one is cut: %s", (_, walls) => {
+    const s = placed(DOOR, walls);
+    expect(hostOf(s, "e.door_1")).toBe("new");
+    expect(cutsOf(s, "new")).toEqual(["e.door_1"]);
+    expect(compileCodes(s)).toEqual([]);
+    // As the same door written in the plan.
+    const direct = plan(`${walls}\n  ${DOOR}`);
+    expect(compileCodes(direct)).toEqual([]);
+    expect(cutsOf(direct, "new")).toEqual(["door_1"]);
+  });
 });
 
 suite("`W_OPENING_HOST_TIE`: two walls equally near", () => {

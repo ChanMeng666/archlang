@@ -763,7 +763,7 @@ opening's code), and
 `swing into`, `swing inward` and an inherited head read only what it can see
 (`wall exterior` and the other categories do filter the plan's walls). Where two
 different walls are equally near, neither is cut and `W_OPENING_HOST_TIE` says how
-to choose. A curved wall segment does not host this way. Too far from every wall,
+to choose. A curved wall segment or a wall with `status demolish` does not host this way. Too far from every wall,
 the opening is as it was.
 
 Reaching in is not only by id. Every rule that searches walls or rooms by position

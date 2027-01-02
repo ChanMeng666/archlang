@@ -132,7 +132,7 @@ where a finished element stands, never about what a component's statements can n
    walls and rooms, exactly as before.
 3. **Where.** The search is the root's own, over every wall of the plan at the opening's placed
    point: the nearest segment, and it must be within that wall's reach. A curved segment never
-   hosts here: its jambs and width limit are resolved with the statement. The opening then has the
+   hosts here, and neither does a wall with `status demolish`: a curve's jambs and width limit are resolved with the statement. The opening then has the
    host the same statement would have at that point in the plan, with its `hinge` and `swing` as
    the frame carried them (a mirrored instance flips `swing`, as it does for a door on the
    component's own wall). Its wall is cut, `between` names both sides, and the entrance checks
