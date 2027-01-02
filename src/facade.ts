@@ -63,8 +63,6 @@ export interface SideGeom {
   profile: FacadeProfile;
   /** Cross-axis coordinate of this facade's OUTER face (y for h sides, x for v). */
   outer: number;
-  /** The same for the facade across the building. */
-  far: number;
   /** Centerline coordinate of the hosting exterior wall, or null when there is none. */
   line: number | null;
   /** Half the hosting wall's thickness (0 without one). */
@@ -466,46 +464,57 @@ function facadeRead(profile: FacadeProfile, out: 1 | -1, v: number): Outermost |
   return best;
 }
 
-/** The slope of a wall 10 degrees off square to the facade, just over: steeper is nearly square. */
-const NEARLY_SQUARE = 5.7;
-
 /**
  * The cross coordinate a witness line starts at, for the tick at `v` of a chain drawn `offset` out
- * from the facade (SR.41). It is what {@link facadeAt} reads, except at a wall that stands nearly
- * square to the facade.
+ * from the facade (SR.41, RM9.1120). Square to the chain it is what {@link facadeAt} reads.
  *
- * There the line of the wall climbs many metres in a few millimetres, so {@link facadeAt} can answer
- * from off the end of the wall and off the drawing, or from the wall's far end, and the witness then
- * runs along the wall. So the witness starts on the outermost face drawn at `v`, short of the
- * dimension line: at an outer corner, the corner itself. A face that stops within a twentieth of
- * `offset` of `v` counts: that gap is 0.28 of a figure's height for the outermost chain, 0.7 mm on
- * a sheet with 2.5 mm figures, and less for the chains inside it. With no face drawn there,
- * an answer past the dimension line or past the far side of the building is dropped, and the witness
- * starts level with the facade.
+ * The line of a sloping wall leaves the wall where the wall ends, and the steeper the wall the
+ * faster: read past that end, {@link facadeAt} can answer from beyond the dimension line or from the
+ * far side of the building. So at a sloping wall the witness starts on the outermost edge DRAWN at
+ * `v`, a face or the end of a wall, short of the dimension line: at an outer corner, the corner
+ * itself. An edge that stops within a twentieth of `offset` of `v` counts: that gap is 0.28 of a
+ * figure's height for the outermost chain, 0.7 mm on a sheet with 2.5 mm figures, and less for the
+ * chains inside it. Where no wall is drawn at `v`, the witness starts level with the facade.
  *
- * A wall 10 degrees or more off square reads as before: its line climbs less than six times the
- * distance it is extended. Work: a fixed number of passes over the segments for each tick.
+ * Work: a fixed number of passes over the segments for each tick.
  */
 export function witnessAt(g: SideGeom, v: number, offset: number): number {
   const read = facadeRead(g.profile, g.out, v);
   if (!read) return g.outer;
   const hair = Math.max(TICK_TOL, offset / 20);
-  const nearlySquare = (s: ProfileSeg): boolean => Math.abs(s.m) > NEARLY_SQUARE;
-  if (!read.segs.some(nearlySquare) && !g.profile.segs.some((s) => nearlySquare(s) && spanGap(s, v) <= s.half + hair))
-    return g.out * read.face;
   const line = g.out * g.outer + offset;
+  const from = v - hair;
+  const to = v + hair;
+  let sloped = read.segs.some((s) => s.m);
   let best = Number.NEGATIVE_INFINITY;
-  for (const s of g.profile.segs)
-    for (const f of s.faces) {
-      const a = f[0]!;
-      const b = f[2]!;
-      if (Math.min(a, b) > v + hair || Math.max(a, b) < v - hair) continue;
-      const at = Math.max(Math.min(a, b), Math.min(Math.max(a, b), v));
-      const c = g.out * (f[1]! + ((f[3]! - f[1]!) * (at - a)) / (b - a || 1));
-      if (c <= line) best = Math.max(best, c);
-    }
-  if (Number.isFinite(best)) return g.out * best;
-  return read.face <= line && read.face >= g.out * g.far ? g.out * read.face : g.outer;
+  const take = (cross: number): void => {
+    const c = g.out * cross;
+    if (c <= line && c > best) best = c;
+  };
+  const edge = (a: number, c: number, b: number, d: number): void => {
+    const lo = Math.min(a, b);
+    const hi = Math.max(a, b);
+    if (lo > to || hi < from) return;
+    if (a === b) {
+      // Square to the facade: it is drawn from end to end at one `along`.
+      take(c);
+      take(d);
+    } else take(c + ((d - c) * (Math.max(lo, Math.min(hi, v)) - a)) / (b - a));
+  };
+  for (const s of g.profile.segs) {
+    const p = s.faces[0]!;
+    const q = s.faces[1]!;
+    if (Math.min(p[0]!, p[2]!, q[0]!, q[2]!) > to || Math.max(p[0]!, p[2]!, q[0]!, q[2]!) < from) continue;
+    sloped ||= s.m !== 0;
+    // The two faces, then the two ends of the wall.
+    edge(p[0]!, p[1]!, p[2]!, p[3]!);
+    edge(q[0]!, q[1]!, q[2]!, q[3]!);
+    edge(p[0]!, p[1]!, q[0]!, q[1]!);
+    edge(p[2]!, p[3]!, q[2]!, q[3]!);
+  }
+  // The same point read two ways keeps the digits it had.
+  if (!sloped || Math.abs(best - read.face) <= CONTACT_EPS) return g.out * read.face;
+  return Number.isFinite(best) ? g.out * best : g.outer;
 }
 
 /** Ticks closer than this (mm) are the same tick — a corner and an opening edge
@@ -847,14 +856,13 @@ export function sideGeoms(ir: ResolvedPlan, ext: Extent): Record<Side, SideGeom>
     readArcs({ ir, ext, rooms, missed, profiles, chains, limit, o, contact, outline, probed, arcRoomSides });
   }
   if (ext.unread) for (const s of SIDES) contact[s] = null;
-  const mk = (side: Side, far: Side, lo: Side, hi: Side, sign: 1 | -1): SideGeom => ({
+  const mk = (side: Side, lo: Side, hi: Side, sign: 1 | -1): SideGeom => ({
     axis: SIDE_AXIS[side],
     out: SIDE_OUT[side],
     profile: profiles[SIDE_AXIS[side]],
     low: contact[lo],
     high: contact[hi],
     outer: o[side],
-    far: o[far],
     line: probes[side]?.line ?? null,
     half: probes[side]?.half ?? 0,
     lo: o[lo],
@@ -862,10 +870,10 @@ export function sideGeoms(ir: ResolvedPlan, ext: Extent): Record<Side, SideGeom>
     sign,
   });
   return {
-    bottom: mk("bottom", "top", "left", "right", 1),
-    left: mk("left", "right", "top", "bottom", 1),
-    top: mk("top", "bottom", "left", "right", -1),
-    right: mk("right", "left", "top", "bottom", -1),
+    bottom: mk("bottom", "left", "right", 1),
+    left: mk("left", "top", "bottom", 1),
+    top: mk("top", "left", "right", -1),
+    right: mk("right", "top", "bottom", -1),
   };
 }
 

@@ -68,7 +68,8 @@ const BASELINE: [string, string][] = [
   ["142544335290f65a1bb9e79799572656d02bd565a043987f72a761efd25d602f", "examples/garden-loft.arch"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was af4ed8fc). RM9.438: example source edited (was 89b9b1a3)
 
   // RM9.630: parallel jambs on curved doorways (was 14542a62).
-  ["66848aedbd916b9fd0a8c83645d1f8ca3ab8fe2a1d20b953cc45331cb6b9b9c9", "examples/hexagon-pavilion.arch"], // RM9.949 (was 0e90bcf8); RM9.789: skip oblique approaches (was bcb8f694). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 6b8272b9). RM9.510: a free wall end stops on its last point (was 61e4530f). RM9.367: remove duplicate φ6000 (was 43607b69)
+  // RM9.1120: hexagon-pavilion's witness lines start at its corners (was 66848aed).
+  ["7729ac89a5bacf3d6e7e008d84aa8273b8a9991bcfba235d87a6d1070eb1c7ab", "examples/hexagon-pavilion.arch"], // RM9.949 (was 0e90bcf8); RM9.789: skip oblique approaches (was bcb8f694). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 6b8272b9). RM9.510: a free wall end stops on its last point (was 61e4530f). RM9.367: remove duplicate φ6000 (was 43607b69)
 
   // RM9.1013: a `sofa_l` is checked by the L it draws (was f2827452). RM9.621: the wall-thickness figures leave the floor for one line of words (was 93cf6747). RM9.299: dishwasher, dryer, fridge redrawn (was e1f15f29)
   // RM9.936 (RM-D487, was b7d4af66): hillside-villa's garage is 200 mm short of two bays and says `expect`.

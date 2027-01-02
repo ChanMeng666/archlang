@@ -488,7 +488,8 @@ describe("polygonal furniture", () => {
     // RM9.820 (was 0758890c): overall size rounded to 0.01 mm.
     // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 6014ad10).
     // RM9.1069: the opening over a stair is drawn over it (was 99578d38).
-    [12, "a59e012cd7e29be91209e6f76ee4aad10b60633e7fb61ac9009c06d31f7c8911"],
+    // RM9.1120: hexagon-pavilion's witness lines start at its corners (was a59e012c).
+    [12, "94945fcb6574bf29bcb5fd2d2f672d1f57f25908fcb732de8c597012208668f3"],
     // RM9.949 (was c4d4112c): a sliding door is read by its one moving panel, or the example door changed.
     // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 7ace9037).
     [18, "44897a5535bba5d19c78562e60159fce5160a5e2462c82f104f1d484ebe80b07"],

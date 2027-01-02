@@ -94,7 +94,8 @@ const BASELINE: [string, string][] = [
 
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 577 to 662, for the index's columns (was cacc16da)
   // RM9.630: parallel jambs on curved doorways (was 35d9fc4b).
-  ["examples/hexagon-pavilion.arch", "e1e42e86a70344428fe65f29fba7f4d34d3b4dc9dcf0969be39f2d4fa69575a6"], // RM9.949 (was 5e915de2); RM9.789: skip oblique approaches (was c164eaee). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2efefa7a). RM9.510: a free wall end stops on its last point (was d77b9df2). RM9.367: remove duplicate φ6000 (was 848edfc6)
+  // RM9.1120: hexagon-pavilion's witness lines start at its corners (was e1e42e86).
+  ["examples/hexagon-pavilion.arch", "98203bf709793d2a602b945d83d0fac2171260b695fe868e0202fcc3d3ca9c89"], // RM9.949 (was 5e915de2); RM9.789: skip oblique approaches (was c164eaee). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2efefa7a). RM9.510: a free wall end stops on its last point (was d77b9df2). RM9.367: remove duplicate φ6000 (was 848edfc6)
 
   // RM9.1013: a `sofa_l` is checked by the L it draws (was fb08b04e). RM9.299: dishwasher, dryer, fridge redrawn (was a1c3842c) — lint work on the new marks 14239 → 14231
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0eec775a). RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 14231 to 17480, for the index's columns (was 742778c4)

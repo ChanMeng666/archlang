@@ -105,7 +105,8 @@ const WRITER_DXF = new Map<string, string>([
 
   // RM9.641 DXF with RM9.630 parallel jambs (was 2ed63973).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 6c674bd3).
-  ["examples/hexagon-pavilion.arch", "a67a5af33e09e89acb2d31a595a159029c887a0fd369bc84f8640770a0ea1c57"], // RM9.949 (was 103fd16b)
+  // RM9.1120: hexagon-pavilion's witness lines start at its corners (was a67a5af3).
+  ["examples/hexagon-pavilion.arch", "a6ae8c3473ac09d454adc8c4df69f5d4918c205501e98ffad4abefa47699f174"], // RM9.949 (was 103fd16b)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 882eab9e).
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was ae242f63).
@@ -442,7 +443,8 @@ const BASELINE: [string, string][] = [
 
   // RM9.630: parallel jambs on curved doorways (was c3d47284).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 245ea89e).
-  ["examples/hexagon-pavilion.arch", "d1c5fca808cd70c307fcc14208da88dd66a6bae6bb1d86f7cda5bd1562008a83"], // RM9.949 (was 061a1c19); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2906b26d). RM9.510: a free wall end stops on its last point (was 55678959).
+  // RM9.1120: hexagon-pavilion's witness lines start at its corners (was d1c5fca8).
+  ["examples/hexagon-pavilion.arch", "f4b96f3898c58799eb20826740cd46e16c75efe4950fa748d1b5ac77036574a8"], // RM9.949 (was 061a1c19); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2906b26d). RM9.510: a free wall end stops on its last point (was 55678959).
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was b00f94c8).
   // RM9.936 (RM-D487, was 5be35231): hillside-villa's garage is 200 mm short of two bays and says `expect`.

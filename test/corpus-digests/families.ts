@@ -65,7 +65,8 @@ export const FAMILIES = digestTable("FAMILIES", [
   // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 58abb823). RM9.510: a free wall end stops on its last point (was eaff6cd9); RM9.367: remove duplicate φ6000 (was 52385097). net room stamps and basis note (was bfca72ce); CV13 (was 8bd6a37e): example source edited (chairs added)
   // RM9.630: parallel jambs on curved doorways (was 91ef1a92).
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 7c0d35ee).
-  ["b4b5ec366402b8983f085e46ed190549efb9f6e6a7c818b7fc6b4810501680cb", "examples/hexagon-pavilion.arch"],
+  // RM9.1120: hexagon-pavilion's witness lines start at its corners (was b4b5ec36).
+  ["f2cc9c97175c9e7e634e9b44c07482ac7621aafb05417e0e56580a8611bba519", "examples/hexagon-pavilion.arch"],
 
   // RM9.1013: a `sofa_l` is checked by the L it draws (was 2982a1d1). RM9.621: the wall-thickness figures leave the floor for one line of words (was dd250c54). RM9.299: dishwasher, dryer, fridge redrawn (was e06f4a10). net room stamps and basis note (was e8ebc133); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 3b2840c1); SR7.73: lounger drawn along its length (was af9a8542); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 61f4a6be); SR7.1 (was 41e2159a; chains stand off the building, not the ground); SR7.37 (was 4494e993; label mask); RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was a7f940b3); CV11-examples (was 24c97182): example source edited (hob landings added)
   // RM9.936 (RM-D487, was a62b8b0e): hillside-villa's garage is 200 mm short of two bays and says `expect`.

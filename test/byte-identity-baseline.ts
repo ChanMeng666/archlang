@@ -139,7 +139,8 @@ export const BASELINE: [string, string][] = [
   ["garden-loft", "ad1fccb6987ccf09cb483e8ec864685d49c34a3212bd5e0ec68bb3fac4b14739"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 9537e8f0). RM9.438: example source edited (was aa7d73a9). RM9.299: fridge redrawn (was 6955fa37). net room stamps and basis note (was d481f363); PS2.11e, see header; CV13 (was 18475d2c): example source edited (chairs added); CV11-examples (was 823ca475): example source edited (hob landings added)
 
   // RM9.630: parallel jambs on curved doorways (was 42f0b40e).
-  ["hexagon-pavilion", "9b94243a2ecdc72e24a4e719479e2858dc62f37b0b5347a703324e45123dd1af"], // RM9.949 (was 0ab2508f); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 12451434). RM9.510: a free wall end stops on its last point (was 2cab7c6f). RM9.367: remove duplicate φ6000 (was 06a33184). net room stamps and basis note (was 74639f72); CV13 (was c9feff36): example source edited (chairs added); ARC-W1, see header
+  // RM9.1120: hexagon-pavilion's witness lines start at its corners (was 9b94243a).
+  ["hexagon-pavilion", "e7540c141d33e2a400a4bcb6dc060003cf4d1be683f698611fbd0493a3a04f48"], // RM9.949 (was 0ab2508f); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 12451434). RM9.510: a free wall end stops on its last point (was 2cab7c6f). RM9.367: remove duplicate φ6000 (was 06a33184). net room stamps and basis note (was 74639f72); CV13 (was c9feff36): example source edited (chairs added); ARC-W1, see header
 
   // RM9.936 (RM-D487, was 46c4fbdd): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   // RM9.949 (was 4dc7f150): a sliding door is read by its one moving panel, or the example door changed.

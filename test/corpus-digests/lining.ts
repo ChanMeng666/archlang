@@ -63,7 +63,8 @@ export const LINING = digestTable("LINING", [
   // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 9f8a9c4e). RM9.510: a free wall end stops on its last point (was b8537075); RM9.367: remove duplicate φ6000 (was 5ae99dd9)
   // RM9.630: parallel jambs on curved doorways (was f9914556).
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was fcdc103e).
-  ["7937c9614c2b1d06bf4bf549ac3ad79cad50b947c0f1b6fd6072c09ff0b35e3e", "examples/hexagon-pavilion.arch"],
+  // RM9.1120: hexagon-pavilion's witness lines start at its corners (was 7937c961).
+  ["fe4b8585be178296cad59dfbd3c4e6fb29a87c68e3eff789dd1fb3e1b91221ee", "examples/hexagon-pavilion.arch"],
 
   // RM9.1013: a `sofa_l` is checked by the L it draws (was cff371e0). RM9.621: the wall-thickness figures leave the floor for one line of words (was 6a32c0df). RM9.299: dishwasher, dryer, fridge redrawn (was 7852702a)
   // RM9.936 (RM-D487, was be43ad72): hillside-villa's garage is 200 mm short of two bays and says `expect`.
