@@ -89,6 +89,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   It also lists net floor areas, the floor laid through doorways, doors, windows and panes, with the unrounded
   change since the parent revision, and checks such a table when one is sent back. Both read your own plan from a
   file. The tables are for checking, not for ordering.
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#how-much-of-this-wall-face) also measures one
+  face of one straight wall between two stated ends, with the gross area, each opening and the net area. Where an end, the height, the top or an
+  opening is left open it gives the reason and no net area.
 
 ## [1.90.0] - 2027-01-01
 
