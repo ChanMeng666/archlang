@@ -36,8 +36,8 @@ import {
   hobName,
   hobSideGap,
   isCookingSurface,
-  anyFloorLength,
   bandsByFloor,
+  floorLengthFor,
   isFloorLength,
   isLowUnit,
   isShort,
@@ -410,8 +410,8 @@ export const furnitureOverWindow: LintRule = {
   stage: "fixtures",
   codes: ["W_FURNITURE_OVER_WINDOW"],
   check: meteredFixtureCheck("windows behind furniture", (ctx, offer) => {
-    const floorLength = anyFloorLength(ctx);
-    const pieces = ctx.furniture.filter((f) => isTallUnit(f.category) || (floorLength && isLowUnit(f.category)));
+    const reached = floorLengthFor(ctx, chargeSteps);
+    const pieces = ctx.furniture.filter((f) => isTallUnit(f.category) || (isLowUnit(f.category) && reached(f)));
     if (pieces.length === 0 || ctx.windows.length === 0) return [];
     const bandsFor = bandsByFloor(ctx, chargeSteps, () => ctx.skip("curved-window-host"));
     const tol = ctx.rules.fixtureWallTolMm;

@@ -61,13 +61,16 @@ export const bedHeadAtWindow: LintRule = {
         if (covered === 0) continue;
         if (!pairs.take(PAIR_WARNING_STEPS + roomSteps)) break beds;
         const where = inRoomPhrase(f, ctx);
+        const sill = sillOver(w, floor);
+        // A bed in no room stands on the storey floor, which can be above the sill of a sunken room's window.
+        const height = sill < 0 ? "below the floor the bed stands on" : `${fmtWritten(sill)} mm above the floor`;
         const fallback = "Move the bed so its whole headboard rests against a solid stretch of wall.";
         out.push(
           cite(ctx.rules, "bedHeadSillMm", {
             severity: "warning",
             code: "W_BED_HEAD_AT_WINDOW",
             ...ctx.at(f),
-            message: `The head of the bed${where} overlaps ${fmtWritten(covered)} mm of ${an(fmtWritten(w.width))} mm window with a sill ${fmtWritten(sillOver(w, floor))} mm above the floor.`,
+            message: `The head of the bed${where} overlaps ${fmtWritten(covered)} mm of ${an(fmtWritten(w.width))} mm window with a sill ${height}.`,
             hints: offer(fallback, () => {
               if (!slide) {
                 chargeSteps(ctx.rooms.length);

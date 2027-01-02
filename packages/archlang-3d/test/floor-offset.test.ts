@@ -3,16 +3,8 @@
  * floor, so the scene is the one of the plan without the clause, and `assumptions` has a row for each such room. A
  * section and an elevation say it on the sheet (RM9.1096).
  */
-import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { adaptPlan, type DrawnView, drawView, type Scene3D } from "../src/index.js";
-import { EXAMPLES_LIST } from "./corpus.js";
-
-const BEFORE = [
-  "575cce3f0a5d10366210f741b5cc2f63a7a6f9e269085f238138dc26baf73a72",
-  "9db1e359ca48d505900cad3480ac9bfebbf62d3b1469be9af89cb850a04d6606",
-  "20fed990ad8d7b9f0eac496f4ce1a8f2a999748f3d478953d43ffba4c44839b6",
-];
 
 const plan = (a: string, b: string): string => `plan "F" {
   units mm
@@ -146,12 +138,9 @@ describe("a section and an elevation say which room floors they leave at the sto
     expect(long!.length).toBeLessThan(600);
   });
 
-  it("leaves the sheet of a plan without the clause as it was, byte for byte, and of one that writes 0", () => {
-    const sha = (src: string, ask: View): string => createHash("sha256").update(drawn(src, ask).svg).digest("hex");
-    const lane = EXAMPLES_LIST.find(([n]) => n === "laneway-house.arch")![1];
-    // Taken with `src/section/draw.ts` as it was before the note.
-    expect([sha(storeys("", ""), SECTION), sha(storeys("", ""), SOUTH), sha(lane, SOUTH)]).toEqual(BEFORE);
+  // The sheets of plans without the clause are pinned in `drawing.test.ts` ("one digest on every machine").
+  it("draws a plan that writes 0 byte for byte as the one that writes nothing", () => {
     for (const ask of [SECTION, SOUTH])
-      expect(sha(storeys(" floor_offset 0", " floor_offset 0"), ask)).toBe(sha(storeys("", ""), ask));
+      expect(drawn(storeys(" floor_offset 0", " floor_offset 0"), ask).svg).toBe(drawn(storeys("", ""), ask).svg);
   });
 });

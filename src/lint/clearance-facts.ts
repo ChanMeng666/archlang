@@ -44,8 +44,8 @@ import {
   hobNearHost,
   hobRect,
   hobSideGap,
-  anyFloorLength,
   bandsByFloor,
+  floorLengthFor,
   isFloorLength,
   isLowUnit,
   isServiceCounter,
@@ -319,11 +319,11 @@ function tallUnitFacts(ctx: LintContext): TallUnitFact[] {
 }
 
 function lowUnitFacts(ctx: LintContext): LowUnitFact[] {
-  if (!anyFloorLength(ctx)) return [];
+  const reached = floorLengthFor(ctx);
   const bandsFor = bandsByFloor(ctx);
   const tol = ctx.rules.fixtureWallTolMm;
   return ctx.furniture.flatMap((f) => {
-    if (!isLowUnit(f.category)) return [];
+    if (!isLowUnit(f.category) || !reached(f)) return [];
     const windows = bandsFor(f).flatMap((b) => {
       if (!isFloorLength(b)) return [];
       const c = lowUnitCover(b, footprintOf(f), tol, takeOutline(ctx));

@@ -639,22 +639,20 @@ export function windowBands(windows: readonly RWindow[], floor: number, onCurved
   return out;
 }
 
-/** {@link windowBands} for one piece after another, worked out once for each floor they stand on. */
+/** {@link windowBands} for one piece after another, worked out again only where the next stands on another floor. */
 export function bandsByFloor(
   ctx: Pick<LintContext, "rooms" | "roomRects" | "windows">,
   pay?: Pay,
   onCurved?: () => void,
 ): (f: RFurniture) => readonly WindowBand[] {
-  const known = new Map<number, WindowBand[]>();
+  let last: { floor: number; bands: WindowBand[] } | undefined;
   return (f) => {
     const floor = floorUnder(f, ctx, pay);
-    let bands = known.get(floor);
-    if (!bands) {
-      if (known.size > 0) pay?.(ctx.windows.length);
-      bands = windowBands(ctx.windows, floor, onCurved);
-      known.set(floor, bands);
+    if (last?.floor !== floor) {
+      if (last) pay?.(ctx.windows.length);
+      last = { floor, bands: windowBands(ctx.windows, floor, onCurved) };
     }
-    return bands;
+    return last.bands;
   };
 }
 
@@ -814,10 +812,13 @@ export function windowBehindHead(head: Strip, w: RWindow, high: number, floor: n
  *  floor that is `sill 0`, which can only be authored: the default is 900 mm. */
 export const isFloorLength = (b: Pick<WindowBand, "sill">): boolean => b.sill <= 0;
 
-/** Can a window reach the floor some piece stands on ({@link isFloorLength})? */
-export function anyFloorLength(ctx: Pick<LintContext, "rooms" | "windows">): boolean {
-  const highest = ctx.rooms.reduce((z, r) => Math.max(z, floorOffsetOf(r)), 0);
-  return ctx.windows.some((w) => sillOver(w, highest) <= 0);
+/** Does some window of the storey, on a curved wall or not, reach the floor a piece stands on ({@link isFloorLength})? */
+export function floorLengthFor(
+  ctx: Pick<LintContext, "rooms" | "roomRects" | "windows">,
+  pay?: Pay,
+): (f: RFurniture) => boolean {
+  const lowest = minOf(ctx.windows.map(sillAboveStorey));
+  return (f) => lowest <= floorUnder(f, ctx, pay);
 }
 
 /**
