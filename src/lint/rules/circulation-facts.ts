@@ -1567,7 +1567,10 @@ function roomRankOf(ctx: LintContext): ReadonlyMap<string, { at: number; room: R
     const corners = new Map<RRoom, readonly Point[]>();
     const cornersOf = (r: RRoom): readonly Point[] => {
       let ps = corners.get(r);
-      if (!ps) corners.set(r, (ps = [...roomRing(r)].sort((a, b) => a.x - b.x || a.y - b.y)));
+      if (!ps) {
+        ps = [...roomRing(r)].sort((a, b) => a.x - b.x || a.y - b.y);
+        corners.set(r, ps);
+      }
       return ps;
     };
     const byPlace = (a: RRoom, b: RRoom): number => {

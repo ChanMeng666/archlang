@@ -164,8 +164,8 @@ export const STAIR = digestTable("STAIR", [
   ],
 
   // net room stamps and basis note (was d64569da)
+  // RM9.1003 (was d6a66586): only W_PATH_TOO_NARROW under accessibility-advisory; the nearer room, written later, has its own.
   [
-    // RM9.1003 (was d6a66586): only W_PATH_TOO_NARROW under accessibility-advisory; the nearer room, written later, has its own.
     "0e35ac561c9c1c08e8a22973d2d80d44354349db1a9f9dbe5310de16cfd6dfaf",
     "test/defect-corpus/stair-safety/door-onto-flank.clean.arch",
   ],
@@ -281,15 +281,15 @@ export const STAIR = digestTable("STAIR", [
 
   // net room stamps and basis note (was c3caa0da)
   // RM9.949 (was 98aa570b): a sliding door is read by its one moving panel, or the example door changed.
+  // RM9.1003 (was c5d2fefb): only W_PATH_TOO_NARROW under accessibility-advisory; the nearer room, written later, has its own.
   [
-    // RM9.1003 (was c5d2fefb): only W_PATH_TOO_NARROW under accessibility-advisory; the nearer room, written later, has its own.
     "5dbc479da7924e757bbed94901d3eb6ea7ab2205092b65ad9e9ac4228c3a7071",
     "test/defect-corpus/stair-safety/swing-over-stair.arch",
   ],
 
   // net room stamps and basis note (was c287517c)
+  // RM9.1003 (was 9b900c5d): only W_PATH_TOO_NARROW under accessibility-advisory; the nearer room, written later, has its own.
   [
-    // RM9.1003 (was 9b900c5d): only W_PATH_TOO_NARROW under accessibility-advisory; the nearer room, written later, has its own.
     "db3ea808b5f9da80db19e25147ee28e5af1f2903c023dcbffa3c58dfb7041f4a",
     "test/defect-corpus/stair-safety/swing-over-stair.clean.arch",
   ],
