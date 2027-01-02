@@ -127,7 +127,8 @@ const SLOW_ALLOWED: Record<string, string> = {
   "test/finish-levels.test.ts":
     "the compile-check count over every storey of the corpus, and a generated-storeys property",
   "test/finish-sheet-degrade.test.ts": "sheet-stage candidates measured on every example and every planted refusal",
-  "test/fuzz.test.ts": "finish and repair round trips over generated plans, including their extra nightly draws",
+  "test/fuzz.test.ts":
+    "three round-trip properties (finish fixpoint, finish never worse, repair idempotent) at the nightly's FC_SCALE=10, 300 s each",
   "test/huge-coordinates.test.ts":
     "one case: transit-hall scaled x1000 must be refused with E_OUT_OF_RANGE, never thrown",
   "test/keep-byte-identity.test.ts": "digest and evaluation steps of every corpus file (the weak keep law)",
@@ -145,8 +146,6 @@ const SLOW_ALLOWED: Record<string, string> = {
   "test/polygon-overlap-oracle.test.ts": "every pair of rings in each corpus plan, with each eps a caller passes",
   "test/repair-no-worse.test.ts":
     "the no-worse law and its census over every corpus plan; 122 s under the nightly's coverage",
-  "test/reroll-findrun-oracle.test.ts":
-    "two reroll properties over generated sources (new finder against the oracle, 300 s each)",
   "test/shaft-equivariance.test.ts": "one test per bound: shaft facts under the D4 group, each over a corpus plan",
   "test/sheet-annotations.test.ts":
     "900 crowded opening tags placed at every scale finish tries; 247 s under the nightly's coverage",
@@ -296,6 +295,31 @@ describe("counts, not clocks", () => {
     expect(clockAssertions("// expect(Date.now())\nconst end = Date.now() + 5;\nwhile (Date.now() < end) {}")).toEqual(
       [],
     );
+  });
+
+  it("reserves the RM-D308 exception for the three named round trips", () => {
+    const source = read("test/fuzz.test.ts");
+    expect(slowTimeouts(source)).toEqual([300_000, 300_000, 300_000]);
+    const approved: string[] = [];
+    function visit(node: ts.Node) {
+      if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "it") {
+        const [name, , limit] = node.arguments;
+        if (name && ts.isStringLiteral(name) && limit && ts.isNumericLiteral(limit) && Number(limit.text) === 300_000) {
+          approved.push(name.text);
+        }
+      }
+      ts.forEachChild(node, visit);
+    }
+    visit(ts.createSourceFile("fuzz.test.ts", source, ts.ScriptTarget.Latest));
+    expect(approved).toEqual([
+      "is idempotent — a second call changes nothing",
+      "is a fixpoint — finish(finish(s)) === finish(s), with and without reissue",
+      "is never worse — no error, no new diagnostic code, no authored byte lost",
+    ]);
+  });
+
+  it("keeps both reroll oracle properties within the ordinary allowance", () => {
+    expect(slowTimeouts(read("test/reroll-findrun-oracle.test.ts"))).toEqual([]);
   });
 
   it("the timeout scan sees a long timeout", () => {

@@ -32,7 +32,7 @@ import {
 } from "./helpers/arbitrary-plan.js";
 import { NAMED_ADVICE, unnamedAdviceGains } from "./helpers/finish-furnish-shared.js";
 import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
-import { FC_SCALE, fuzzOptions, runs } from "./setup/fast-check.js";
+import { fuzzOptions, runs } from "./setup/fast-check.js";
 
 /**
  * Property-based guards over `compile()` and the source-to-source transforms.
@@ -79,18 +79,6 @@ import { FC_SCALE, fuzzOptions, runs } from "./setup/fast-check.js";
  *     levels now park on the CANONICAL member of the cycle they are walking, and the
  *     law is asserted in the repair block below rather than described here.
  */
-
-// Only the longer round trips use this file's existing SLOW_ALLOWED exception.
-function roundTripOptions(scale = FC_SCALE) {
-  return { timeout: Math.min(300_000, Math.round(120_000 * Math.max(1, scale))) };
-}
-
-it("keeps the round-trip allowance through PR scale and bounds extra draws", () => {
-  expect(roundTripOptions(0.25).timeout).toBe(120_000);
-  expect(roundTripOptions(1).timeout).toBe(120_000);
-  expect(roundTripOptions(1.5).timeout).toBe(180_000);
-  expect(roundTripOptions(10).timeout).toBe(300_000);
-});
 
 // ---------------------------------------------------------------------------
 // 1. The hostile-input corpus — the law is "never throws", and it is unchanged
@@ -386,7 +374,7 @@ describe("repair — round-trip", () => {
     );
   }, 300_000);
 
-  it("never reports a move its own output does not contain", roundTripOptions(), async () => {
+  it("never reports a move its own output does not contain", async () => {
     // `to` is a promise about the source the caller gets back, so it is checked against
     // that source rather than against repair's own arithmetic. It was a promise repair
     // could not keep: a `in <room> centered` piece resolves off-grid (resolver-derived
@@ -414,7 +402,7 @@ describe("repair — round-trip", () => {
       }),
       { numRuns: runs(200) },
     );
-  });
+  }, 120_000);
 
   it("never breaks a plan it corrects", fuzzOptions(30_000), async () => {
     await fc.assert(
@@ -509,7 +497,7 @@ describe("finish — round-trip", () => {
     );
   }, 300_000);
 
-  it("a sheet it writes holds the drawing, and it writes one for most plans", roundTripOptions(), async () => {
+  it("a sheet it writes holds the drawing, and it writes one for most plans", async () => {
     let wrote = 0;
     await fc.assert(
       fc.asyncProperty(archPlan, async (src) => {
@@ -524,7 +512,7 @@ describe("finish — round-trip", () => {
       { numRuns: runs(100), seed: 20261109 },
     );
     expect(wrote, "the property never reached a plan finish wrote a sheet for").toBeGreaterThan(20);
-  });
+  }, 120_000);
 });
 
 /** One `arch fix` pass: top-ranked fix per diagnostic, applied together. Mirrors
@@ -641,7 +629,7 @@ describe("repair — inside a placed component", () => {
   });
   const at100 = (at: { x: number; y: number }) => ({ x: at.x * 100, y: at.y * 100 });
 
-  it("is idempotent, compiles, and every change is where it says", roundTripOptions(), async () => {
+  it("is idempotent, compiles, and every change is where it says", async () => {
     await fc.assert(
       fc.asyncProperty(planSpec, frame, async (spec, f) => {
         await yieldToEventLoop();
@@ -662,59 +650,55 @@ describe("repair — inside a placed component", () => {
       }),
       { numRuns: runs(100) },
     );
-  });
+  }, 120_000);
 
-  it(
-    "drawn on two storeys: idempotent, compiles, every move is where it says, and a refused one did not move",
-    roundTripOptions(),
-    async () => {
-      // The storeys place it differently, and one has a wall of its own through it, so they often disagree.
-      const last = "  place body() as g at (0,0)\n}\n";
-      await fc.assert(
-        fc.asyncProperty(planSpec, frame, fc.integer({ min: 1, max: 40 }), async (spec, f, x) => {
-          await yieldToEventLoop();
-          const once = withInstance(spec, { rotate: 0, at: { x: 0, y: 0 } });
-          expect(once.endsWith(last)).toBe(true);
-          const turn = `${f.rotate ? ` rotate ${f.rotate}` : ""}${f.mirror ? ` mirror ${f.mirror}` : ""}`;
-          const src = `${once.slice(0, -last.length)}  level 0 {
+  it("drawn on two storeys: idempotent, compiles, every move is where it says, and a refused one did not move", async () => {
+    // The storeys place it differently, and one has a wall of its own through it, so they often disagree.
+    const last = "  place body() as g at (0,0)\n}\n";
+    await fc.assert(
+      fc.asyncProperty(planSpec, frame, fc.integer({ min: 1, max: 40 }), async (spec, f, x) => {
+        await yieldToEventLoop();
+        const once = withInstance(spec, { rotate: 0, at: { x: 0, y: 0 } });
+        expect(once.endsWith(last)).toBe(true);
+        const turn = `${f.rotate ? ` rotate ${f.rotate}` : ""}${f.mirror ? ` mirror ${f.mirror}` : ""}`;
+        const src = `${once.slice(0, -last.length)}  level 0 {
     place body() as g at (0,0)
     wall id=own partition thickness 100 { (${x * 100},0) (${x * 100},4000) }
   }
   level 1 { place body() as h at (${f.at.x * 100},${f.at.y * 100})${turn} }
 }
 `;
-          expect(errorsOf(src), `the plan does not compile:\n\n${src}`).toEqual([]);
-          const r = repair(src);
-          expect(repair(r.source).source, `not idempotent on:\n\n${src}`).toBe(r.source);
-          expect(errorsOf(r.source), `does not compile:\n\n${r.source}`).toEqual([]);
-          const corners = (s: string): Map<string, { x: number; y: number }> =>
-            new Map(
-              resolvePlan(s).levels.flatMap((l) =>
-                l.ir.elements.flatMap((e) =>
-                  e.kind === "furniture"
-                    ? [[`${l.level}|${e.id}`, { x: (e as RFurniture).at.x, y: (e as RFurniture).at.y }] as const]
-                    : [],
-                ),
+        expect(errorsOf(src), `the plan does not compile:\n\n${src}`).toEqual([]);
+        const r = repair(src);
+        expect(repair(r.source).source, `not idempotent on:\n\n${src}`).toBe(r.source);
+        expect(errorsOf(r.source), `does not compile:\n\n${r.source}`).toEqual([]);
+        const corners = (s: string): Map<string, { x: number; y: number }> =>
+          new Map(
+            resolvePlan(s).levels.flatMap((l) =>
+              l.ir.elements.flatMap((e) =>
+                e.kind === "furniture"
+                  ? [[`${l.level}|${e.id}`, { x: (e as RFurniture).at.x, y: (e as RFurniture).at.y }] as const]
+                  : [],
               ),
-            );
-          const before = corners(src);
-          const after = corners(r.source);
-          for (const c of r.changes)
-            if (c.kind === "moved") expect(after.get(`${c.level}|${c.id}`), `"${c.id}":\n\n${src}`).toEqual(c.to);
-          for (const u of r.unresolved)
-            if (
-              /left as written$/.test(u.reason) ||
-              u.reason.includes("— left in place;") ||
-              (u.reason.startsWith("left ") && u.reason.includes("in place:"))
-            )
-              expect(after.get(`${u.level}|${u.id}`), `"${u.id}":\n\n${src}`).toEqual(before.get(`${u.level}|${u.id}`));
-        }),
-        { numRuns: runs(80) },
-      );
-    },
-  );
+            ),
+          );
+        const before = corners(src);
+        const after = corners(r.source);
+        for (const c of r.changes)
+          if (c.kind === "moved") expect(after.get(`${c.level}|${c.id}`), `"${c.id}":\n\n${src}`).toEqual(c.to);
+        for (const u of r.unresolved)
+          if (
+            /left as written$/.test(u.reason) ||
+            u.reason.includes("— left in place;") ||
+            (u.reason.startsWith("left ") && u.reason.includes("in place:"))
+          )
+            expect(after.get(`${u.level}|${u.id}`), `"${u.id}":\n\n${src}`).toEqual(before.get(`${u.level}|${u.id}`));
+      }),
+      { numRuns: runs(80) },
+    );
+  }, 120_000);
 
-  it("writes, when the component is only moved, what it writes at the root", roundTripOptions(), async () => {
+  it("writes, when the component is only moved, what it writes at the root", async () => {
     const lines = (s: string): string[] =>
       s
         .split("\n")
@@ -729,5 +713,5 @@ describe("repair — inside a placed component", () => {
       }),
       { numRuns: runs(60) },
     );
-  });
+  }, 120_000);
 });

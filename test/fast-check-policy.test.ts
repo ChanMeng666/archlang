@@ -131,6 +131,9 @@ describe("fast-check run policy", () => {
       expect(fuzzOptions(30_000, scale)).toEqual({ timeout: 30_000 });
       expect(fuzzOptions(60_000, scale)).toEqual({ timeout: 60_000 });
     }
+    for (const scale of [0.25, 1, 1.5, 10]) {
+      expect(fuzzOptions(120_000, scale).timeout).toBe(120_000);
+    }
     expect(fuzzOptions(30_000, 1.25)).toEqual({ timeout: 37_500 });
     expect(fuzzOptions(undefined, 10)).toEqual({ timeout: 50_000 });
     expect(fuzzOptions(30_000, 10)).toEqual({ timeout: 120_000 });

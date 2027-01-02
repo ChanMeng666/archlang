@@ -14,7 +14,8 @@ import { withTmpDir } from "./helpers/tmp.js";
 
 const gate = "scripts/check-quick.mjs";
 
-it("batches by command length, runs each filter once and retains the first failed batch", async () => {
+it("batches by command length, runs each filter once and retains the first failed batch", async ({ task }) => {
+  expect(task.timeout).toBe(60_000);
   await withTmpDir((cwd) => {
     const put = (file: string, text = "") => {
       mkdirSync(dirname(join(cwd, file)), { recursive: true });
@@ -90,7 +91,7 @@ it("batches by command length, runs each filter once and retains the first faile
     expect(small.calls).toHaveLength(1);
     expect(small.calls[0]?.ran.sort()).toEqual([...short].sort());
   });
-}, 15_000);
+}, 60_000);
 
 it("reports a failed start separately from a test failure", async () => {
   await withTmpDir(async (cwd) => {

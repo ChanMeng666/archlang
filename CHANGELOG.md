@@ -10,9 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - In the repository only: `check:quick` splits long Vitest commands into batches and reports
-  launch failures. Deep fuzz tests get more time for extra draws within their existing limits.
-  The changelog check flags relative Markdown links in added prose and suggests absolute URLs
-  for GitHub Releases.
+  launch failures. Deep fuzz tests below the standard timeout cap get more time for extra
+  draws, up to that cap. The root changelog check flags relative Markdown links that touch
+  added prose and suggests absolute URLs for GitHub Releases.
 
 ## [1.90.0] - 2027-01-01
 

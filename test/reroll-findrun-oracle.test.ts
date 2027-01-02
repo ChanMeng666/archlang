@@ -562,7 +562,7 @@ describe("findRun — linear forward pass equals the old shrinking search", () =
 });
 
 describe("reroll() — identical suggestions with the new finder and with the oracle", () => {
-  it("generated sources", { timeout: 300_000 }, async () => {
+  it("generated sources", { timeout: 120_000 }, async () => {
     // The equality law runs unseeded: a fresh sample on every run.
     await fc.assert(
       fc.asyncProperty(archSource, async (src) => {
@@ -573,7 +573,7 @@ describe("reroll() — identical suggestions with the new finder and with the or
     );
   });
 
-  it("generated sources — the seeded sample offers at least one suggestion", { timeout: 300_000 }, async () => {
+  it("generated sources — the seeded sample offers at least one suggestion", { timeout: 120_000 }, async () => {
     // Unseeded, ~0.5 % of 60-case runs offer nothing (no defect), so the non-vacuity
     // check pins a seed that is known to offer.
     let offered = 0;

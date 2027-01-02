@@ -876,6 +876,34 @@ describe("sync:main on a throwaway repository", { timeout: 30_000 }, () => {
     expect(r.git(r.work, "rev-parse", "HEAD")).toBe(head);
   });
 
+  it("keeps both causes when a misplaced line also has a relative link", () => {
+    const io = { names: () => [], git: () => "@@ -1 +1,2 @@\n ## [1.0.0]\n+- [guide](docs/testing.md)\n" };
+    const verdict = syncMain.changelogVerdicts(io, []);
+    expect(verdict.reason).toContain("relative link");
+    expect(verdict.reason).toContain("[Unreleased]");
+  });
+
+  it("reports relative Release links to the train and gives sync the matching correction", () => {
+    const r = setup(BASE);
+    r.commit(r.work, { "CHANGELOG.md": withEntry("- [guide](docs/testing.md)") }, "branch");
+    r.commit(r.origin, { "src/a.txt": "advanced\n" }, "main");
+    const res = r.run(["--no-gen"]);
+    expect(res.code).toBe(2);
+    const said = res.err.join("\n");
+    expect(said).toContain("relative link");
+    expect(said).not.toContain("move the branch's lines");
+    expect(said).not.toContain("--changelog-exempt");
+    const io = { names: () => [], git: (...args: string[]) => r.git(r.work, ...args) };
+    const verdict = syncMain.changelogVerdicts(io, ["--cached", "MERGE_HEAD"]);
+    expect(verdict.reason).toContain("relative link");
+    expect(verdict.reason).not.toContain("[Unreleased]");
+    r.write(r.work, {
+      "CHANGELOG.md": withEntry("- [guide](https://github.com/ChanMeng666/archlang/blob/main/docs/testing.md)"),
+    });
+    r.git(r.work, "add", "CHANGELOG.md");
+    expect(r.run(["--continue", "--no-gen"]).code).toBe(0);
+  });
+
   it("a package entry the merge leaves inside a just-released section stops the sync, naming that file", () => {
     const three = "packages/archlang-3d/CHANGELOG.md";
     const r = setup({ ...BASE, [three]: CHANGELOG_BASE });
