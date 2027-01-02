@@ -265,6 +265,9 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   a workstation, a reception desk, a bar counter, a vanity, a piano) is built on the top and the seats the core's
   `symbolSeating` gives, so no chair band or seat count is written here; a core without it leaves a grey box,
   ledgered (`furniture-seats-not-read`).
+  A tall cabinet can be built as a list of sections from the floor up (`sectionedCabinetShells`, `t0.ts`; fronts
+  and limits in `sectionedCabinet`, `t0-utility.ts`): one case, heights that must add up to the cabinet's. Internal:
+  no `.arch` text asks for it yet and `buildMesh` never calls it (card RM9.958).
   A wall-hung family hangs at a ledgered mount (`T0_MOUNT_MM`; a television by its top,
   `T0_HUNG_FROM_TOP`); a piece taller than its storey's walls (a tree) is built at its default
   height and ledgered (`furniture-above-walls`, `furniture-hung-above-walls`); a handed one
