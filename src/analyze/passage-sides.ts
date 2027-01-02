@@ -39,7 +39,7 @@ import type { BBox } from "../geometry/rect.js";
 import type { Point } from "../ast.js";
 import type { RDoor, ROpening, RWall } from "../ir.js";
 import type { AccessConnector } from "./connectors.js";
-import { maxOf, minOf, pushAll } from "../many.js";
+import { pushAll } from "../many.js";
 
 /** One side of a passage: a wall, or a column, by its index. */
 export interface PassageSide {
@@ -127,13 +127,30 @@ const LEVEL_MM = 0.05;
 /** The widest turn one curved face is read in: past it a curve can come near another face in two places. */
 const MAX_TURN = Math.PI / 4;
 
-const boxOf = (ps: readonly Point[]): Box => ({
-  x0: minOf(ps.map((p) => p.x)),
-  y0: minOf(ps.map((p) => p.y)),
-  x1: maxOf(ps.map((p) => p.x)),
-  y1: maxOf(ps.map((p) => p.y)),
-});
-const edgeBox = (e: Edge): Box => boxOf(e.t === "line" ? [e.a, e.b] : arcExtremes(e.arc));
+function boxOf(ps: readonly Point[]): Box {
+  const b = {
+    x0: Number.POSITIVE_INFINITY,
+    y0: Number.POSITIVE_INFINITY,
+    x1: Number.NEGATIVE_INFINITY,
+    y1: Number.NEGATIVE_INFINITY,
+  };
+  for (const { x, y } of ps) {
+    b.x0 = Math.min(b.x0, x);
+    b.y0 = Math.min(b.y0, y);
+    b.x1 = Math.max(b.x1, x);
+    b.y1 = Math.max(b.y1, y);
+  }
+  return b;
+}
+const edgeBox = (e: Edge): Box =>
+  e.t === "line"
+    ? {
+        x0: Math.min(e.a.x, e.b.x),
+        y0: Math.min(e.a.y, e.b.y),
+        x1: Math.max(e.a.x, e.b.x),
+        y1: Math.max(e.a.y, e.b.y),
+      }
+    : boxOf(arcExtremes(e.arc));
 const apart = (a: Box, b: Box, by: number): boolean =>
   a.x0 - b.x1 > by || b.x0 - a.x1 > by || a.y0 - b.y1 > by || b.y0 - a.y1 > by;
 
@@ -227,7 +244,9 @@ function inGap(p: Point, { at, width, host }: RunGap): boolean {
 /** `e` less what stands in a doorway: that is the doorway's to measure. */
 function outside(e: Edge, cuts: readonly Cut[]): Edge[] {
   let rest = [e];
-  for (const { loop, box } of cuts)
+  const whole = edgeBox(e);
+  for (const { loop, box } of cuts) {
+    if (apart(whole, box, TOUCH_MM)) continue; // A piece of it is no nearer, to rounding.
     rest = rest.flatMap((x) => {
       if (apart(edgeBox(x), box, 0)) return [x];
       const ts = loop.flatMap((c) => meetings(x, c).map((p) => paramOf(x, p))).filter((t) => t > 1e-9 && t < 1 - 1e-9);
@@ -237,6 +256,7 @@ function outside(e: Edge, cuts: readonly Cut[]): Edge[] {
         return t1 - t0 < 1e-9 || inCut(along(x, (t0 + t1) / 2), loop) ? [] : [piece(x, t0, t1)];
       });
     });
+  }
   return rest;
 }
 
@@ -503,7 +523,7 @@ export function passagePinches(
     x1: b.x + b.w + widest,
     y1: b.y + b.h + widest,
   }));
-  const near = (b: Box): boolean => round.some((r) => !apart(r, b, 0));
+  const near = (b: Box, by = 0): boolean => round.some((r) => !apart(r, b, by));
   const points = walls.reduce((n, w) => n + w.points.length, 0);
   if (!pay((points + doorways.length + columns.length) * passages.length)) return null;
 
@@ -567,11 +587,13 @@ export function passagePinches(
       [edgeStart(e), runs[previous.get(i)!]!],
       [edgeEnd(e), runs[next]!],
     ] as const;
-    for (const part of turns(e))
+    for (const part of turns(e)) {
+      if (!near(edgeBox(part), TOUCH_MM)) continue; // Nor is any piece of it.
       for (const x of outside(part, cuts)) {
         const box = edgeBox(x);
         if (near(box)) faces.push({ e: x, box, side: { wall }, run: runs[i]!, corners, core });
       }
+    }
   }
   columns.forEach((r, column) => {
     const [x1, y1] = [r.x + r.w, r.y + r.h];

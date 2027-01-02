@@ -1465,34 +1465,96 @@ function segMeetsBox(a: Point, b: Point, s: Box): boolean {
  * the grid leaves the cells past that line alone, so the answer is the same on either side of the wall. The body is
  * what the centre test reads: round at a joint, and cut where the wall stops ({@link runsOnTo}).
  */
-function bodyInBox(a: Point, b: Point, half: number, [back, on, faces = []]: CapReach, s: Box): boolean {
-  const corners = [
-    { x: s.x0, y: s.y0 },
-    { x: s.x1, y: s.y0 },
-    { x: s.x1, y: s.y1 },
-    { x: s.x0, y: s.y1 },
-  ];
-  const toBox = (p: Point): number =>
-    Math.hypot(Math.max(s.x0 - p.x, 0, p.x - s.x1), Math.max(s.y0 - p.y, 0, p.y - s.y1));
-  const gap = segMeetsBox(a, b, s)
-    ? 0
-    : minOf([toBox(a), toBox(b), ...corners.map((c) => distPointToSeg(c.x, c.y, a.x, a.y, b.x, b.y))]);
-  if (gap >= half - ON_FACE_MM) return false;
-  const len = Math.hypot(b.x - a.x, b.y - a.y);
+function bodyInBox(a: Point, b: Point, half: number, [back, on, faces]: CapReach, s: Box): boolean {
+  // Asked of every cell along every wall of every grid: no array is made here.
+  const { x0, y0, x1, y1 } = s;
+  if (!segMeetsBox(a, b, s)) {
+    const reach = half - ON_FACE_MM;
+    const clear =
+      Math.hypot(Math.max(x0 - a.x, 0, a.x - x1), Math.max(y0 - a.y, 0, a.y - y1)) >= reach &&
+      Math.hypot(Math.max(x0 - b.x, 0, b.x - x1), Math.max(y0 - b.y, 0, b.y - y1)) >= reach &&
+      distPointToSeg(x0, y0, a.x, a.y, b.x, b.y) >= reach &&
+      distPointToSeg(x1, y0, a.x, a.y, b.x, b.y) >= reach &&
+      distPointToSeg(x1, y1, a.x, a.y, b.x, b.y) >= reach &&
+      distPointToSeg(x0, y1, a.x, a.y, b.x, b.y) >= reach;
+    if (clear) return false;
+  } else if (half <= ON_FACE_MM) return false;
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const len = Math.hypot(dx, dy);
   if (len === 0) return (back === half && on === half) || Math.min(back, on) > ON_FACE_MM;
   // A slanted wall cut square passes near a cell its corner only touches, so its own extent counts too.
-  const [ux, uy] = [(b.x - a.x) / len, (b.y - a.y) / len];
-  const reaches = (p: number, q: number, u: number, v: number, lo: number, hi: number): boolean =>
-    minOf([p - back * u, q + on * u]) - half * Math.abs(v) < hi - ON_FACE_MM &&
-    maxOf([p - back * u, q + on * u]) + half * Math.abs(v) > lo + ON_FACE_MM;
-  if (!reaches(a.x, b.x, ux, uy, s.x0, s.x1) || !reaches(a.y, b.y, uy, ux, s.y0, s.y1)) return false;
-  if (back === half && on === half && faces.length === 0) return true;
-  const along = corners.map((c) => ((c.x - a.x) * (b.x - a.x) + (c.y - a.y) * (b.y - a.y)) / len);
+  const [ux, uy] = [dx / len, dy / len];
+  if (!reachesPast(a.x, b.x, ux, uy, half, back, on, x0, x1)) return false;
+  if (!reachesPast(a.y, b.y, uy, ux, half, back, on, y0, y1)) return false;
+  if (back === half && on === half && !faces?.length) return true;
+  const along = (x: number, y: number): number => ((x - a.x) * dx + (y - a.y) * dy) / len;
+  const [p, q, r, t] = [along(x0, y0), along(x1, y0), along(x1, y1), along(x0, y1)];
   return (
-    maxOf(along) > ON_FACE_MM - back &&
-    minOf(along) < len + on - ON_FACE_MM &&
-    faces.every(({ at, out }) => corners.some((c) => (c.x - at.x) * out.x + (c.y - at.y) * out.y < -ON_FACE_MM))
+    Math.max(p, q, r, t) > ON_FACE_MM - back &&
+    Math.min(p, q, r, t) < len + on - ON_FACE_MM &&
+    (faces ?? []).every(({ at, out }) => {
+      const within = (x: number, y: number): boolean => (x - at.x) * out.x + (y - at.y) * out.y < -ON_FACE_MM;
+      return within(x0, y0) || within(x1, y0) || within(x1, y1) || within(x0, y1);
+    })
   );
+}
+
+/** On one axis, does a wall from `p` to `q`, `back` and `on` past its ends, come between `lo` and `hi`? `u` is its
+ *  direction on this axis and `v` on the other. */
+function reachesPast(
+  p: number,
+  q: number,
+  u: number,
+  v: number,
+  half: number,
+  back: number,
+  on: number,
+  lo: number,
+  hi: number,
+): boolean {
+  const [s, e] = [p - back * u, q + on * u];
+  const side = half * Math.abs(v);
+  return Math.min(s, e) - side < hi - ON_FACE_MM && Math.max(s, e) + side > lo + ON_FACE_MM;
+}
+
+/** By the run, and the storey's walls as written, the cells they take, by the frame and the grid they are read on. */
+const WALL_CELLS = new WeakMap<object, WeakMap<readonly RWall[], Map<string, WallCells>>>();
+
+/** The cells the walls take, and of those the ones they only clip ({@link rasteriseWallSegments}). Never written to:
+ *  the grids of a run share them, for no move and no body changes a wall. */
+interface WallCells {
+  wall: Uint8Array;
+  /** The cells `wall` marks, and the clipped ones, each in the grid's order. */
+  cells: readonly number[];
+  clipped: readonly number[];
+}
+
+function wallCells(ex: NavExtent, walls: readonly RWall[], of?: { work: object; storey: PassageStorey }): WallCells {
+  let known: Map<string, WallCells> | undefined;
+  if (of) {
+    const storeys = WALL_CELLS.get(of.work) ?? new WeakMap<readonly RWall[], Map<string, WallCells>>();
+    WALL_CELLS.set(of.work, storeys);
+    known = storeys.get(of.storey.walls) ?? new Map<string, WallCells>();
+    storeys.set(of.storey.walls, known);
+  }
+  const { from } = of?.storey ?? {};
+  const key = [from?.x, from?.y, ex.minX, ex.minY, ex.cell, ex.nx, ex.ny].join(" ");
+  const done = known?.get(key);
+  if (done) return done;
+  const wall = new Uint8Array(ex.nx * ex.ny);
+  const clipped = new Uint8Array(ex.nx * ex.ny);
+  rasteriseWallSegments(ex, walls, (k, clips) => {
+    clipped[k] = clips && (!wall[k] || clipped[k]) ? 1 : 0;
+    wall[k] = 1;
+  });
+  const read: WallCells & { cells: number[]; clipped: number[] } = { wall, cells: [], clipped: [] };
+  for (let k = 0; k < wall.length; k++) {
+    if (!wall[k]) continue;
+    read.cells.push(k);
+    if (clipped[k]) read.clipped.push(k);
+  }
+  known?.set(key, read);
+  return read;
 }
 
 /**
@@ -1560,6 +1622,8 @@ function buildGrid(
   reserveNavCells?: NavStats["reserveNavCells"],
   /** The storey's passages, each with the lines across it; `null` where they were too many to read. */
   passages: readonly PassageLines[] | null = [],
+  /** What the walls' cells are kept by, where several grids stand on one set of walls. */
+  run?: { work: object; storey: PassageStorey },
 ): NavGrid | null {
   const rects = rooms.map((r) => plainBox(roomBox(r)));
   const ex = navExtent(rooms);
@@ -1683,13 +1747,8 @@ function buildGrid(
   // Walls block (see `rasteriseWallSegments`, which is this pass verbatim and is shared
   // with the residual gate). Doors carve back through below; the furniture-eroded cells
   // collected above stay eroded, because the carve — not this pass — is what reopens.
-  const wallCell = new Uint8Array(nx * ny);
-  const clipped = new Uint8Array(nx * ny);
-  rasteriseWallSegments(ex, walls, (k, clips) => {
-    clipped[k] = clips && (!wallCell[k] || clipped[k]) ? 1 : 0;
-    free[k] = 0;
-    wallCell[k] = 1;
-  });
+  const { wall: wallCell, cells: inWall, clipped } = wallCells(ex, walls, run);
+  for (const k of inWall) free[k] = 0;
   // The eroded cells a threshold's inward walk may not cross (`seedCells`): an eroded cell
   // under a wall is a halo reaching through it, not floor in front of the doorway.
   const floorEroded = new Uint8Array(nx * ny);
@@ -1728,10 +1787,9 @@ function buildGrid(
   for (const { room, lines } of passages ?? []) {
     const near = lines.filter((l) => l.width < CLIPPED_CELLS * cell);
     if (near.length === 0) continue;
-    chargeSteps(clipped.length);
+    chargeSteps(wallCell.length);
     const spare = new Set<number>();
-    for (let k = 0; k < clipped.length; k++)
-      if (clipped[k] && roomIdx[k] === room && !eroded[k] && byLines(k)) spare.add(k);
+    for (const k of clipped) if (roomIdx[k] === room && !eroded[k] && byLines(k)) spare.add(k);
     if (closesWay(g, room, spare)) for (const k of spare) free[k] = 1;
     chargeSteps(near.length * spare.size);
     for (const k of spare) {
@@ -1986,6 +2044,8 @@ export interface PassageStorey {
   walls: readonly RWall[];
   /** The stretches demolished walls leave open, in the grid's frame. */
   gaps: readonly RunGap[];
+  /** Where that frame stands in the plan; absent where the walls are read as they are written. */
+  from?: Point;
 }
 
 /** The storey with those walls and open runs, in the frame whose origin stands at `o`. */
@@ -2001,7 +2061,7 @@ export function passageStorey(o: Point, walls: readonly RWall[], runs: readonly 
       ...(host.arc ? { arc: { ...host.arc, center: by(host.arc.center) } } : {}),
     },
   }));
-  return { walls, gaps };
+  return { walls, gaps, from: o };
 }
 
 /** A hall, a circulation space or an entry, by its index, with the lines across it ({@link passagePinches}) and the
@@ -2392,6 +2452,7 @@ export function buildNav(
   let built: NavGrid | null;
   if (cache && cache.grid !== undefined) built = cache.grid;
   else {
+    const work = stats?.passages ?? stats ?? {};
     built = buildGrid(
       rooms,
       walls,
@@ -2406,16 +2467,8 @@ export function buildNav(
       viaShaft ? arrivals : [],
       lifts,
       stats?.reserveNavCells,
-      passagesOf(
-        access,
-        rooms,
-        walls,
-        [...doors, ...openings],
-        furniture,
-        arrivals,
-        stats?.passages ?? stats ?? {},
-        storey,
-      ),
+      passagesOf(access, rooms, walls, [...doors, ...openings], furniture, arrivals, work, storey),
+      { work, storey },
     );
     if (cache) cache.grid = built;
     if (stats && built) stats.navCells += built.nx * built.ny;
@@ -2733,22 +2786,29 @@ function faceToSeed(g: NavGrid, ks: readonly number[], at: Point, inPlan: RDoor 
  *  only touches at a point is left out. */
 function cellsAlong(g: NavGrid, a: Point, b: Point): number[] {
   const out: number[] = [];
-  const at = (from: number, to: number, t: number): number => from + (to - from) * t;
-  const [y0, y1] = axisCells(Math.min(a.y, b.y) - g.minY, g.cell, g.ny);
-  const top = Math.min(y0, y1);
-  const end = axisCells(Math.max(a.y, b.y) - g.minY, g.cell, g.ny)[1];
-  for (let iy = Math.max(0, top); iy <= Math.min(g.ny - 1, end); iy++) {
+  const { minX, minY, cell, nx, ny } = g;
+  const dy = b.y - a.y;
+  const top = axisCells(Math.min(a.y, b.y) - minY, cell, ny)[0];
+  const end = axisCells(Math.max(a.y, b.y) - minY, cell, ny)[1];
+  for (let iy = top; iy <= end; iy++) {
     // The stretch of the segment in this row of cells.
-    const [lo, hi] = [g.minY + iy * g.cell, g.minY + (iy + 1) * g.cell];
-    const [ta, tb] = a.y === b.y ? [0, 1] : [(lo - a.y) / (b.y - a.y), (hi - a.y) / (b.y - a.y)];
-    const [t0, t1] = [Math.max(0, Math.min(ta!, tb!)), Math.min(1, Math.max(ta!, tb!))];
-    if (t0 >= t1) continue;
-    const xs = [at(a.x, b.x, t0), at(a.x, b.x, t1)].sort((p, q) => p - q) as [number, number];
-    const [x0] = axisCells(xs[0] - g.minX, g.cell, g.nx);
-    const [, x1] = axisCells(xs[1] - g.minX, g.cell, g.nx);
-    for (let ix = Math.max(0, x0); ix <= Math.min(g.nx - 1, x1); ix++) {
-      const left = g.minX + ix * g.cell;
-      if (xs[0] === xs[1] || Math.min(xs[1], left + g.cell) > Math.max(xs[0], left)) out.push(iy * g.nx + ix);
+    let t0 = 0;
+    let t1 = 1;
+    if (dy !== 0) {
+      const ta = (minY + iy * cell - a.y) / dy;
+      const tb = (minY + (iy + 1) * cell - a.y) / dy;
+      t0 = Math.max(0, Math.min(ta, tb));
+      t1 = Math.min(1, Math.max(ta, tb));
+      if (t0 >= t1) continue;
+    }
+    const p = a.x + (b.x - a.x) * t0;
+    const q = a.x + (b.x - a.x) * t1;
+    const [lo, hi] = [Math.min(p, q), Math.max(p, q)];
+    const x0 = axisCells(lo - minX, cell, nx)[0];
+    const x1 = axisCells(hi - minX, cell, nx)[1];
+    for (let ix = x0; ix <= x1; ix++) {
+      const left = minX + ix * cell;
+      if (lo === hi || Math.min(hi, left + cell) > Math.max(lo, left)) out.push(iy * nx + ix);
     }
   }
   return out;
