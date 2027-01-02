@@ -1324,6 +1324,11 @@ Each end is checked separately. An end that runs into a third wall, or into the
 other leg where the wall beside it turns, still joins it. Written by its centreline, a lining extends half its
 thickness past both points, as any wall that touches another does.
 
+A wall drawn into the one beside it by more than a few hundredths of a millimetre doesn't
+stand against it: the two are joined as before. So is an end of an upstairs lining that
+stands over an exterior wall of the storey below, where that wall is thick enough to reach
+under it. That end extends half the lining's thickness.
+
 #### Materials and the other clauses
 
 **Materials** select the hatch pattern: `poche` (default), `concrete`, `brick`,

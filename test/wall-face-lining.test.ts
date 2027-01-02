@@ -141,6 +141,23 @@ describe("a measured wall against another stops on its points", () => {
     }
   });
 
+  it("past the end of the wall it stands against, by any length", () => {
+    // That wall's own cap, if it keeps one, reaches 200 past its end and is all that lies beside this one's.
+    for (const f of FRAMES)
+      for (const over of [0.2, 1, 100, 199, 200, 201])
+        for (const measured of [true, false])
+          for (const back of [false, true]) {
+            const end = 2000 - over;
+            const x = measured
+              ? face(f, "x", 400, [-3000, -200], [end, -200], back)
+              : line(f, "x", 400, back ? [[end, 0], [-3000, 0]] : [[-3000, 0], [end, 0]]); // biome-ignore format: as above
+            const src = plan(`${x}\n  ${lining(f, back)}`);
+            expect([over, measured, runsOn(f, `${x}\n  ${lining(f, back)}`)]).toEqual([over, measured, "--"]);
+            // The wall it stands against stops on its own point where that is measured too.
+            expect([over, measured, solid(src)(f.map([end + 5, 0]))]).toEqual([over, measured, !measured]);
+          }
+  });
+
   it("two walls that only touch at a corner still hold on to each other", () => {
     for (const f of FRAMES) {
       const has = solid(plan([lining(f), face(f, "m", 100, [2000, 100], [4000, 100])].join("\n  ")));
@@ -245,7 +262,7 @@ describe("the plan of #2858", () => {
       `${part(lining(SAME), "(0,9000)", "(0,0)").slice(0, -2)}  ${outer}\n}\n`,
     ]) {
       const { json } = planToJson(body);
-      const back = planJsonToArch(json);
+      const back = planJsonToArch(json!);
       expect(back.diagnostics).toEqual([]);
       expect(back.source).toContain("face ");
       expect(compile(back.source!, { noCache: true }).svg).toBe(compile(body, { noCache: true }).svg);

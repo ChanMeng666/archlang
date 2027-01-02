@@ -339,15 +339,17 @@ as touching, not columns.
 
 A wall written by its `face` is often a lining: its side lies against another wall for its whole length.
 The cap past its end then touches that wall too, and the rule above kept it, so a lining ran half its
-thickness past the point measured for it, into whatever stood there (#2858). That touch closes nothing.
+thickness past the point measured for it, into whatever stood there. That touch closes nothing.
 
 - An end of a `face` wall is free where its cap touches other walls only along a side that already lies
   against them just behind the end. "Against" is within the 0.015 mm snap, with up to twice that of overlap.
   A wall that carries on from one it lies against counts with it: a vertex, or the next of two walls end to end.
 - Anything ahead of the end keeps the cap: a wall across it, the other leg of a corner, another lining
   end to end or a small gap away. So does a wall beside the cap that the side does not lie against.
-- What a wall lies against is the other wall's own body. Its square cap counts only where that closes on a
-  third wall, so two walls that touch by their caps alone keep each other's.
+- What a wall lies against is the other wall's own body. Its square cap counts where that closes on a third
+  wall, or where the body itself lies along the side further back: a lining may run a little past the end of
+  the wall behind it. Two walls that only touch at a corner keep each other's caps.
+- An end that stands over an exterior wall of the storey below keeps its cap as any end does, a lining's too.
 - Each end is asked for itself. A wall written by its centreline keeps its caps, and so does a `face` wall
   written over one. A `face` end at a change of thickness is a step and is not asked.
 - The end is not loose: the checks that look for an open shell read it as met, as they did with its cap.

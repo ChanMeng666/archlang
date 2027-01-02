@@ -138,12 +138,15 @@ function capOf(s: WallSegment, which: Which, back = 0, on = back, wide = on): Po
 interface Flank {
   /** The cap without a sliver along either side: what meets it stands ahead of the end. */
   core: readonly Point[];
-  /** For either side, the sliver of the cap along it and the one of the wall just behind the end. */
-  sides: ReadonlyArray<{ cap: readonly Point[]; body: readonly Point[] }>;
+  /** For either side, the sliver of the cap along it, the one of the wall just behind the end, and the wall's whole side. */
+  sides: ReadonlyArray<{ cap: readonly Point[]; body: readonly Point[]; whole: readonly Point[] }>;
 }
 
 /** How far inside its side line a wall still only lies against what touches it (mm): a gap or an overlap of 0.01 does. */
 const BESIDE_MM = 2 * SNAP_MM;
+
+/** The shortest length (mm) of one wall's side along another's that is more than a touch at a corner. */
+const LIES_MM = 4 * BESIDE_MM;
 
 /** The {@link Flank} of a straight end whose cap is grown by `back` into the wall; none for a wall too thin to have one. */
 function flankOf(s: WallSegment, which: Which, back = SNAP_MM): Flank | undefined {
@@ -162,7 +165,8 @@ function flankOf(s: WallSegment, which: Which, back = SNAP_MM): Flank | undefine
     core: capOf(s, which, back, SNAP_MM, -BESIDE_MM),
     sides: ([1, -1] as const).map((k) => ({
       cap: sliver(k, -back, half + SNAP_MM),
-      body: sliver(k, -4 * BESIDE_MM, -BESIDE_MM),
+      body: sliver(k, -LIES_MM, -BESIDE_MM),
+      whole: sliver(k, -distanceBetween(s.a, s.b), 0),
     })),
   };
 }
@@ -446,11 +450,20 @@ function capReader(
     aheadOf.set(key, found);
     return found;
   };
+  /** How far two straight runs on parallel lines stand side by side, without their caps (mm). */
+  const sideBySide = (a: WallSegment, b: WallSegment): number => {
+    const d = unit2(sub2(a.b, a.a));
+    if (Math.abs(cross2(d, unit2(sub2(b.b, b.a)))) >= SAME_WAY) return 0;
+    const [p, q] = [dot2(sub2(b.a, a.a), d), dot2(sub2(b.b, a.a), d)];
+    return Math.min(distanceBetween(a.a, a.b), Math.max(p, q)) - Math.max(0, Math.min(p, q));
+  };
   /**
-   * Does segment `i` lie against `body`, the sliver of a wall just behind its end, with its own body? A square
-   * cap of its own counts as body only where it closes on some other wall: two caps never hold each other up.
+   * Does segment `i` lie against a wall's side just behind its end, with its own body? A square cap of its own
+   * counts as body only where it closes on some other wall: two caps never hold each other up. But a run that
+   * stops a little short, so that only its cap reaches the end, lies there all the same if its body lies along
+   * the side further back.
    */
-  const liesOn = (c: Cap, body: readonly Point[], i: number): boolean => {
+  const liesOn = (c: Cap, { body, whole }: Flank["sides"][number], i: number): boolean => {
     const { wall, seg, s } = all[i]!;
     if (!touches(c, body, i)) return false;
     if (!own || s.arc) return true;
@@ -461,7 +474,8 @@ function capReader(
       // No bend or corner is drawn further out than the mitre limit allows: `touches` has read where it stops.
       return held ? MITER_LIMIT * s.thickness : 0;
     };
-    return convex(body, segmentRectangle(s.a, s.b, s.thickness, [reach("start"), reach("end")]));
+    if (convex(body, segmentRectangle(s.a, s.b, s.thickness, [reach("start"), reach("end")]))) return true;
+    return sideBySide(c.e.s, s) > LIES_MM && convex(whole, segmentRectangle(s.a, s.b, s.thickness, [0, 0]));
   };
   /** Does one segment carry on from the other: from a shared end, or with its body against the other's? */
   const carries = (i: number, j: number): boolean => {
@@ -475,9 +489,9 @@ function capReader(
    * there already, or against one that it carries on from?
    */
   const besideOnly = (c: Cap, flank: Flank, on: readonly number[]): boolean =>
-    flank.sides.every(({ cap, body }) => {
-      const here = on.filter((i) => touches(c, cap, i));
-      const met = here.filter((i) => liesOn(c, body, i));
+    flank.sides.every((side) => {
+      const here = on.filter((i) => touches(c, side.cap, i));
+      const met = here.filter((i) => liesOn(c, side, i));
       let rest = here.filter((i) => !met.includes(i));
       for (let k = 0; k < met.length && rest.length > 0; k++)
         rest = rest.filter((i) => {
