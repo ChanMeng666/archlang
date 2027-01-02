@@ -50,7 +50,7 @@ import { roofJoints } from "../walls/roof-joints.js";
 import { DormerAllowance, dormersOmitted, NO_PLANES } from "./dormers.js";
 import { freeWalls } from "./free-walls.js";
 import { groundLevelsOf, groundZOf, zeroOf } from "./ground.js";
-import { carryPolygons, type WrittenRoofs } from "./polygon-carry.js";
+import { carryPolygons, shareWalls, type WrittenRoofs } from "./polygon-carry.js";
 import { terrainOf } from "./terrain.js";
 import { planesUnder, roofOf, withoutDormers } from "./roof.js";
 import type { Dormered, RoofValleys } from "./roof-valleys.js";
@@ -1243,6 +1243,7 @@ export function assembleScene(
     if (found && wings.some((w) => !beside.includes(w)))
       record.planes = planesUnder(c.roof, found, beside, withDormers.has(c.roof) ? opts.dormered : undefined);
   }
+  shareWalls(levels, standing, opts.writtenRoofs, ledger);
   const jointCuts = new SlabCuts(tol);
   levels.forEach((lv, i) => {
     const walls = (storeys[i] as Storey).ir.walls;

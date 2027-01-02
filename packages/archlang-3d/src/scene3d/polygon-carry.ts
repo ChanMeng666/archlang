@@ -24,7 +24,7 @@
  */
 import type { PlanNode, RRoof } from "@chanmeng666/archlang";
 import { tidyRings, where } from "../mesh/extrude.js";
-import { heightOf, ROOF_BUILDUP_MM, RoofCuts, roofField } from "../mesh/roof.js";
+import { heightOf, ROOF_BUILDUP_MM, RoofCuts, roofField, valleysOf } from "../mesh/roof.js";
 import { boxOf, cornersOf, crossingCount, cutUnder, planArea, rectilinear, type SlabSplit } from "../mesh/slab.js";
 import { SlabCuts } from "../mesh/slab-cuts.js";
 import { FLOOR_OVERLAP_MIN_UM2 } from "./overlap.js";
@@ -822,4 +822,159 @@ export function carryPolygons(
       each(record, (standing[from] as readonly RRoof[])[record.roof] as RRoof, from, onto);
   });
   return true;
+}
+
+/** Those of `standing` whose box meets another's with some area; `undefined` past the allowance. */
+function lapping(standing: readonly Standing[], cuts: RoofCuts): Standing[] | undefined {
+  const byX = standing.map((s) => ({ s, box: boxOf(s.outline.outer) })).sort((a, b) => a.box[0] - b.box[0]);
+  const met = new Set<Standing>();
+  for (const [i, { s, box }] of byX.entries())
+    for (let k = i + 1; k < byX.length; k++) {
+      if (!cuts.charge(1)) return undefined;
+      const o = byX[k]!;
+      if (o.box[0] >= box[2]) break;
+      if (o.box[1] < box[3] && box[1] < o.box[3]) met.add(s).add(o.s);
+    }
+  return standing.filter((s) => met.has(s));
+}
+
+/**
+ * Which of `group`, the pitched roofs of one storey that lie over `lv`, share a wall there, by the rules the polygons of
+ * a storey below are compared by: one of two laps, or ends at, an area the other shapes. Two over the same rooms are
+ * not compared, nor are two joined at a valley. `undefined` past the allowance.
+ */
+function sharing(
+  lv: Level,
+  group: readonly Acting[],
+  isPolygon: (s: Standing) => boolean,
+  cuts: RoofCuts,
+): Map<number, number[]> | undefined {
+  const undrawn = undrawnOf(lv, new SlabCuts());
+  if (!undrawn) return undefined;
+  const areas: Area[] = [...lv.floors, ...undrawn.map((polygon, index) => ({ polygon, index }))];
+  // An area whose cover cannot be told has no roof to compare with, as on a storey above.
+  const unresolved = (): void => {};
+  if (!shape(group, areas, cuts, unresolved, new Set(), [])) return undefined;
+  // A `roof overhang` stands over its walls whether it covers a whole room or not (card RM9.493).
+  const acting = group.filter((a) => a.shapes.size || !isPolygon(a.standing));
+  const shapers = new Map<Area, Acting[]>();
+  for (const a of acting) for (const f of a.shapes) shapers.set(f, [...(shapers.get(f) ?? []), a]);
+  // Both are compared alike from here on.
+  for (const a of acting) {
+    delete a.overhang;
+    if (!lap(a, areas, cuts)) return undefined;
+  }
+  for (const a of acting) {
+    for (const f of a.touches ?? []) if (!atBoundary(a, f, shapers.get(f) ?? [], cuts)) return undefined;
+    for (const f of a.laps) if (givesWay(a, f, shapers.get(f) ?? [], cuts, unresolved) === undefined) return undefined;
+  }
+  const seams = new Map(acting.map((a) => [a.standing.index, new Set(valleysOf(a.standing.roof))]));
+  const links = new Map<number, number[]>();
+  for (const a of acting) {
+    const i = a.standing.index;
+    const mine = [...(a.higherWith ?? [])].filter(
+      (k) => !links.get(k)?.includes(i) && ![...(seams.get(k) ?? [])].some((key) => seams.get(i)?.has(key)),
+    );
+    if (mine.length)
+      links.set(
+        i,
+        mine.sort((x, y) => x - y),
+      );
+  }
+  return links;
+}
+
+/**
+ * Write which pitched roofs trade height along the walls they share (card RM9.969): on their own storey, where the
+ * carry above says nothing, and where the core carries two `roof overhang`s of one storey onto a storey above. Each
+ * storey is compared alone; one that takes more than the allowance keeps the order the roofs are written in, and says so.
+ */
+export function shareWalls(
+  levels: readonly Level[],
+  standing: readonly (readonly RRoof[])[],
+  written: WrittenRoofs | undefined,
+  ledger: Assumption[],
+): void {
+  const cuts = new RoofCuts();
+  let keep = 0;
+  const plain = new Map(levels.map((lv) => [lv.level, lv.roofs]));
+  /** The links between `roofs` of storey `from` over `lv`, each with the rooms an outline keeps it out of. */
+  const compare = (
+    lv: Level,
+    from: number,
+    roofs: ReadonlyArray<{ index: number; outlined?: readonly string[] }>,
+    drop: number,
+    least: number,
+  ): Map<number, number[]> | undefined => {
+    const source = levels[from] as Level;
+    const all = roofs.flatMap(({ index }): Standing[] => {
+      const roof = source.roofs[index];
+      return roof?.planes ? [{ roof, index, outline: { outer: roof.ring }, corners: planeCorners(roof) }] : [];
+    });
+    if (all.length < 2) return new Map();
+    const near = lapping(all, cuts);
+    if (!near) return undefined;
+    if (!near.length) return new Map();
+    const out = new Map(roofs.map((r) => [r.index, r.outlined]));
+    const group = near.map((s): Acting => {
+      const overhang = new Set(out.get(s.index));
+      return { from, drop, standing: s, least, shapes: new Set(), laps: [], ...(overhang.size ? { overhang } : {}) };
+    });
+    const isPolygon = (s: Standing): boolean =>
+      !written || written.isPolygon((standing[from] as readonly RRoof[])[s.index] as RRoof);
+    const links = sharing(lv, group, isPolygon, cuts);
+    if (!links?.size) return links;
+    const records = near.map((s) => ({
+      from,
+      record: {
+        level: source.level,
+        roof: s.index,
+        drop,
+        box: boxOf(s.roof.ring),
+        ...(links.has(s.index) ? { higherWith: links.get(s.index) as number[] } : {}),
+      },
+    }));
+    const { carried: _, ...alone } = lv;
+    keep += keepWork({ ...alone, roofs: [] }, { acting: records, undrawn: [] }, plain);
+    return keep > MAX_KEEP_WORK ? undefined : links;
+  };
+  const untold = (lv: Level): void => {
+    ledger.push({
+      kind: "roof",
+      field: `shared_walls(L${lv.level})`,
+      value:
+        "a wall under two roofs follows the one written first: comparing their heights takes more than the allowance",
+      provenance: "derived",
+      rule: "roof-heights-not-compared",
+    });
+  };
+  for (const [i, lv] of levels.entries()) {
+    const own = compare(
+      lv,
+      i,
+      lv.roofs.map((_, index) => ({ index })),
+      0,
+      -Infinity,
+    );
+    let told = own !== undefined;
+    for (const [k, peers] of own ?? []) (lv.roofs[k] as Roof).sharesWith = peers.map((p) => (lv.roofs[p] as Roof).id);
+    for (const level of new Set((lv.carried ?? []).filter((c) => !c.polygon).map((c) => c.level))) {
+      const records = (lv.carried ?? []).filter((c) => !c.polygon && c.level === level);
+      const from = levels.findIndex((l) => l.level === level);
+      const { drop } = records[0] as CarriedRoof;
+      const links = compare(
+        lv,
+        from,
+        records.map((c) => ({ index: c.roof, ...(c.outlinedRooms ? { outlined: c.outlinedRooms } : {}) })),
+        drop,
+        drop + RISE_MIN_UM,
+      );
+      told &&= links !== undefined;
+      for (const c of records) {
+        const peers = links?.get(c.roof);
+        if (peers) c.higherWith = peers;
+      }
+    }
+    if (!told) untold(lv);
+  }
 }

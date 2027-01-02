@@ -15,6 +15,12 @@
   over a window, or a window that laps the doorway beside it. Each opening's wall under its sill and over its head filled
   the other's hole, a doorway included. The wall is now only what all of them leave. A plan where no openings overlap
   builds the same output as before.
+- A wall under two pitched roofs of its own storey goes up to the higher one, whichever is written first (card RM9.969):
+  two `roof overhang`s over the wall a house shares with its wing, or a `roof polygon` over the wing. It followed the one
+  written first, and with the lower roof first the wall stopped short and left a hole under the higher. Two
+  `roof overhang`s that both reach the storey above are compared there too. Two roofs over exactly the same rooms, and
+  one over only a part of a room that the other covers, keep the order they are written in. Where there is too much to
+  compare, `assumptions` has a `roof-heights-not-compared` row.
 
 ## [0.23.0] - 2027-01-01
 

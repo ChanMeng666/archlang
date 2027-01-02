@@ -1009,7 +1009,8 @@ function localRoofProbes(roofs: readonly Overhead[], cuts: SlabCuts) {
     const one = near.length === 1 ? near[0]?.roof : undefined;
     const known = one && single.get(one);
     if (known) return known;
-    if (!cuts.charge(near.reduce((n, c) => n + (c.roof.higherWith?.size ?? 0), 0))) return;
+    if (!cuts.charge(near.reduce((n, c) => n + (c.roof.higherWith?.size ?? 0) + (c.roof.sharesWith?.length ?? 0), 0)))
+      return;
     const field = roofField(near.map((c) => c.roof));
     if (one && field) single.set(one, field);
     return field ?? null;
@@ -2037,8 +2038,8 @@ function levelNodes(
     });
   };
   /**
-   * Two pitched roofs of one storey one over the other: a top follows the first written (of two polygons that share a
-   * wall, the higher) up through a lower one (RM9.280). Not told: a flat roof, which has no planes to follow, and a
+   * Two pitched roofs of one storey one over the other: a top follows the first written (of two that share a
+   * wall, the higher: `Roof.sharesWith`) up through a lower one (RM9.280). Not told: a flat roof, which has no planes to follow, and a
    * lower roof that `shapers` leaves out, where a polygon that covers the rooms of the storey is there too.
    */
   const throughLedger = (kind: "wall" | "column", id: string, built: readonly FollowedSolid[]): void => {
