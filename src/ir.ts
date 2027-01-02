@@ -2131,6 +2131,11 @@ function resolveBody(
           r._errorValue = true;
           if (byRefusal()) roomsOfRefusal.add(r);
         }
+        // For the `values` of a warning that names a column (AF125). A name of its own: the readers of
+        // `_idAuthored` would word a column's warning and its Plan JSON differently. Outside the chain below,
+        // whose last case a plugin's column that yields walls needs; one the plugin froze stays its own object
+        // (`lint` takes no plugins).
+        if (r.kind === "column" && e.idAuthored === true && Object.isExtensible(r)) r._idWritten = true;
         if (r.kind === "wall") {
           if (face && !e.poisoned) hasFace = true;
           r._idAuthored = e.idAuthored === true;
@@ -2145,10 +2150,6 @@ function resolveBody(
           // Only when authored, so a plan's IR gains no key: lint's seat hint (ADR 0029 §6)
           // names a piece by id only when the author gave it one.
           if (e.idAuthored === true) r._idAuthored = true;
-        } else if (r.kind === "column") {
-          // For the `values` of a warning that names a column (AF125). A name of its own: the readers of
-          // `_idAuthored` would word a column's warning and its Plan JSON differently.
-          if (e.idAuthored === true) r._idWritten = true;
         } else if (r.kind === "door") {
           // The same, for `W_LEAF_ACROSS_DOORWAY`'s hints (plan-soundness PS2.11d).
           if (e.idAuthored === true) r._idAuthored = true;
