@@ -4716,12 +4716,17 @@ function repairStorey(
       if (unmeasured.length) {
         const candidate = { ...at, ...next };
         // The approach in a wall at a slant is read as it lies, so a piece in it already may move about in it.
+        // A drawn L stands in it by its runs, as in any other: its open corner is floor.
+        const drawn = occupantOf(irFurniture[p.ord]!, p.ord);
+        const meets = (c: RDoor | ROpening, r: BBox, how: ReturnType<typeof approachAt>): boolean =>
+          ((drawn.poly ? undefined : drawnRuns(drawnAt(drawn, r))) ?? [r]).some(
+            (q) => approachAt(c, q, DEFAULT_RULESET.doorwayLandingMm) === how,
+          );
         const unsafe = (c: RDoor | ROpening): boolean => {
           if (c.kind === "opening" && isServiceCounter(p.f.category)) return false;
-          const to = approachAt(c, candidate, DEFAULT_RULESET.doorwayLandingMm);
           const into = c.host?.arc
-            ? to === "unmeasured"
-            : to === "blocked" && approachAt(c, at, DEFAULT_RULESET.doorwayLandingMm) === "clear";
+            ? meets(c, candidate, "unmeasured")
+            : meets(c, candidate, "blocked") && !meets(c, at, "blocked");
           return into && !storedBehind(lintCtx, c, candidate);
         };
         const allowed = payCurves(unmeasured.length);

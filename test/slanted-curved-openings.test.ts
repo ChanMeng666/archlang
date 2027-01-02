@@ -299,6 +299,25 @@ group("the reasons given", () => {
     expect(away.changes).toMatchObject([{ id: "it", to: { x: 1300, y: 850 } }]);
   });
 
+  it("reads a corner sofa before a slanting wall by the two runs it draws", () => {
+    // Back along the bottom, return on the right, so the open corner is at the top left, towards the opening.
+    const sofa = (low: string, it: string) =>
+      checked(`wall id=w partition thickness 100 { (0,500) (3000,700) }
+        opening id=o at (1500,600) width 900
+        furniture box id=low at ${low}
+        furniture sofa_l id=it at ${it} rotate 180`);
+    // Only the open corner is before the opening; 450 mm to the left the return would be.
+    const into = repair(sofa("(1900,1050) size 450x650", "(1600,800) size 750x700"));
+    expect(into.changes).toEqual([]);
+    expect(into.unresolved.map((u) => u.reason)).toEqual([
+      'at its final position it overlaps "low" — would block the clear approach through opening "o" in a wall at a slant',
+    ]);
+    // 250 mm up, the open corner alone comes before it: that is floor, and the move is made.
+    const past = repair(sofa("(1650,1650) size 500x350", "(1800,1100) size 700x800"));
+    expect(past.changes).toMatchObject([{ id: "it", to: { x: 1800, y: 850 } }]);
+    expect(past.unresolved).toEqual([]);
+  });
+
   it("keeps the walk a second move would narrow in the note", () => {
     const source = checked(`wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,6000) (0,6000) close }
       wall id=mid partition thickness 100 { (0,4000) (6000,4000) }
