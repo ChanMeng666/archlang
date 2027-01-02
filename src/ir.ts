@@ -1270,7 +1270,9 @@ function resolveCached(
   return memoised(resolveCache, key, siteReader, keepMeasures, () => {
     // A storey is read again with its building (`resolveAllWith`), never alone.
     if (extras.level) return resolveImpl(ast, registry, world, extras);
-    return twoReadings((stepsBefore) => resolveImpl(ast, registry, world, { ...extras, stepsBefore }));
+    return twoReadings((stepsBefore = extras.stepsBefore) =>
+      resolveImpl(ast, registry, world, { ...extras, stepsBefore }),
+    );
   });
 }
 
