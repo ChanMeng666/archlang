@@ -246,6 +246,70 @@ suite("a doorway between an outline's arms (RM9.1010)", () => {
       false,
     ],
     [
+      "one arm in the approach, and the other beside the door",
+      {
+        wall: [
+          [0, 0],
+          [2600, 0],
+        ],
+        at: 2000,
+        thick: 100,
+      },
+      [
+        [2500, -900],
+        [2900, -900],
+        [2900, 900],
+        [2300, 900],
+        [2300, 250],
+        [2800, 250],
+        [2800, -60],
+        [2500, -60],
+      ],
+      "island",
+      150,
+      true,
+    ],
+    [
+      "a table with another wall one way",
+      {
+        ...LONG,
+        more: [
+          [0, 900],
+          [6000, 900],
+        ],
+      },
+      [
+        [2600, -330],
+        [3400, -330],
+        [3400, 330],
+        [2600, 330],
+      ],
+      "table",
+      680,
+      false,
+    ],
+    [
+      "a table whose shorter way puts its foot in a wall that runs that way",
+      {
+        ...LONG,
+        more: [
+          [3800, 500],
+          [3800, 2000],
+        ],
+      },
+      [
+        [2600, -100],
+        [3400, -100],
+        [3400, 100],
+        [3900, 100],
+        [3900, 200],
+        [2600, 200],
+      ],
+      "table",
+      550,
+      false,
+    ],
+    [
       "the reported island",
       {
         wall: [
@@ -277,11 +341,12 @@ suite("a doorway between an outline's arms (RM9.1010)", () => {
     ],
   ] as const)(
     "gives the move that clears it and adds no warning: %s",
-    (_, { wall, at, thick }, pts, word, by, along) => {
+    (_, { wall, at, thick, ...rest }, pts, word, by, along) => {
       for (const act of ACTS) {
         const body = (ps: readonly Pt[]): string =>
           plan(
             `wall id=w interior thickness ${thick} { ${ring(wall.map(act))} }`,
+            "more" in rest ? `wall id=w2 interior thickness 100 { ${ring(rest.more.map(act))} }` : "",
             `door id=d1 on w at ${at} width 900`,
             island(ps, word),
           );
@@ -358,12 +423,14 @@ suite("a doorway between an outline's arms (RM9.1010)", () => {
     // Arms 10 in off the centreline of a 4 in wall: 8 in, 203.2 mm, off its faces.
     const feet = plan(
       "wall id=w exterior thickness 4in { (0,0) (9ft,0) }",
-      "door id=d1 on w at 6ft width 3ft",
-      "furniture island id=i polygon (5ft,-3ft) (10ft,-3ft) (10ft,3ft) (5ft,3ft) (5ft,10in) (9ft,10in) (9ft,-10in) (5ft,-10in)",
+      "door id=d1 on w at 6ft width 35in",
+      "furniture island id=i polygon (62in,-3ft) (10ft,-3ft) (10ft,3ft) (62in,3ft) (62in,10in) (9ft,10in) (9ft,-10in) (62in,-10in)",
     );
     expect(left(feet)).toEqual([203, 97]);
-    // The door ends at 7.5 ft and the island starts at 5 ft.
-    expect(blocked(feet)[0]!.hints![0]).toContain("762 mm right along the wall");
+    // Lengths are read to the millimetre: the door ends at 1829 + 889 / 2 and the island starts at 1575, 698.5 before.
+    expect(blocked(feet)[0]!.hints![0]).toContain(" 699 mm right along the wall");
+    // 849.3 is not enough at 849, the nearest whole number.
+    expect(blocked(plan(WALL, DOOR, island(open(250, 250, 1600.7))))[0]!.hints![0]).toContain(" 850 mm right along");
     const thick = WALL.replace("thickness 100", "thickness 300");
     expect(left(plan(thick, DOOR, island(open(350, 300))))).toEqual([150, 150]);
     expect(left(plan(thick, DOOR, island(open(450, 450))))).toBeNull();

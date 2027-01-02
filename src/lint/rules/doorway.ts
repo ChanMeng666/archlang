@@ -194,7 +194,7 @@ function moveClear(
   const move = clearingMove(ctx, c, f, most);
   if (move !== undefined) {
     const what = alone && !f._seating ? ref : island();
-    if (move?.along)
+    if (move?.along && move.astride)
       return `Move ${what} ${moveWords(move)}, clear of the opening: it stands on both sides of the wall, so moving it off one face brings it nearer the other.`;
     const to = move === null ? "until it is" : `${moveWords(move)}${move.way ? "," : ""}`;
     return `Move ${what} ${to} clear of the opening${alone ? "" : ", or seat another side of it"}.`;
