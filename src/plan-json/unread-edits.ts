@@ -84,7 +84,7 @@ const reports: Partial<Record<RowKey, (row: never) => boolean>> = {
   furniture: (f: FurnitureJson) =>
     ((pieceClause(f) ?? f.facing) !== undefined && isNum(f.x) && isNum(f.y)) || selected(f),
   dims: (d: DimJson) => d.measure !== undefined,
-  rooms: curved,
+  rooms: (r: RoomJson) => curved(r) || r.circle !== undefined,
 };
 
 const at = (x: number, y: number): string => `(${fmt3(x)},${fmt3(y)})`;
@@ -110,6 +110,7 @@ class Found {
   readonly box: Differs[] = [];
   readonly measure: Differs[] = [];
   readonly unwritten: Differs[] = [];
+  readonly round: Differs[] = [];
 
   /** A height `defaults` names, against the default the way back came to (absent where it reports none). */
   height(path: string, row: { id?: string }, field: string, said: number, back: number | undefined): void {
@@ -176,7 +177,24 @@ class Found {
       }
     });
     pairs("rooms", (r: RoomJson, back: RoomJson, path) => {
-      if ((["x", "y", "width", "height"] as const).some((k) => isNum(r[k]) && !near(r[k], back[k])))
+      const boxed = (["x", "y", "width", "height"] as const).some((k) => isNum(r[k]) && !near(r[k], back[k]));
+      if (r.circle) {
+        // The 48 vertices beside a `circle` are its own, in order: a ring of another length, or with a
+        // vertex elsewhere, says another room.
+        const ring = r.polygon;
+        const drawn = back.polygon ?? [];
+        const bent =
+          ring !== undefined &&
+          (ring.length !== drawn.length || ring.some((p, i) => !near(p.x, drawn[i]!.x) || !near(p.y, drawn[i]!.y)));
+        if (boxed || bent)
+          this.round.push({
+            path,
+            says: `${named(path, r)} is the circle at ${at(r.circle.x, r.circle.y)} of radius ${fmt3(r.circle.radius)}, which comes to ${box(back)}`,
+            keeps: box(back),
+          });
+        return;
+      }
+      if (boxed)
         this.box.push({
           path,
           says: `${named(path, r)} comes to ${box(back)}`,
@@ -291,6 +309,13 @@ export function unreadEdits(model: PlanJson, source: string): Diagnostic[] {
     "the number to set a height: remove the field's name from `defaults` beside it",
     "the number",
     "`storey_height` or the wall's `height`",
+  );
+  say(
+    found.round,
+    "polygon",
+    "`polygon`, `x`, `y`, `width` and `height` ignored because `circle` sets the room",
+    "them to move or reshape the room: edit `circle`, or remove `circle` to read the `polygon`",
+    "the four numbers, and `polygon` to the ring the circle gives,",
   );
   say(
     found.measure,

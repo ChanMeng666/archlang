@@ -9,7 +9,7 @@
 
 import { seatingOf } from "../elements/seating.js";
 import { resolvePlan } from "../resolve-full.js";
-import { roundArea } from "../num-format.js";
+import { roundArea, snapToGrid } from "../num-format.js";
 import { outlineRoomTotal } from "../analyze/room-union.js";
 import type { TitleNode } from "../ast.js";
 import { CLEAR_ZONES, TITLE_FIELD_KEY } from "../ast.js";
@@ -352,6 +352,17 @@ function pointed(storey: ResolvedPlan, carried: boolean, registry: Registry): st
   return out;
 }
 
+/**
+ * Is this circular room written as its `circle` (RM9.989)? Where the plan's `grid` would move a
+ * vertex of its 48-gon: written back as a polygon, each vertex would snap again, and the outline
+ * and its area with it. On a plan with no `grid`, or a circle whose every vertex is on it, the
+ * polygon comes back as it is, and the document is what it always was. 48 vertices a room.
+ */
+function circleTravels(r: RRoom, grid: number): boolean {
+  if (!r.circle || !r.poly || !(grid > 0)) return false;
+  return r.poly.some((p) => snapToGrid(p.x, grid) !== p.x || snapToGrid(p.y, grid) !== p.y);
+}
+
 /** An opening an `open between` clause derived: the clause is its row, so `openings` has none. */
 const derivedOpening = (e: ResolvedElement): boolean =>
   e.kind === "opening" && "_derived" in e && e._derived !== undefined;
@@ -450,6 +461,7 @@ function frameJson(
           ? { polygon: r.poly.map((pt) => ({ x: pt.x, y: pt.y })) }
           : {}),
       area,
+      ...(circleTravels(r, ir.grid) ? { circle: { x: r.circle!.c.x, y: r.circle!.c.y, radius: r.circle!.r } } : {}),
       // The discretised ring (`src/geometry/room-ring.ts`): a circle's 48-gon, as before.
       floor_polygon: roomRing(r).map((pt) => ({ x: pt.x, y: pt.y })),
       ...mark(r),
@@ -924,7 +936,10 @@ function droppedFromStorey(
     add("dim radius", shared.length, shared);
   }
   const rooms = elements.filter((e): e is RRoom => e.kind === "room");
-  const circles = rooms.filter((r) => r.circle !== undefined).map((r) => r.id);
+  // One written as its `circle` comes back a circle (RM9.989): nothing of it is left out.
+  const circles = rooms
+    .filter((r) => r.circle !== undefined && !((carried || r._instance === undefined) && circleTravels(r, storey.grid)))
+    .map((r) => r.id);
   add("circle", circles.length, circles);
   const anchored = rooms.filter((r) => r.labelAt !== undefined).map((r) => r.id);
   add("label at", anchored.length, anchored);

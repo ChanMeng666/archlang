@@ -124,6 +124,13 @@ export interface RoomJson extends InstanceMark {
    * vertices. A reader that ignores it sees the chords. Honoured on input.
    */
   arcs?: Array<WallArcJson | null>;
+  /**
+   * `circle at (x,y) radius R` (RM9.989): the centre and radius of a circular room. Emitted, beside
+   * the 48-sided `polygon` a reader that ignores it sees, only where the plan's `grid` would move a
+   * vertex of that polygon on the way back, and so change the room's outline and area. On input it
+   * is the room, and `polygon`, `x`, `y`, `width` and `height` are then not read.
+   */
+  circle?: { x: number; y: number; radius: number };
   /** `floor <pattern>` as written (RM3.1): the hatch the room's floor is drawn with. Emitted only
    *  when the source writes one, so every other payload is unchanged; honoured on input. */
   floor?: FloorMaterial;

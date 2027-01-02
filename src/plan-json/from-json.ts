@@ -640,9 +640,22 @@ function validateRoom(r: unknown, path: string, val: Validator): void {
     val.err(path, "expected an object");
     return;
   }
-  // A polygon room carries its ring instead of a rectangle; a rect room still needs all
-  // four numbers. Exactly one of the two forms must be usable.
-  if (r.polygon !== undefined) {
+  // A circle is the room (RM9.989): its centre and a radius above 0, as `room circle` reads them.
+  // The polygon and the box beside it are then only reported, and still held to their types.
+  if (r.circle !== undefined) {
+    const c = r.circle;
+    if (!isObj(c)) val.err(`${path}/circle`, "expected an object with x, y and radius");
+    else {
+      for (const k of ["x", "y"] as const) if (!isNum(c[k])) val.err(`${path}/circle/${k}`, "expected a number");
+      if (!(isNum(c.radius) && c.radius > 0)) val.err(`${path}/circle/radius`, "expected a number above 0");
+      for (const k of Object.keys(c)) if (k !== "x" && k !== "y" && k !== "radius") val.unknown(`${path}/circle`, k);
+    }
+    if (r.arcs !== undefined) val.err(`${path}/arcs`, "a `circle` room has no `arcs`: remove one of the two");
+    if (r.polygon !== undefined && !Array.isArray(r.polygon)) val.err(`${path}/polygon`, "expected an array of points");
+    else if (Array.isArray(r.polygon)) r.polygon.forEach((p, i) => reqPoint(p, `${path}/polygon/${i}`, val));
+    for (const key of ["x", "y", "width", "height"])
+      if (r[key] !== undefined && !isNum(r[key])) val.err(`${path}/${key}`, "expected a number");
+  } else if (r.polygon !== undefined) {
     if (!Array.isArray(r.polygon)) val.err(`${path}/polygon`, "expected an array of points");
     else {
       // A ring with an `arcs` entry (card ARC2) needs two vertices: one arc and its closing chord.

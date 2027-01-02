@@ -301,6 +301,18 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
           y: { type: "number", description: "Top-left corner Y in millimetres." },
           width: { type: "number", description: "Room width in millimetres." },
           height: { type: "number", description: "Room height in millimetres." },
+          circle: {
+            type: "object",
+            additionalProperties: false,
+            required: ["x", "y", "radius"],
+            description:
+              "`circle at (x,y) radius R`: a circular room by its centre and radius. An export writes it, beside the 48-sided `polygon`, where the plan's `grid` would move a vertex of that polygon. On input it is the room: `polygon`, `x`, `y`, `width` and `height` are then not read, so to move or resize the room edit `circle`, or remove it to read the polygon.",
+            properties: {
+              x: { type: "number", description: "Centre X in millimetres." },
+              y: { type: "number", description: "Centre Y in millimetres." },
+              radius: { type: "number", exclusiveMinimum: 0, description: "Radius in millimetres." },
+            },
+          },
           polygon: {
             type: "array",
             minItems: 2,

@@ -215,8 +215,9 @@ function emitRows(
     row();
     // A polygon room round-trips through its RING, never its bounding box — emitting
     // `at`+`size` for it would quietly turn an L-shaped gallery back into a rectangle.
-    const shape =
-      r.polygon && r.arcs?.some((a) => a !== null)
+    const shape = r.circle
+      ? `circle at (${num(r.circle.x)},${num(r.circle.y)}) radius ${num(r.circle.radius)}`
+      : r.polygon && r.arcs?.some((a) => a !== null)
         ? `polygon ${roomRingSource(r.polygon, r.arcs)}`
         : r.polygon && r.polygon.length >= 3
           ? `polygon ${r.polygon.map((pt) => `(${num(pt.x)},${num(pt.y)})`).join(" ")}`
