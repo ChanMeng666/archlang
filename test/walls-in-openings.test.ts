@@ -14,7 +14,8 @@ import {
 } from "../src/index.js";
 import { compileDrawing } from "../src/compile-drawing.js";
 import type { ResolvedPlan } from "../src/ir.js";
-import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "../src/keep-measures-path.js";
+import { EDIT_ADVICE } from "../src/edit-advice-path.js";
+import { KEEP_MEASURES, SHEET_RENDERERS } from "../src/keep-measures-path.js";
 import type { EditAdvice } from "../src/publish-fixes.js";
 import { WALL_ADVICE } from "../src/wall-advice.js";
 import { spansOn } from "../src/lint/in-line-run.js";

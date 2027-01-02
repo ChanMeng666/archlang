@@ -5,13 +5,13 @@ name: Main red alarm
 # and Windows shards. Same-repository `train/`, `release/` and `integration/` code PRs run them.
 # A records-only push runs Node 22
 # only (ci.yml header), so a platform break a record causes shows first in nightly's issue. A
-# records run re-reads the run of its direct `before` when it ends and fails if that run has been
-# re-run and is red or still running; it does not follow a chain of records runs back to the last
-# full run. CI re-runs on every push to main; this turns any completed push run that concluded
+# records run re-reads the push runs behind it when it ends, back to the last full or proven one (the
+# anchor), and fails if one has been re-run and is red or still running. CI re-runs on every push to main; this turns any completed push run that concluded
 # `failure`, `startup_failure` or `timed_out`, a re-run of an older commit's run included, into one pinned issue (or a comment on the
 # open one), and closes it on the next green push run, unless a run of another commit that the issue
 # lists is still not green and that green run does not answer for it (card TR26): a records run answers
-# for no other run, since it ran no platform leg, and a code run for the runs older than itself, so a
+# for no other run, since it ran no platform leg, and closes nothing while a run back to its anchor is not
+# green, listed in the issue or not; and a code run for the runs older than itself, so a
 # re-run of an old commit's run never hides a newer red. A red run with a newer green code push run
 # neither opens the issue nor keeps it open: the newer run passed on a tree that holds its commit.
 
@@ -109,8 +109,27 @@ jobs:
               return undefined;
             };
 
+            // The records run `wr` leans on the push runs before it, back to its anchor: the newest that is no
+            // records run. What keeps it from closing an issue, or undefined once all of them are green. An
+            // empty list shows no anchor, so it blocks too. 20 is ci-push-range.mjs's MAX_CHAIN (a test pins it).
+            const leansOnRed = async () => {
+              const result = await read('push runs', () => github.rest.actions.listWorkflowRuns({
+                owner, repo, workflow_id: 'ci.yml', branch: 'main', event: 'push', per_page: 100,
+              }));
+              if (!result) return 'the push runs cannot be read';
+              const older = result.data.workflow_runs.filter((r) => r.run_number < wr.run_number)
+                .sort((a, b) => b.run_number - a.run_number).slice(0, 20);
+              for (const r of older) {
+                if (r.conclusion !== 'success') return `run ${r.id}, which it leans on, is ${r.status}/${r.conclusion}`;
+                if (!(await isRecords(r.id))) return undefined;
+              }
+              return `no full run is among the ${older.length} before it`;
+            };
+
             if (green) {
               const records = await isRecords(wr.id);
+              const blocked = records ? await leansOnRed() : undefined;
+              if (blocked) return core.info(`records run ${wr.id} is green, but ${blocked}; #${open.number} stays open`);
               // An earlier issue-list outage may have created duplicates. Judge each thread separately.
               const closeIfResolved = async (open) => {
                 const comments = await read('alarm comments', () =>

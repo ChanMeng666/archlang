@@ -6,17 +6,8 @@
  * evaluate each wall's face LINE at the centreline's ends, which is exact for an infinite line and
  * lands metres past a finite wall's end once the wall is nearly perpendicular to the axis: the
  * card's repro (a 4 m square turned about 1°) printed 15500.32, a true 1° square 15528.87, and 0.1°
- * 118613.06. Each facing segment now reads its own two DRAWN faces (`wallBand`'s), clipped to the
- * measured span and read on the face, so how the walls are grouped into statements, and where a run
- * has a vertex, change nothing. Witness lines are not covered: they still read `facadeAt` as main
- * does (the PR names the residue).
- *
- * KNOWN RESIDUE, accepted by the coordinator for this PR: below 2° the printed overall may fall
- * short of the drawn outline, by at most 1.23 mm on this 200 mm ring (measured over 0.02° steps;
- * worst at 0.72°). On a ring with no rooms the measured span is the centreline
- * extent, and clipping to it trims the tip of the near-axis corner mitre, which stands just past it.
- * At 0° there is no tip, and from 2° up a steeper neighbour's face reaches the corner inside the
- * span, so both are exact. The repro prints 4272.48 against the outline's 4273.47.
+ * 118613.06. Each segment now contributes both ends of its finite drawn faces, including the
+ * mitre tips past the centreline extent. The tests below check span lengths, not witness lines.
  *
  * The oracle here is independent of `src/geometry/band.ts`: each mitred corner is the intersection of
  * the two adjacent outer-face lines, solved in the test. For a ring with right-angle corners that is
@@ -123,22 +114,19 @@ suite("dims auto overall measures the drawn outline at every rotation (RM9.37)",
       const { h, v } = overall(src);
       expect(h).toHaveLength(1);
       expect(v).toHaveLength(1);
-      // Exact at 0° and from 2° up; below 2° the clipped mitre tip may cost up to 1.25 mm (the header).
-      const near = (deg > 0 && deg < 2) || (deg > 88 && deg < 90);
-      const ok = (printed: string, mm: number): boolean => (near ? within(printed, mm, 1.25) : closeTo(printed, mm));
-      expect(ok(h[0]!, truth.w), `${h[0]} vs ${truth.w}`).toBe(true);
-      expect(ok(v[0]!, truth.h), `${v[0]} vs ${truth.h}`).toBe(true);
-      // Never more than the outline: the clip only trims.
+      expect(closeTo(h[0]!, truth.w), `${h[0]} vs ${truth.w}`).toBe(true);
+      expect(closeTo(v[0]!, truth.h), `${v[0]} vs ${truth.h}`).toBe(true);
+      // Never round up past half the last printed unit.
       expect(Number(h[0]!)).toBeLessThanOrEqual(truth.w + 0.005);
       expect(Number(v[0]!)).toBeLessThanOrEqual(truth.h + 0.005);
       // Right-angle corners: the square-capped box `describe()` reports meets the mitre exactly.
       const bo = describe(src).bbox_outer;
-      expect(ok(h[0]!, bo.w)).toBe(true);
-      expect(ok(v[0]!, bo.h)).toBe(true);
+      expect(closeTo(h[0]!, bo.w)).toBe(true);
+      expect(closeTo(v[0]!, bo.h)).toBe(true);
     });
   }
 
-  it("the card's minimal repro prints the outline less the clipped mitre tip, not 15500.32", () => {
+  it("the card's minimal repro includes the mitre tip", () => {
     const pts = [
       { x: 0, y: 0 },
       { x: 4000, y: 70 },
@@ -146,18 +134,14 @@ suite("dims auto overall measures the drawn outline at every rotation (RM9.37)",
       { x: -70, y: 4000 },
     ];
     const { h, v } = overall(ring(pts));
-    // KNOWN RESIDUE (the header): 4272.48 against the drawn outline's 4273.47.
-    expect(h).toEqual(["4272.48"]);
-    expect(v).toEqual(["4272.48"]);
+    expect(h).toEqual(["4273.47"]);
+    expect(v).toEqual(["4273.47"]);
     expect(describe(ring(pts)).bbox_outer.w.toFixed(2)).toBe("4273.47");
   });
 
-  it("one skewed wall among orthogonal ones: the skewed side reads its face at the measured span", () => {
-    // The east wall leans 100 mm over 4 m; the other three are axis-parallel, so the probe still
-    // finds the west, north and south walls and only the east side reads the outline. Its face is
-    // read where the measured span (the centreline extent, 0..4000) ends: 6300.03, what main
-    // printed too, which is the same residue as the header's. The south-east mitre stands 100 mm
-    // further along the lean, past the span, at 6302.53.
+  it("one skewed wall among orthogonal ones reaches its south-east mitre", () => {
+    // The east wall leans 100 mm over 4 m. Its south-east mitre stands another 100 mm
+    // beyond the end of the centreline, adding 2.5 mm to the width.
     const pts = [
       { x: 0, y: 0 },
       { x: 6000, y: 0 },
@@ -166,7 +150,7 @@ suite("dims auto overall measures the drawn outline at every rotation (RM9.37)",
     ];
     const truth = extent(outerCorners(pts));
     const { h, v } = overall(ring(pts));
-    expect(h).toEqual(["6300.03"]);
+    expect(h).toEqual(["6302.53"]);
     expect(truth.w.toFixed(2)).toBe("6302.53");
     expect(v).toEqual(["4200"]);
   });

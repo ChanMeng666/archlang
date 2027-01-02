@@ -6,6 +6,8 @@ grows. This offline example reads the reason from each record and leaves it pend
 record gives none.
 
 A second example lists [the walls to check again when the plan did not change](#the-plan-is-the-same-what-about-the-walls).
+A third measures [one face of one wall](#how-much-of-this-wall-face).
+A fourth finds [which objects a reissued detail reaches](#a-detail-was-reissued-who-relied-on-it).
 
 From the repository root with workspace dependencies installed, run
 
@@ -162,3 +164,162 @@ Each draft is one file of up to 65,536 characters, 1000 walls and 4000 wall poin
 `import`. A name may have 128 characters. Past a limit the whole draft is unread. The
 [tests](../../test/tools-quantity-review-wall-changes.test.ts) also compare every pair with the
 drafts exchanged.
+
+## How much of this wall face?
+
+The area of one face is a length times a height, less the openings. The length depends on where
+you stop. This example takes both ends from a written request and prints the gross area, each
+opening and the net area in mm². If anything needed is left open, `netMm2` is null and `pending` gives the
+reason. The gross area stays when only an opening is in question, unless an opening has no known wall or the
+wall has more than 64. Then there is no gross area either. Each figure is rounded once, to the
+whole mm², so on a slanted wall the net can differ by a few from the printed figures subtracted by hand.
+
+Do not order from this figure. It is one drawn face, without waste, overlaps or the sides of openings.
+
+```sh
+node tools/quantity-review/face.mjs tools/quantity-review/face.arch tools/quantity-review/face.json
+```
+
+It prints JSON and writes no files. It exits 1 if any net area is missing, or for a request it
+cannot read. Work it out by hand for the outside of the north wall, 2700 mm high with a
+1200 × 1500 mm window.
+
+| Basis in [face.json](face.json) | Length | Gross mm² | Window | Net mm² |
+| --- | --- | --- | --- | --- |
+| Axis to axis | 6000 | 16,200,000 | −1,800,000 | 14,400,000 |
+| Corner to corner, 75 mm more at each end | 6150 | 16,605,000 | −1,800,000 | 14,805,000 |
+
+With the wall at 3000 mm high the first net area is 16,200,000. Each basis keeps its own row and no
+total is given, because they measure one face twice.
+
+### Three lengths
+
+| `lengths` | Answers | Cannot answer |
+| --- | --- | --- |
+| `centreline` | How long the wall is drawn, 6000 here | Where one face starts and stops |
+| `face` | How much of this side no other wall covers. Inside the room it is 5850, between the side walls | The outside, where two walls share a corner. It is null there |
+| `bases` | What the request asks for | Whether the request follows a given measuring rule |
+
+`archlang takeoff` adds both sides of every wall and the exposed end caps. For one free-standing
+wall 6000 long and 100 thick that is 12,200 mm. Half of it is 6100, not the 6000 of either face.
+
+### What the request says
+
+- `project`, `level` and `wall`. `level` is null for a plan without storeys.
+- `side.toward`, a point in front of the face. Left and right change places when the wall is drawn from
+  its other end. A point does not. Ask for the other face in a request of its own.
+- For each basis, two `ends`. `at` is a point on the wall's centreline, `extend` a length past it and
+  `source` where that end comes from. Where the measurement stops inside another wall, `meets` names it.
+  Past the end of the wall, `extend` may reach the far side of a wall named there and no farther.
+- `top`, only for a wall that a pitched roof may cut. It gives a `shape`, `level` or `sloping`, and a `source`.
+
+`source` is printed and never interpreted. A key the script does not know is refused.
+
+### When there is no net area
+
+| Open question | How to settle it |
+| --- | --- |
+| The height is not written on the wall. A storey's height runs from floor to floor, and the 3000 mm default is nobody's figure | Write `height` on the wall |
+| A roof with a slope, or with no height, on this storey or one below. Also on a storey above, if the wall is higher than its own storey or that storey's height is not written | Say in `top` that the edge is level, if it is. A sloping top gets no area |
+| An end falls in a corner or a junction | Name the wall in `meets`, or end at its face |
+| An end runs past the wall, where nothing joins it, or past the far side of the wall that does | Shorten `extend` |
+| A partition stands against the face between the ends. Naming it in `meets` does not help | Measure each side of it as a basis of its own |
+| Another wall meets the face at a slant, curves or runs along it | End the basis clear of it |
+| An opening has no written `head`, or a window no written `sill` | Write them |
+| An opening of another wall cuts into this face, such as a door through the corner. In a curved wall the cut is read as a circle round its centre, so it can hold back a face it only comes near | Move it clear in the plan, or end the basis clear of it |
+| The wall stands higher than its storey, or that storey's height is not written, and a wall or opening of a storey above meets this face. So does a wall from below that stands up into this storey | Write every storey's height and draw the wall once on each storey, no higher than that storey. Then measure each one |
+| Two openings overlap or are one drawn twice, or an end cuts through one | Correct the plan or the end |
+
+`openings.status` is `found`, `none in this wall`, `only from another wall` or `not checked`. `fromOtherWalls`
+names the openings of other walls that cut into this one. `not checked` comes with a reason and is never
+a wall without openings. A door counts as starting at the floor, or at the stair landing it stands on.
+
+Two lists say what the net area passes over. `notAdded` is the sides, sill and head of each opening, so the
+area is too small if you need them. `notTakenOff` is columns and fittings against the face and the part above a
+ceiling, so the area is too large where there are any. Whether small openings are taken off at all is up to the
+rule you work to. This script always takes them off and lists each one, so you can add it back.
+
+The plan has the same [limits as a draft](#which-wall-is-it). A request holds up to 8192 characters and eight bases, and the
+wall up to 64 openings. The [tests](../../test/quantity-review-face.test.ts) compare four faces with the room's
+net perimeter, turned, mirrored and on an upper storey.
+
+## A detail was reissued. Who relied on it?
+
+Three beams carry the same mark. Two point to detail 5 and one to detail 6, all on sheet D-5. Revision B
+changes detail 5 from one layer to two and repeats detail 6 as it was. An estimator had confirmed one
+layer for each beam. The report sorts out who has to look again. Do not place an order from it.
+
+```sh
+node tools/quantity-review/evidence.mjs tools/quantity-review/reissue.json
+```
+
+The command prints JSON and writes no files. It exits 1 with a reason for a record it cannot read.
+
+| Beam | Detail | `status` | Value | Earlier confirmation |
+| --- | --- | --- | --- | --- |
+| `beam-1`, `beam-2` | 5 | `changed` | 2 layers | No longer holds |
+| `beam-3` | 6 | `confirmed` | 1 layer | Still holds |
+
+### What the host supplies
+
+The host is the program that calls this script, or the person who fills in the record: whoever read the
+drawings. The script reads no drawing. [reissue.json](reissue.json) lists, in the host's own words and units,
+
+- `expected`, the sheets that should be there, and `issues`, each revision with what it replaces. A later
+  letter or a higher number on its own proves nothing.
+- `objects` with a storey, and `drawn`, each place where one is shown. `beam-1` is on the plan and on the
+  structural sheet and counts once. `beam-2` has the same mark and is a second beam.
+- `references`, the callouts from a place to a detail. A detail can point to another. If a reissue gave
+  a detail number to other content, a callout without a `revision` can mean either one and is asked about.
+  This only knows numbers that appear in the record. If nothing mentions the old detail 6, a callout to
+  detail 6 leads straight to the new one.
+- `statements`, each with a place, a property, a value, a unit, a kind and a scope. The scope is a list of
+  objects, or whatever is `referring` to that place, with an optional `except`. An object that is both
+  named and left out is refused. Properties are compared letter by letter, so `Layers` is not `layers`.
+- `moves`, a place that kept its content under a new number. It counts once somebody `checkedBy` has looked.
+- `confirmations`, with the exact revisions and places that were looked at in `saw`, up to 50.
+
+The kind is `drawn`, `note`, `schedule`, `inferred` or `host default`. A `note` text on a statement is
+printed and never interpreted.
+
+### What comes back
+
+| `status` | Meaning |
+| --- | --- |
+| `stated` | The current drawings state one value |
+| `confirmed` | The same, and a confirmation covers every current source. It can also settle a conflict, an inference or a default |
+| `changed` | A reissue gave another value and nobody has confirmed it |
+| `withdrawn` | The sheet was replaced and the current one does not state it |
+| `conflict` | Two current sources disagree, or two confirmations that both looked at them |
+| `inferred`, `default` | No drawing states it |
+| `pending` | The scope, a callout or the current revision is not settled |
+
+`value` is null unless the status is `stated`, `confirmed` or `changed`. A withdrawn statement is not a
+conflict. It stays under `withdrawn` beside the current one.
+
+`toClarify` holds the questions. Each has the values as written with their places, the objects affected
+and `settledBy`, what would end it. An object that no statement applies to is asked about too, and so is a
+callout to a detail that only speaks of others. `gaps` lists sheets that were not received, are not on the
+list, have no clear latest revision or arrived without anything recorded from them. An empty `expected`
+counts as no list. `settled` is true only when both are empty.
+
+A confirmation is judged by the revision it looked at, not by when it arrived. One that looked at
+revision A does not confirm B, even if its value is right. It carries over when B repeats the same value
+in the same place for the same objects, or when a checked move leads there. Every revision in between has
+to agree. If the value changed and then changed back, somebody has to look again. The same goes for a
+callout that led elsewhere for a while: look at the callout once it is back. Once content moved out of a
+detail number, or other content moved in, the number alone no longer says it is the same detail.
+
+If only the page number changed, the value stays and `carriedTo` gives the new place. Over several moves,
+the last page that states the property or draws the callouts again is the one that counts, for the objects
+it names. An object that the new page leaves out is not covered by the old one.
+
+`count.total` is null while a sheet is missing, a drawn object has no name or an object appears on no
+current sheet. `atLeast` is what has been seen so far.
+
+No sheet takes precedence over another. Lengths and areas are compared after conversion and shown as
+written. A count is never compared with a length. The [tests](../../test/tools-quantity-review-evidence.test.ts)
+also cover callouts in a circle, one page out of three and a detail number that was used again. A record is
+limited to 262,144 characters, 500 objects, 1000 statements, 5000 facts and 50 statements about one
+property of one object. Longer lists are cut at 20. `valuesLeftOut`, `sourcesLeftOut`, `withdrawnLeftOut`
+and `drawnLeftOut` say how many are not shown.

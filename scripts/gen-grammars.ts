@@ -130,7 +130,7 @@ import { tags as t } from "@lezer/highlight";
 // The compiler door's compile (card 3.19: compile() without the error card, which the gutter never draws).
 import { compile } from "./compiler.js";
 import { withPlan, worldFor } from "./lib-world.js";
-import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "./keep-measures-core.js";
+import { EDIT_ADVICE, KEEP_MEASURES, SHEET_RENDERERS } from "./tools-core.js";
 import { siteKeepReader } from "./site-keeps-core.js";
 import { proseHtml } from "./prose.js";
 

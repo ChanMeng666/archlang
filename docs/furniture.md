@@ -140,6 +140,8 @@ corners to draw a rectangular island without a sink or hob. A polygon can take a
 optional `label` and `in <room>`. Set orientation and placement in the vertices.
 
 Lint reads the shape you drew, so a doorway, a window or a `clear` zone in the empty corner of an L is clear.
+For a thin diagonal strip of overlap, lint measures its horizontal and vertical extents, even when the
+strip is narrower than 1 mm across its slope.
 A piece drawn this way has no front, back or sides. The checks that need one leave it out: the space in front of
 a fixture, a fixture's back to the room, the sides of a WC, the worktop beside a hob, and the way a seat faces.
 `in <room>` allows it the same 100 mm past the room's edge as a rectangle. A U-shaped worktop in front of a sink, basin or
@@ -245,7 +247,9 @@ Four columns need a word of explanation:
   **Derived** means the symbol has an unmistakable back — a cistern, a tap, a nosing, a
   headboard, a wardrobe's door line — so an anchor can derive the quarter-turn and
   [`W_FIXTURE_BACK_TO_ROOM`](error-codes.md) flags a piece against a wall that faces the
-  wrong way. **Symmetric** means the symbol is drawn so that a quarter-turn changes
+  wrong way. A `reception_desk` is checked the other way round: the side visitors come to is
+  drawn along its back, so at a wall it needs a `rotate` that turns that side to the room (180
+  at a wall on the north). The turn an anchor derives puts it at the wall. **Symmetric** means the symbol is drawn so that a quarter-turn changes
   nothing, so its facing carries no meaning and is neither derived nor checked.
   **Free** means the piece is *drawn* with a front but is arranged rather than installed
   — a sofa's back to the room is a room-divider layout, not a defect — so nothing is
@@ -321,9 +325,11 @@ symbol gained a seating overhang along one side, which is a distinguishable fron
 catalog flag came off to keep the data true. Nothing observable changed with it — an
 island still derives no rotation and still never trips
 [`W_FIXTURE_BACK_TO_ROOM`](error-codes.md), because that needs `requiresWall` or
-`directional` and an island is neither. Seating round it is a `stool`, a separate kind
-with its own symbol; the stools drawn *inside* a `bar_counter` are a different piece with
-a different footprint.
+`directional` and an island is neither. To seat people at it, write the side and the count,
+`furniture island at (1200,1500) size 2400x1000 seating bottom stools 3 overhang 300`
+([Stools at an island](language-reference.md#furniture)): the stools stand outside the worktop.
+The stools drawn *inside* a `bar_counter` are a different piece with a different footprint. A `stool`
+can also be placed by itself.
 
 **Four symbols read their own footprint and draw a different appliance either side of a
 threshold**, because the fixture word alone cannot tell them apart and inventing one
@@ -425,8 +431,9 @@ a unit low enough to stand under it is the arrangement and `W_FURNITURE_OVERLAP`
 `sideboard` (`buffet`), a `dresser` (`chest_of_drawers`), a `console_table`, a `radiator` or a
 `bench`. That list is positive and short on purpose: anything else under a TV still warns, a
 `fireplace`'s mantel, a tall unit (a `wardrobe`, a `fridge`), a `desk` and a second TV included. A
-TV over a `tv_unit` warns too, because the console already draws its own television and the plan
-would show two: for a wall-mounted TV above a media console, draw the console as a `sideboard`
+TV over a `tv_unit` warns too. The standard symbol draws its own television. A `tv_unit` drawn
+with `polygon` has no built-in TV, so the hint suggests moving or resizing a piece. For a
+wall-mounted TV above a media console, draw the console as a `sideboard`
 (`furniture sideboard against r.left offset 2200 size 1800x450` under
 `furniture tv against r.left offset 2200 size 1400x100`).
 
@@ -898,14 +905,15 @@ furniture and fixture rules (each documented in the [error catalog](error-codes.
 | Code | Flags |
 |------|-------|
 | `W_FIXTURE_FLOATING` | a **services** fixture — plumbed, vented, or hung off the wall (WC, basin, shower, bath, sink, counter, stove, fridge, dishwasher, washer, dryer, upper cabinet) — placed away from any wall |
-| `W_FIXTURE_BACK_TO_ROOM` | a piece that *is* against a wall but faces the wrong way — its back (cistern, tap, nosing, headboard, wardrobe door line, bookshelf's open face) turned to the room. Carries a `rotate` fix when one edge is unambiguously the back. Arranged seating never trips it, nor does a piece standing side-on or end-on: one that touches the wall only with a side or an end its footprint rules out as a back, its front off the wall too (a bed lengthwise along it, a wardrobe end-on), unless it is a services or wall-mounted piece (radiator, fireplace, TV, EV charger). Write that layout `at` or `in <room> anchor <edge> flush` with a `rotate`, since `against` always backs a piece onto the wall |
+| `W_FIXTURE_BACK_TO_ROOM` | a piece that *is* against a wall but faces the wrong way — its back (cistern, tap, nosing, headboard, wardrobe door line, bookshelf's open face) turned to the room. Carries a `rotate` fix when one edge is unambiguously the back. Arranged seating never trips it, nor does a piece standing side-on or end-on: one that touches the wall only with a side or an end its footprint rules out as a back, its front off the wall too (a bed lengthwise along it, a wardrobe end-on), unless it is a services or wall-mounted piece (radiator, fireplace, TV, EV charger). Write that layout `at` or `in <room> anchor <edge> flush` with a `rotate`, since `against` always backs a piece onto the wall. A `reception_desk` is read the other way round: it warns when the side visitors come to is at a wall, unless people are served through that wall, over a low one (up to 1200 mm) or through a cased opening or an inside window |
 | `W_FIXTURE_WRONG_ROOM` | a piece declared `in <room>` whose **footprint** does not sit on that room's floor (100 mm of overhang is allowed — a room edge is a wall centreline) |
-| `W_FURNITURE_OVERLAP` | two pieces overlapping by more than 1 mm on both axes — **except** pieces at different heights, which is the arrangement: an underlay and a piece standing on it (a sofa on a rug), a piece that hangs on the wall above the cut plane (`upper_cabinet`, `mirror`, `range_hood`, `wall_ac`, `wall_art`) and what stands under it (a hood over a hob), and a wall-hung `tv` over a low unit (a sideboard, a chest of drawers). A `tv` over anything else still warns, a fireplace or a `tv_unit` (which draws its own TV) included. A roofed garden piece (a `pergola`, `gazebo`, `umbrella`, `greenhouse` or `shed`) counts as standing on the ground, so a table under one warns: write `expect W_FURNITURE_OVERLAP reason "…"` before the later of the two when that is meant. Also a piece, other than an underlay, drawn 1 mm or more into the part of a `column` that stands clear of the walls, whatever height it hangs at. `repair` moves no piece off a column: it names it in `unresolved` |
+| `W_FURNITURE_OVERLAP` | two pieces overlapping by more than 1 mm on both axes — **except** pieces at different heights, which is the arrangement: an underlay and a piece standing on it (a sofa on a rug), a piece that hangs on the wall above the cut plane (`upper_cabinet`, `mirror`, `range_hood`, `wall_ac`, `wall_art`) and what stands under it (a hood over a hob), and a wall-hung `tv` over a low unit (a sideboard, a chest of drawers). A `tv` over anything else still warns, a fireplace or a `tv_unit` (whose standard symbol draws its own TV) included. A roofed garden piece (a `pergola`, `gazebo`, `umbrella`, `greenhouse` or `shed`) counts as standing on the ground, so a table under one warns: write `expect W_FURNITURE_OVERLAP reason "…"` before the later of the two when that is meant. Also a piece, other than an underlay, drawn 1 mm or more into the part of a `column` that stands clear of the walls, whatever height it hangs at. `repair` moves no piece off a column: it names it in `unresolved` |
 | `W_FURN_CLEARANCE` | furniture blocks the space in front of a fixture. A kitchen sink, basin or WC also needs clearance from a washer, dryer, dishwasher, fridge or stove, unless walls hide it completely. Another sanitary fixture, a worktop or a `column` counts only when it stands at the middle of the front and leaves less than 330 mm there (`frontBodyDepthMm`), so a compact bathroom or a galley kitchen stays quiet. Pieces and columns that touch are read as one. At a WC an edge on the centreline counts; at a sink or basin the piece must pass the middle. Where a curved wall crosses the middle of the space, no other sanitary fixture or worktop there is judged; an appliance or a `column` is not judged where a curved wall could hide the whole of it (`curved-front-wall` in the coverage report). Underlays and overhead pieces are exempt. If the sink, basin or WC overlaps the blocker, that pair gets only `W_FURNITURE_OVERLAP` |
 | `W_ROOM_NO_FIXTURE` | a bath / WC / kitchen room with none of the relevant fixtures |
 | `W_SWING_OBSTRUCTED` | a door leaf or swing arc sweeping onto a fixture or into a `column` |
-| `W_FURN_CLEAR_FRONT` / `W_FURN_CLEAR_SIDES` | a declared `clear front` depth / a declared `clear sides`, `clear left` or `clear right` depth, or a `clear corners` area, with a solid piece, a wall body, a door swing or a column inside it |
+| `W_FURN_CLEAR_FRONT` / `W_FURN_CLEAR_SIDES` | a declared `clear front` depth / a declared `clear sides`, `clear left` or `clear right` depth, or a `clear corners` area, with a solid piece, a wall body, a door swing or a column inside it. `W_FURN_CLEAR_FRONT` also judges the `clear behind` of an island's stools |
 | `W_FURNITURE_ON_VOID` | a piece, a rug as much as a wardrobe, standing on a `void` of its own storey, a lift shaft or an escalator: there is no floor there |
+| `W_SEAT_SPACING` | the stools of an island's `seating` with less than 600 mm of its side each (`seatPlaceWidthMm`) |
 | `W_SEAT_FACING_AWAY` | a chair, office chair or outdoor chair within 600 mm of a table or desk whose front faces away from every one of them (`seatTableReachMm`) |
 | `W_FOOTPRINT_TRANSPOSED` | a piece of a family that comes in one shape (`wc`, `bathtub`, `bed`, `sofa_l`, `bidet`, `mirror`, `bar_counter`, `bunk_bed`, `crib`, `loveseat`, `tv`, `treadmill`, `console_table`, `towel_rail`, `slide`, `whiteboard`, `hospital_bed`, `wall_ac`, `wall_art`) whose symbol frame has its long side where the catalogue footprint has its short one, by at least 5:4, so it draws turned a quarter: `sofa_l … size 900x2400` with no `rotate`. A family sold in both shapes (wardrobe, filing cabinet, locker, sink) is not judged |
 

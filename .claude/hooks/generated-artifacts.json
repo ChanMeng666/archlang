@@ -94,6 +94,7 @@
     "playground/worker/plan-names.ts": "gen:plan-names",
     "docs/agents/module-map.md": "gen:module-map",
     "docs/showcase.md": "gen:showcase",
+    "docs/passed-check.md": "gen:passed-check",
     "docs/agents/workspace-seams.md": "gen:workspace-seams",
     ".claude/hooks/generated-artifacts.json": "gen:generated-artifacts"
   },

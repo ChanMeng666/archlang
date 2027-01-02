@@ -257,6 +257,21 @@ it("refuses to start from a wall the grid has already moved, and its advice work
     expect(table(record(source, { to: 8400 }), moves(8400))).toMatchObject({ accepted: "8400" });
 });
 
+it("takes a position written with a unit, in the plan and in the change", () => {
+  const source = plan({ split: "5m" as Any, grid: 1 });
+  const [metres, feet, formula] = table(record(source, { to: "8.4m" }), [
+    { id: "metres", change: { to: "8.4m" } },
+    // 27 ft 6 in is 8382 mm.
+    { id: "feet", change: { to: "27ft6in" } },
+    { id: "formula", change: { to: "2*4200" } },
+  ]).rows;
+  expect(metres).toMatchObject({ requestedMm: 8400, landedMm: 8400, ready: true, granted: true });
+  expect(feet).toMatchObject({ requestedMm: 8382, landedMm: 8382, ready: true, granted: false });
+  expect(causes(formula)).toEqual(["change-not-applied"]);
+  const rounded = table(record(plan({ split: "5.005m" as Any })), moves(8400));
+  expect(rounded.reason).toEqual({ code: "rounded-parent", field: "parent.wall" });
+});
+
 it("reads rounding from where the wall stands, not from how many warnings there are", () => {
   // The depth is rounded before and after, so the count of warnings on each side is the same.
   const deep = parent.replaceAll("x 7800", "x 7805");
