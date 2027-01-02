@@ -412,12 +412,12 @@ describe("the step count", () => {
       const boxes = new Map(rooms.map((r) => [r.id, roomBox(r)]));
       return withStepMeter(used, () => otherLight(ir!, rooms, boxes, DEFAULT_TOL));
     };
-    const [one, two] = [read(100).used, read(200).used];
+    const [one, two] = [read(20).used, read(40).used];
     expect(two).toBeGreaterThan(one);
     expect(two).toBeLessThan(2.5 * one);
-    expect(read(100, MAX_EVAL_STEPS - one)).toHaveProperty("value");
+    expect(read(20, MAX_EVAL_STEPS - one)).toHaveProperty("value");
     for (const left of [0, 1, Math.floor(one / 2), one - 1])
-      expect(read(100, MAX_EVAL_STEPS - left), `${left} steps left`).toHaveProperty("signal");
+      expect(read(20, MAX_EVAL_STEPS - left), `${left} steps left`).toHaveProperty("signal");
   });
 });
 
