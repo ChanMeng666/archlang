@@ -16,8 +16,7 @@ import { onWrittenFaces } from "./written-reading.js";
 export interface ResolvedBy {
   registry: Registry;
   world: World;
-  /** `stepsBefore`: the evaluation steps already spent, for several resolutions on one budget. */
-  resolve: (ast: PlanNode, registry: Registry, world: World, stepsBefore?: number) => PlanResolution;
+  resolve: (ast: PlanNode, registry: Registry, world: World) => PlanResolution;
   parse: typeof parse;
   link: typeof link;
   /** Whether the registry holds more than the core's own, whose code may throw. */

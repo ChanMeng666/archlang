@@ -39,7 +39,7 @@ import { ELEMENT_EXPRS, readRow } from "./cursor.js";
 import { numberAxes } from "./axes.js";
 import type { Frame } from "./frame.js";
 import { nsId, tryTransformElement } from "./frame.js";
-import { markOnFaces, noteAsked, segKey, setWrittenGap, writtenAnswers } from "./written-faces.js";
+import { markOnFaces, noteAsked, segKey, setWrittenGap, stepsBeforeIn, writtenAnswers } from "./written-faces.js";
 import { causeToDomain, type Diagnostic, rootsFirst, type Span } from "./diagnostics.js";
 import type { Env, Expr, Value } from "./expr.js";
 import type { Dim } from "./dimension.js";
@@ -512,7 +512,7 @@ function memoised<V extends { diagnostics: Diagnostic[] }>(
  *
  * `checks` is `PLUGIN_CHECKS` (`src/plugin-shape-check.ts`), handed in for the same reason. It is no part of
  * the memo's key: every entry that takes plugins passes it, and the built-ins never meet it.
- * `stepsBefore` is the evaluation steps already spent, so that several resolutions share one budget.
+ * A reading of the written lengths counts on from the steps its `world` carries (`startingAt`, `src/written-faces.ts`).
  */
 export function resolveAllWith(
   site: SiteKeepReader | undefined,
@@ -522,8 +522,8 @@ export function resolveAllWith(
   attachPosFix?: PositionAdvice["attachPosFix"],
   keeps?: KeepMeasures,
   checks?: PluginChecks,
-  stepsBefore = 0,
 ): PlanResolution {
+  const stepsBefore = stepsBeforeIn(world);
   const blocks = levelBlocks(ast);
   if (blocks.length === 0) {
     const extras = siteExtras(site, attachPosFix, keeps, checks);
@@ -531,7 +531,7 @@ export function resolveAllWith(
     const { ir, diagnostics } = resolveCached(ast, registry, world, from);
     return { ir, diagnostics, levels: [] };
   }
-  const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}:${stepsBefore}${servicesKey(keeps, attachPosFix)}`;
+  const key = `${idToken(ast)}:${idToken(registry)}:${idToken(world)}${servicesKey(keeps, attachPosFix)}`;
   return memoised(levelsCache, key, site, keeps, () =>
     twoReadings((before) =>
       before !== undefined

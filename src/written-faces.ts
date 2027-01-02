@@ -47,6 +47,14 @@ export const answerWritten = (world: World, rooms: WrittenRooms): World => {
 export const writtenAnswers = (world: World, level?: number): ReadonlyMap<string, WrittenRoom> | undefined =>
   answers.get(world)?.get(level);
 
+const spent = new WeakMap<World, number>();
+/** Have the resolutions under `world`, which nothing else may use, count on from `steps`: one budget for them all. */
+export const startingAt = (world: World, steps: number): World => {
+  spent.set(world, steps);
+  return world;
+};
+export const stepsBeforeIn = (world: World): number => spent.get(world) ?? 0;
+
 const asked = new WeakSet<ResolvedPlan>();
 export const noteAsked = (ir: ResolvedPlan): void => {
   asked.add(ir);

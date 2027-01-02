@@ -14,7 +14,7 @@ import { type Choices, MAX_EVAL_STEPS, StepLimitSignal, withChoices, withStepMet
 import { evaluationSteps, withoutSteps } from "./ir/evaluation-steps.js";
 import type { PlanResolution } from "./ir.js";
 import type { World } from "./world.js";
-import { answerWritten, comparable, isError, type WrittenRooms } from "./written-faces.js";
+import { answerWritten, comparable, isError, startingAt, type WrittenRooms } from "./written-faces.js";
 import type { ResolvedBy } from "./written-resolve.js";
 
 interface Reading {
@@ -60,7 +60,7 @@ export function writtenRoomsOf(source: string, plan: PlanNode, drawn: PlanResolu
     noteAnalysisSteps(steps);
   };
   const run = (ast: PlanNode, w: World): PlanResolution | null => {
-    const res = by.resolve(ast, registry, w, reading.spent);
+    const res = by.resolve(ast, registry, startingAt(w, reading.spent));
     spentTo(evaluationSteps(res));
     return comparable(res) ? res : null;
   };
@@ -101,8 +101,8 @@ export function resolvedOn(reading: Reading, plan: PlanNode, by: ResolvedBy): Pl
   if (!rooms) return null;
   let own = refused ?? 0;
   if (refused === undefined) {
-    const world = answerWritten(worldOver(by.world), rooms);
-    const res = unlessItThrows(by, () => by.resolve(plan, by.registry, world, spent));
+    const world = startingAt(answerWritten(worldOver(by.world), rooms), spent);
+    const res = unlessItThrows(by, () => by.resolve(plan, by.registry, world));
     if (res) own = evaluationSteps(res) - spent;
     if (res && spent + 2 * own <= MAX_EVAL_STEPS) {
       noteAnalysisSteps(own);

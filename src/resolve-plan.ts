@@ -54,18 +54,13 @@ export function resolvePlanWith(
       parse(source, registry),
       registry,
       world,
-      resolverOf(site, advice),
+      (a, r, w) => resolveAllWith(site, a, r, w, fix, KEEP_MEASURES, PLUGIN_CHECKS),
       parse,
       (a, spent) => advice.resolveAllUnmemoisedWith(site, a, registry, world, spent, fix, KEEP_MEASURES, PLUGIN_CHECKS),
     );
   });
   return readAsWritten(site, source, drawn, opts, advice);
 }
-
-const resolverOf =
-  (site: SiteKeepReader | undefined, advice: EditAdvice): ResolvedBy["resolve"] =>
-  (a, r, w, before) =>
-    resolveAllWith(site, a, r, w, advice.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS, before);
 
 /** The steps {@link readAsWritten} noted for each resolution it has read. It reads none twice, and notes
  *  them again, so a count does not depend on what was read before (as `meteredScene` does). */
@@ -93,7 +88,9 @@ export function readAsWritten<
     return drawn;
   }
   const registry = opts.plugins?.length ? createRegistry(opts.plugins) : BUILTIN_REGISTRY;
-  const by = resolvedBy(registry, opts.world ?? NULL_WORLD, resolverOf(site, advice));
+  const by = resolvedBy(registry, opts.world ?? NULL_WORLD, (a, r, w) =>
+    resolveAllWith(site, a, r, w, advice.attachPosFix, KEEP_MEASURES, PLUGIN_CHECKS),
+  );
   const reading = writtenRoomsOf(source, plan, { ir, levels, diagnostics }, by);
   // What the stage memo holds, and what a compile drew, is shared and never marked.
   const fresh = resolvedOn(reading, plan, by);
