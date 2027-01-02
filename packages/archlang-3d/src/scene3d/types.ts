@@ -427,6 +427,12 @@ export interface Roof {
   /** The declared planes; present exactly when `form` is not `flat`. */
   planes?: RoofPlane[];
   /**
+   * Ids of the pitched roofs of this storey that share a wall with this one, each pair written once, on either of the
+   * two (card RM9.969). Where both lie over a piece of wall, it ends at the higher underside, whichever is written
+   * first. On a storey above, `CarriedRoof.higherWith` says it.
+   */
+  sharesWith?: string[];
+  /**
    * Where each stated fact of a pitched roof comes from; present with `planes`. `eaves` is `default` when any
    * plane's are unwritten; each plane's `datum.source` says which.
    */
