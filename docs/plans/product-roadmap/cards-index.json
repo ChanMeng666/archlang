@@ -1045,7 +1045,7 @@
     {"id":"RM9.1010","title":"门洞前的多边形家具，提示给的挪法真能让开","status":"done","depends":"依赖 无","rulings":[],"topic":"找错与复核留下的卡（2027-01-02）","anchor":"rm9-1010"},
     {"id":"RM9.1011","title":"薄弧墙上窗台板的余项","status":"done","depends":"依赖 RM9.943","rulings":[],"topic":"找错与复核留下的卡（2027-01-02）","anchor":"rm9-1011"},
     {"id":"RM9.1012","title":"MCP 的 `fix` 做了四轮就停，没说还能接着做","status":"doing","depends":"依赖 无","rulings":[],"topic":"找错与复核留下的卡（2027-01-02）","anchor":"rm9-1012"},
-    {"id":"RM9.1013","title":"`sofa_l` 按画出来的 L 形查重叠","status":"done","depends":"依赖 RM9.887","rulings":[],"topic":"找错与复核留下的卡（2027-01-02）","anchor":"rm9-1013"},
+    {"id":"RM9.1013","title":"`sofa_l` 按画出来的 L 形查重叠","status":"doing","depends":"依赖 RM9.887","rulings":[],"topic":"找错与复核留下的卡（2027-01-02）","anchor":"rm9-1013"},
     {"id":"RM9.1014","title":"门扇扫过旁边推拉门的轨道或门板，没有报","status":"todo","depends":"依赖 无","rulings":[],"topic":"找错与复核留下的卡（2027-01-02）","anchor":"rm9-1014"},
     {"id":"RM9.1015","title":"外墙分两句写、首尾相接时，交界处仍算整堵墙","status":"done","depends":"依赖 无","rulings":[],"topic":"找错与复核留下的卡（2027-01-02）","anchor":"rm9-1015"},
     {"id":"RM9.1016","title":"朝敞廊开的窗，房间仍被说没有采光","status":"doing","depends":"依赖 RM9.905","rulings":[],"topic":"找错与复核留下的卡（2027-01-02）","anchor":"rm9-1016"},

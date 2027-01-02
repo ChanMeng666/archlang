@@ -21,16 +21,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   redirected, as in a CI step. All other messages of the command line are unchanged. The words come with the compiler, so the
   package itself needs no update. npm 9 and 10 keep the compiler they downloaded first: delete the `_npx` folder inside
   the folder that `npm config get cache` prints to get the new one.
-- **Behaviour change.** A `sofa_l` or `corner_sofa` is now checked as the L it draws, not as its whole rectangle
-  ([#2836](https://github.com/ChanMeng666/archlang/issues/2836)). A coffee table, the end of a partition or a column in its empty
-  corner no longer raises `W_FURNITURE_OVERLAP` or `W_FURNITURE_WALL_COLLISION`, and the corner is floor for the walking checks, for doorway
-  approaches and for the clear space in front of other pieces. `repair` and `furnish` read the same L, turned
-  and mirrored as it is drawn, so `repair` leaves such a table where it is. Each run is measured by itself, so a wall or an
-  approach that both only graze is clear. Existing plans can lose warnings, and the
-  figures in `describe().circulation` can change. A plan can gain one too: where only the box stood in a doorway, the plan
-  that had `W_DOORWAY_BLOCKED` can now have `W_EXIT_APPROACH_BLOCKED`, for a run that crosses the way out farther in. The
-  piece's `size`, its label and the drawing do not change. A door's swing is still checked against the whole rectangle, and
-  `suggest` still keeps clear of the whole rectangle.
 - While a statement or an import cannot be read, `fix` no longer moves a door, window or opening that stands off its
   wall onto another wall. The wall it was written for may be the one that is missing, so the edit now waits for a
   person (`--unsafe`). A plan that is read whole gets the same edits as before.

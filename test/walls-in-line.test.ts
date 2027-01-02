@@ -74,8 +74,7 @@ describe("one wall and the same wall in two", () => {
   });
 
   it("a wall that stops on the line counts with nothing going on past it, and one that stops short does not", () => {
-    const stops = (y: number) =>
-      found(plan(wall("w1", 1400, "(0,6000)", `(0,${y})`), 940, (p) => p)).map((f) => f[1]);
+    const stops = (y: number) => found(plan(wall("w1", 1400, "(0,6000)", `(0,${y})`), 940, (p) => p)).map((f) => f[1]);
     expect(stops(3000)).toEqual([]);
     expect(stops(3040)).toContain("940");
   });

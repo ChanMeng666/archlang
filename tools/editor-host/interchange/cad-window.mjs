@@ -2,7 +2,7 @@
 // Four walls and the window blocks in them, from a plan DXF whose layers and blocks somebody has named.
 // What the names do not settle is listed as a candidate. Nothing is added to make the plan look whole.
 import { readFileSync, statSync } from "node:fs";
-import { draw, familyOf } from "../../../scripts/dxf-receiver/door-move.ts";
+import { draw, familyOf, NOT_FINITE } from "../../../scripts/dxf-receiver/door-move.ts";
 import { dxfPairs, dxfRecords, dxfSection, dxfTableRows, groupOf } from "../../../test/helpers/dxf.ts";
 import { fields, isText } from "../../quantity-review/evidence.mjs";
 import { isMain } from "../../solver-host/native.mjs";
@@ -359,8 +359,8 @@ export function readCad(text, naming) {
     ...drawn.runs,
     ...drawn.arcs.map((a) => ({ ...a, points: [a.ends[0], a.middle, a.ends[1]], curved: true })),
   ];
-  const real = pieces.every((p) => p.points.every((q) => q.every(Number.isFinite)));
-  check(real, "a coordinate is not a number");
+  // The reader takes such a piece out and names it.
+  check(!drawn.problems.some((p) => p.endsWith(NOT_FINITE)), "a coordinate is not a number");
   const suggest = (what, why, some, more) => {
     const handles = [...new Set(some.map((p) => `${p.type} ${quote(p.handle) || "without a handle"}`))];
     const blocks = [...new Set(some.map((p) => p.blocks.join(" > ")))].filter(Boolean).map(quote);
