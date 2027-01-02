@@ -81,6 +81,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `style furniture { stroke: "#33669980" }`, or beside walls that do, now get their darker outline as opaque ones do,
   with the furniture colour's own alpha. The outline used to be as light as the detail lines.
 
+### Added
+
+- In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/README.md)
+  lists what is known of each door, part by part: opening, frame, leaf, hinge, handle and floor level. Each
+  figure carries its unit, method, revision and the file and line it comes from. What nobody supplied stays unknown.
+  It also lists net floor areas, the floor laid through doorways, doors, windows and panes, with the unrounded
+  change since the parent revision, and checks such a table when one is sent back. Both read your own plan from a
+  file. The tables are for checking, not for ordering.
+
 ## [1.90.0] - 2027-01-01
 
 ### Added
