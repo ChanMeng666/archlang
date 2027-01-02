@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.92.0] - 2027-01-02
+
+### Added
+
+- In the repository only: the sources of the short npm names `archlang-mcp` and `archlang-3d`, in `short-names/`,
+  as published, with a test that holds them to those files and runs each one offline.
+- In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/README.md#the-detail-of-one-door)
+  also draws a detail of one door to scale. The widths at the stop and at the handle each run between the two
+  faces they are taken from, apart from the plan's estimate. A width the records do not settle is left
+  off, with the reason. A sheet that comes back is measured, and a dimension on the wrong face is named.
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#it-was-measured-by-hand-and-now-it-is-drawn) also counts a
+  quantity once when a figure by hand is later drawn. A person confirms which figure stands in for which, every row is kept, and
+  a total with an open item is not given.
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#now-it-is-wanted-by-phase) also shares
+  measured lines out by phase or by trade as a CSV, without changing them. It names each line that is short, given twice or
+  over, and keeps a withdrawn phase in sight and out of the order.
+
+### Changed
+
+- The embed page now says what each bundler needs to put the compiler in a web page: nothing for Vite, webpack and
+  Next.js, a plugin for Rollup and two flags for esbuild.
+  [In a bundled app](https://archlang.uk/embed#in-a-bundled-app).
+- The install page names `pip install archlang`, the MCP page `npx -y archlang-mcp` and the 3D
+  page `npx -y archlang-3d`.
+- The README, both sites' footers, the MCP registry title and the descriptions of six npm packages, the VS Code
+  extension, the Gemini CLI extension and the Cursor marketplace files now say "ArchLang by Chan Meng" and give
+  <https://archlang.uk>. The README and the [related work page](https://archlang.uk/related-work) say that other
+  projects named ArchLang are not related.
+- In the repository only: two docs-site browser tests wait for the new page itself, not only its address, before
+  they check where it stopped and which sidebar group is open. A digest row whose plan name starts with `access`
+  keeps its comment on the line above, and a test says so, because the nightly secret scan read such a row with a
+  comment after it as a key.
+
 ### Fixed
 
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
@@ -127,37 +160,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `W_HABITABLE_NO_WINDOW` hint says that a `glazed_sliding` door onto a light well or a courtyard counts. It no
   longer says to accept the warning for a room lit by a light well, and it says when a wall close in front of the door
   makes it not count.
-
-### Added
-
-- In the repository only: the sources of the short npm names `archlang-mcp` and `archlang-3d`, in `short-names/`,
-  as published, with a test that holds them to those files and runs each one offline.
-- In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/README.md#the-detail-of-one-door)
-  also draws a detail of one door to scale. The widths at the stop and at the handle each run between the two
-  faces they are taken from, apart from the plan's estimate. A width the records do not settle is left
-  off, with the reason. A sheet that comes back is measured, and a dimension on the wrong face is named.
-- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#it-was-measured-by-hand-and-now-it-is-drawn) also counts a
-  quantity once when a figure by hand is later drawn. A person confirms which figure stands in for which, every row is kept, and
-  a total with an open item is not given.
-- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#now-it-is-wanted-by-phase) also shares
-  measured lines out by phase or by trade as a CSV, without changing them. It names each line that is short, given twice or
-  over, and keeps a withdrawn phase in sight and out of the order.
-
-### Changed
-
-- The embed page now says what each bundler needs to put the compiler in a web page: nothing for Vite, webpack and
-  Next.js, a plugin for Rollup and two flags for esbuild.
-  [In a bundled app](https://archlang.uk/embed#in-a-bundled-app).
-- The install page names `pip install archlang`, the MCP page `npx -y archlang-mcp` and the 3D
-  page `npx -y archlang-3d`.
-- The README, both sites' footers, the MCP registry title and the descriptions of six npm packages, the VS Code
-  extension, the Gemini CLI extension and the Cursor marketplace files now say "ArchLang by Chan Meng" and give
-  <https://archlang.uk>. The README and the [related work page](https://archlang.uk/related-work) say that other
-  projects named ArchLang are not related.
-- In the repository only: two docs-site browser tests wait for the new page itself, not only its address, before
-  they check where it stopped and which sidebar group is open. A digest row whose plan name starts with `access`
-  keeps its comment on the line above, and a test says so, because the nightly secret scan read such a row with a
-  comment after it as a key.
 
 ## [1.91.0] - 2027-01-02
 

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.24.1] - 2027-01-02
+
 ### Fixed
 
 - While an inspection state is applied, the viewer keeps its own roof when the inspection mesh has none. It was hidden
