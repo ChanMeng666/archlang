@@ -124,7 +124,7 @@ export function measureCorner(
     if (short > out.short) out = { short, way: on <= aside ? c.ahead.u : c.beside.u, by };
   };
   for (const [i, piece] of furniture.entries()) {
-    if (piece === self) continue;
+    if (piece === self || piece._seat?.of === self) continue;
     let ways = boxWays(c, { ...piece.at, ...piece.size });
     const { poly } = piece;
     if (ways && poly) {

@@ -224,6 +224,7 @@ const owners: readonly [readonly ElementKind[], readonly string[]][] = [
       "W_TABLE_NO_SEAT",
       "W_SEAT_FACING_WALL",
       "W_SEAT_DRAWN_TWICE",
+      "W_SEAT_SPACING",
       "W_HOB_NO_LANDING",
     ],
   ],

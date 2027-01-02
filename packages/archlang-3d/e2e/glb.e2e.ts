@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 import { compile } from "@chanmeng666/archlang";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { adaptPlan, ARCHLANG_3D_VERSION, buildMesh } from "../src/index.js";
-import { checkGlb, checkScene, checkShells, readGlbNodes, replayPayload, writeGlb } from "../src/node.js";
+import { checkGlb, checkGlbFile, checkScene, checkShells, readGlbNodes, replayPayload, writeGlb } from "../src/node.js";
 import { main } from "../src/cli/run.js";
 import { EXAMPLES_LIST, REPO, WORLD } from "../test/corpus.js";
 
@@ -68,6 +68,10 @@ describe("GLB over the corpus (§9.2 criteria 1 and 3)", () => {
       const v = checks.find((c) => c.id === "V-GLTF-01");
       if (v?.facts?.errors !== 0 || v?.facts?.warnings !== 0)
         failed.push(`${name}: validator ${JSON.stringify(v?.facts)}`);
+      // The same file with no plan beside it (card RM9.983).
+      const alone = (await checkGlbFile(a.glb)).checks;
+      if (alone.length !== 3) failed.push(`${name}: ${alone.length} checks on the file alone`);
+      for (const c of alone.filter((x) => !x.ok)) failed.push(`${name} alone ${c.id}: ${c.failures.join("; ")}`);
       // The viewer's node set is the GLB's, less the nodes the GLB marks hidden.
       const glbNodes = (await readGlbNodes(a.glb)).nodes;
       const viewer = replayPayload(a.mesh, { title: name, svg: compile(src, { world: WORLD }).svg }).nodes.map(

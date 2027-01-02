@@ -59,7 +59,7 @@ export interface PermuteApi {
 
 /** The statements whose clauses after the placement are permuted, and each one's clause words. */
 export const PERMUTED: Record<string, ReadonlySet<string>> = {
-  furniture: new Set(["size", "label", "rotate", "facing", "mirror", "clear", "in"]),
+  furniture: new Set(["size", "label", "rotate", "facing", "mirror", "clear", "seating", "in"]),
   room: new Set(["size", "label", "uses", "floor"]),
   door: new Set(["width", "wall", "hinge", "swing", "slide", "open", "lift", "head"]),
   window: new Set(["width", "wall", "hinge", "sill", "head"]),
@@ -135,7 +135,9 @@ export function clausesOf(
       words.has(t.value) &&
       ts[j + 1]?.type !== "lparen" &&
       ts[j + 1]?.type !== "equals" &&
-      !VALUE_AFTER.has(ts[j - 1]?.value ?? "")
+      !VALUE_AFTER.has(ts[j - 1]?.value ?? "") &&
+      // `clear behind <mm>` is the end of a `seating` clause.
+      !(t.value === "clear" && ts[j + 1]?.value === "behind")
     )
       starts.push(j);
   }
