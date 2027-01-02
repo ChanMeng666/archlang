@@ -492,7 +492,13 @@ suite("where the host stops, and where it goes over the whole plan", () => {
     expect(round).toMatchObject({ answer: "full-check", reason: { code: "outside-the-changed-types" } });
     const stray = (round.doubt[0] as unknown as { rows: Row[] }).rows.map((r) => r.id);
     expect(stray).toEqual(expect.arrayContaining(["long.w", "wall long.w"]));
-    expectSameAsWhole(round, base, withFile(base, DOORS, both));
+    // The whole plan worked out again names the rooms too, for their floor. The host lists those on their own.
+    const whole = recomputed(base, withFile(base, DOORS, both));
+    const floors = round.netAreas.map((r) => `${r.level} ${r.id}`);
+    expect(floors.sort()).toEqual(["null bed_a", "null bed_b", "null hall", "null store"]);
+    expect([...rows(round), ...floors]).toEqual(expect.arrayContaining(whole.changed));
+    expect(said(round.fresh)).toEqual(whole.broke);
+    expect(said(round.gone)).toEqual(whole.healed);
   }, 30_000);
 
   it("answers unknown when the comparison did not finish, and opens no round", () => {
