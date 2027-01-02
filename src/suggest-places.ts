@@ -15,10 +15,11 @@ import { solidFurniture } from "./fixture-layers.js";
 import { doorLeaves, doorSwing, segmentLength, type DoorSwing, type WallSegment } from "./geometry.js";
 import { doorLandingRect } from "./geometry/door-rects.js";
 import { rectsOverlap, type BBox } from "./geometry/rect.js";
-import { sectorIntersectsRect } from "./geometry/swing-overlap.js";
+import { sectorIntersectsRect, swingMeetsPolygon } from "./geometry/swing-overlap.js";
 import { swingsCollide } from "./geometry/swing-pair.js";
 import { alongHost, keepOuts } from "./host-spot.js";
 import { maxOf, minOf } from "./many.js";
+import { outlineSpans } from "./outline-reads.js";
 import type { Point } from "./ast.js";
 import type { RColumn, RDoor, RFurniture, ROpening, RWindow } from "./ir.js";
 
@@ -26,21 +27,28 @@ type Span = [number, number];
 /** `h` for a run along x. */
 type Axis = "h" | "v";
 
+/** A piece as it stands: its box, and its own outline where it is no rectangle. */
+interface Piece {
+  box: BBox;
+  poly?: readonly Point[];
+}
+
 /** What stands on a storey that a new door has to clear. */
 export interface Standing {
-  pieces: BBox[];
+  pieces: Piece[];
   /** The pieces a way out goes round: a rug is walked on. */
-  solid: BBox[];
+  solid: Piece[];
   doors: RDoor[];
   leaves: DoorSwing[];
 }
 
 export function standingOf(furniture: RFurniture[], columns: RColumn[], doors: RDoor[]): Standing {
   chargeSteps(2 * furniture.length + columns.length + doors.length);
-  const posts = wholeColumns(columns).map((c) => c.rect);
+  const posts = wholeColumns(columns).map((c): Piece => ({ box: c.rect }));
+  const piece = (f: RFurniture): Piece => ({ box: rectOf(f), poly: f.poly });
   return {
-    pieces: [...furniture.map(rectOf), ...posts],
-    solid: [...solidFurniture(furniture).map(rectOf), ...posts],
+    pieces: [...furniture.map(piece), ...posts],
+    solid: [...solidFurniture(furniture).map(piece), ...posts],
     doors,
     leaves: doors.flatMap(doorLeaves),
   };
@@ -57,6 +65,37 @@ function boxOf(...points: Point[]): BBox {
 /** The quarter disc's box: a leaf opens from its wall, so its two radii span it. */
 const sweptBox = (s: DoorSwing): BBox => boxOf(s.hinge, s.farJamb, s.leafEnd);
 const parkedBox = (s: DoorSwing): BBox => boxOf(s.hinge, s.leafEnd);
+
+const pay = (steps: number): boolean => {
+  chargeSteps(steps);
+  return true;
+};
+
+/** What of a piece stands in `r`, as `lint` reads it: a rectangle whole, an outline by its stretches along `axis`. */
+function partsIn({ box, poly }: Piece, r: BBox, axis: Axis): BBox[] {
+  if (!rectsOverlap(r, box)) return [];
+  const parts = poly ? (outlineSpans(poly, r, axis === "h" ? "x" : "y", pay) ?? []) : [box];
+  return parts.filter((p) => rectsOverlap(r, p));
+}
+
+/** Stretches along a wall on `line` that the boxes or pieces cover within `near` of it on the room's side, and
+ *  within `far` on the other. `into` is the direction from the wall into the room. */
+function spansIn(list: readonly Piece[], axis: Axis, line: number, into: 1 | -1, near: number, far: number): Span[] {
+  chargeSteps(list.length);
+  const [lo, hi] = into > 0 ? [line - far, line + near] : [line - near, line + far];
+  return list.flatMap((piece) => {
+    const { x, y, w, h } = piece.box;
+    const band = axis === "h" ? { x, y: lo, w, h: hi - lo } : { x: lo, y, w: hi - lo, h };
+    return partsIn(piece, band, axis).map((b): Span => (axis === "h" ? [b.x, b.x + b.w] : [b.y, b.y + b.h]));
+  });
+}
+
+/** Stretches of a run where furniture stands in the floor a way out needs, from the wall's inside face. */
+export function exitSpans(run: WallSegment, axis: Axis, into: 1 | -1, on: Standing): Span[] {
+  const depth = DEFAULT_RULESET.exitApproachMm;
+  if (depth === null) return [];
+  return spansIn(on.solid, axis, axis === "h" ? run.a.y : run.a.x, into, run.thickness / 2 + depth, 0);
+}
 
 /** Stretches of the straight `run` that walls and other openings keep a jamb out of, as plan coordinates along it. */
 export function wallSpans(
@@ -97,46 +136,38 @@ export function floorSpans(
   outside: boolean,
   on: Standing,
 ): Span[][] {
-  const { doorwayLandingMm: landing, exitApproachMm } = DEFAULT_RULESET;
-  const half = run.thickness / 2;
+  const landing = DEFAULT_RULESET.doorwayLandingMm;
   const line = axis === "h" ? run.a.y : run.a.x;
   chargeSteps(2 * on.leaves.length + on.doors.length);
-  const swept = [...on.leaves.map(sweptBox), ...on.doors.flatMap((d) => doorLandingRect(d, landing) ?? [])];
-  const parked = on.leaves.map(parkedBox);
-  /** The boxes within `near` of the wall's line on the room's side, and within `far` on the other. */
-  const spans = (boxes: BBox[], near: number, far: number): Span[] => {
-    chargeSteps(boxes.length);
-    const [lo, hi] = into > 0 ? [line - far, line + near] : [line - near, line + far];
-    return boxes.flatMap((b): Span[] => {
-      const [p, q, a, z] = axis === "h" ? [b.y, b.y + b.h, b.x, b.x + b.w] : [b.x, b.x + b.w, b.y, b.y + b.h];
-      return Math.min(q, hi) - Math.max(p, lo) > 0 ? [[a, z]] : [];
-    });
-  };
-  const stand = half + landing;
-  // A leaf turns about the wall's line, and a piece it only grazes is in its way.
-  const leaf = Math.max(width + 1, stand);
+  const boxes = (list: BBox[]) => list.map((box): Piece => ({ box }));
+  const swept = boxes([...on.leaves.map(sweptBox), ...on.doors.flatMap((d) => doorLandingRect(d, landing) ?? [])]);
+  const parked = boxes(on.leaves.map(parkedBox));
+  const stand = run.thickness / 2 + landing;
+  // A leaf turns about the wall's line, and a piece it only grazes is in its way. Less than 1 mm is no overlap here.
+  const leaf = Math.max(width + 2, stand);
   const side = (near: number, far: number): Span[] => [
-    ...spans(on.pieces, near, far),
-    ...spans(parked, stand, stand),
-    ...spans(swept, near > stand ? near : 0, far > stand ? far : 0),
+    ...spansIn(on.pieces, axis, line, into, near, far),
+    ...spansIn(parked, axis, line, into, stand, stand),
+    ...spansIn(swept, axis, line, into, near > stand ? near : 0, far > stand ? far : 0),
   ];
-  if (outside) {
-    const exit = spans(on.solid, half + (exitApproachMm ?? 0), 0);
-    return [
-      [...side(leaf, stand), ...exit],
-      [...side(stand, leaf), ...exit],
-    ];
-  }
-  return [side(leaf, leaf), side(leaf, stand), side(stand, leaf)];
+  const oneSide = [side(leaf, stand), side(stand, leaf)];
+  if (!outside) return [side(leaf, leaf), ...oneSide];
+  const exit = exitSpans(run, axis, into, on);
+  return oneSide.map((spans) => [...spans, ...exit]);
 }
 
-/** The words that hang a door at `at` so its leaf clears the floor and every other leaf, the plain form first. */
+/** The leaf of a door written without `hinge` or `swing`, where no `set` rule says otherwise. */
+export const PLAIN_LEAF = " hinge left swing in";
+
+/** The words that hang a door at `at` so its leaf clears the floor and every other leaf, {@link PLAIN_LEAF} first. */
 export function hangingsAt(at: Point, width: number, host: WallSegment, on: Standing): string[] {
-  const { doorwayLandingMm: landing, minDoorWidthMm } = DEFAULT_RULESET;
-  chargeSteps(1 + 5 * on.pieces.length + 12 * on.leaves.length + 8 * on.doors.length);
+  const { doorwayLandingMm: landing, minDoorWidthMm, swingClearanceMm: clearance } = DEFAULT_RULESET;
+  const corners = on.pieces.reduce((n, p) => n + (p.poly?.length ?? 0), 0);
+  chargeSteps(1 + 48 * corners + 5 * on.pieces.length + 12 * on.leaves.length + 8 * on.doors.length);
   const plain = { at, width, host, hinge: "left", swing: "in" } as const;
   const floor = doorLandingRect(plain, landing);
-  if (!floor || on.pieces.some((r) => rectsOverlap(floor, r))) return [];
+  const axis = host.a.y === host.b.y ? "h" : "v";
+  if (!floor || on.pieces.some((p) => partsIn(p, floor, axis).length > 0)) return [];
   const covers = (s: DoorSwing, d: Pick<RDoor, "at" | "width" | "host">): boolean => {
     const hit = leafOverApproach(s, d, landing);
     return hit !== null && hit.free < Math.min(d.width, minDoorWidthMm);
@@ -146,10 +177,12 @@ export function hangingsAt(at: Point, width: number, host: WallSegment, on: Stan
   for (const swing of ["in", "out"] as const)
     for (const hinge of ["left", "right"] as const) {
       const leaf = doorSwing({ ...plain, hinge, swing })!;
-      if (on.pieces.some((r) => sectorIntersectsRect(leaf, r, DEFAULT_RULESET.swingClearanceMm))) continue;
-      if (on.leaves.some((s) => swingsCollide(leaf, s, DEFAULT_RULESET.swingClearanceMm))) continue;
+      const meets = ({ box, poly }: Piece) =>
+        poly ? swingMeetsPolygon(leaf, poly, clearance) : sectorIntersectsRect(leaf, box, clearance);
+      if (on.pieces.some(meets)) continue;
+      if (on.leaves.some((s) => swingsCollide(leaf, s, clearance))) continue;
       if (on.doors.some((d) => covers(leaf, d))) continue;
-      words.push(`${hinge === "left" ? "" : " hinge right"}${swing === "in" ? "" : " swing out"}`);
+      words.push(` hinge ${hinge} swing ${swing}`);
     }
   return words;
 }

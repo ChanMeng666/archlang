@@ -319,7 +319,7 @@ it("offers no bathroom door within a 1200 mm hall, where its jambs have no nib",
   const junctions = (s: string) => lint(s).filter((d) => d.code === "W_OPENING_AT_JUNCTION").length;
   expect(other.candidates.map((c) => c.insertText)).toEqual([
     "door on ext at 61.111% width 900",
-    "door on ext at 44.444% width 900 hinge right",
+    "door on ext at 44.444% width 900 hinge right swing in",
     "door on ext at 77.778% width 900",
   ]);
   for (const choice of other.candidates) {

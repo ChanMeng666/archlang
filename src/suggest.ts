@@ -66,7 +66,7 @@ import { edgeRoomName, wallsNamed } from "./attach.js";
 import { printedAttachment } from "./attach-pos-fix.js";
 import { compileUncached } from "./compile-uncached.js";
 import { evaluationSteps } from "./ir/side-table-reads.js";
-import { DEFAULT_RULESET, lintAfterCompileWithCoverage } from "./lint.js";
+import { lintAfterCompileWithCoverage } from "./lint.js";
 import { countAnalysisWithin } from "./analysis-steps.js";
 import { MAX_REROLL_PROOF_STEPS, REROLL_STEPS_PER_ANALYSIS_STEP } from "./reroll.js";
 import { BUILTIN_REGISTRY } from "./registry.js";
@@ -79,10 +79,17 @@ import { chargeFloorProbes, roomsAtOpening, roomsOfWindow } from "./analyze/conn
 import { mainRoom } from "./analyze/frontage.js";
 import { DOOR_HEAD, type WINDOW_HEAD, WINDOW_SILL } from "./datum.js";
 import { fmt3 as numStr, plainDigits, snapToGrid } from "./num-format.js";
-import type { Point } from "./ast.js";
+import type { Point, Statement } from "./ast.js";
 import type { RColumn, RDoor, RFurniture, ROpening, RRoom, RWall, RWindow, ResolvedPlan } from "./ir.js";
-import { floorSpans, hangingsAt, standingOf, wallSpans, type Standing } from "./suggest-places.js";
-import { solidFurniture } from "./fixture-layers.js";
+import {
+  exitSpans,
+  floorSpans,
+  hangingsAt,
+  PLAIN_LEAF,
+  standingOf,
+  wallSpans,
+  type Standing,
+} from "./suggest-places.js";
 import { openBoundaryIds } from "./opening-junctions.js";
 import { openRunsOf } from "./analyze/access-graph.js";
 import { openRunsStop } from "./analyze/storey-walk.js";
@@ -134,10 +141,6 @@ const OPENING_CLEARANCE = 100;
 /** Depth (mm) of the strip kept clear inside a room in front of a new door between two rooms, from the
  *  room's edge: a door sited where furniture intrudes into it would open onto the piece. */
 const APPROACH_DEPTH = 900;
-/** The same strip of a door from outside, from the wall's inside face: the floor a way out needs. */
-const EXIT_DEPTH = DEFAULT_RULESET.exitApproachMm ?? APPROACH_DEPTH;
-/** A piece this far into a strip only touches it (`rectsOverlap`). */
-const CONTACT_MM = 1;
 /** How many other places a choice may try after its own warns about where the opening stands. */
 const MAX_OTHER_PLACES = 6;
 
@@ -407,18 +410,24 @@ interface RawCandidate extends SuggestionCandidate {
 }
 
 /** Rank by route, then longest run, breaking ties by wall id and position. */
-function sortRaw<T extends RawCandidate>(raw: T[]): T[] {
-  return raw.sort(
-    (a, b) =>
-      (a.tier ?? 0) - (b.tier ?? 0) ||
-      b.len - a.len ||
-      (a.wallId < b.wallId ? -1 : a.wallId > b.wallId ? 1 : a.pct - b.pct),
-  );
-}
+const byRank = (a: RawCandidate, b: RawCandidate): number =>
+  (a.tier ?? 0) - (b.tier ?? 0) ||
+  b.len - a.len ||
+  (a.wallId < b.wallId ? -1 : a.wallId > b.wallId ? 1 : a.pct - b.pct);
+const sortRaw = <T extends RawCandidate>(raw: T[]): T[] => raw.sort(byRank);
 
 /** Point at along-edge coordinate `along` on edge `e`. */
 const edgePoint = (e: Edge, along: number): Point =>
   e.axis === "h" ? { x: along, y: e.fixed } : { x: e.fixed, y: along };
+
+/** The width to write so that the grid draws it as written: its first multiple no narrower than the nominal width. */
+function gridWidth(kind: "door" | "window", grid: number): number {
+  const nominal = kind === "door" ? DOOR_WIDTH : WINDOW_WIDTH;
+  const near = snapToGrid(nominal, grid);
+  // A grid of more than twice the width leaves it as written.
+  if (!near || Math.abs(near - nominal) < VERTEX_EPS) return nominal;
+  return near > nominal ? near : snapToGrid(near + grid, grid);
+}
 
 /** Print on the selected run itself. A nearest-point projection of the room edge onto
  * the whole wall can jump round a bend. Check the printed station after grid snap,
@@ -430,11 +439,14 @@ function composeOpening(
   gap: { lo: number; hi: number },
   ref: string | undefined,
   ir: ResolvedPlan,
-  /** Settle a place half-way between two grid points here, not by the grid's own rounding. */
-  settle: boolean,
+  /** The width to write, a multiple of the grid, and a place half-way between two grid points settled here
+   *  too. Without it the grid's own rounding draws both. */
+  exact?: number,
 ) {
+  const settle = exact !== undefined;
   const nominal = kind === "door" ? DOOR_WIDTH : WINDOW_WIDTH;
-  const width = snapToGrid(nominal, ir.grid) || nominal;
+  const written = exact ?? nominal;
+  const width = exact ?? (snapToGrid(nominal, ir.grid) || nominal);
   const half = Math.max(width, nominal) / 2;
   const axis = Math.abs(run.a.y - run.b.y) < VERTEX_EPS ? "x" : "y";
   const mid = (gap.lo + gap.hi) / 2;
@@ -456,7 +468,7 @@ function composeOpening(
       const { offset, length, at } = printedAttachment(run, before, host.total, text, percent, snap);
       if (offset <= 0 || offset > length || !fits(at)) return;
       const position = percent ? text + "%" : text;
-      return { at, width, pct, host: run, insertText: `${kind} on ${ref} at ${position} width ${nominal}` };
+      return { at, width, pct, host: run, insertText: `${kind} on ${ref} at ${position} width ${numStr(written)}` };
     };
     return place(numStr(pct), true) ?? place(numStr(station), false);
   }
@@ -479,7 +491,7 @@ function composeOpening(
     Math.abs(hit.b[cross] - run.a[cross]) > VERTEX_EPS
   )
     return;
-  return { at, width, pct, host: hit, insertText: `${kind} at (${x}, ${y}) width ${nominal}` };
+  return { at, width, pct, host: hit, insertText: `${kind} at (${x}, ${y}) width ${numStr(written)}` };
 }
 
 /** A rationale's name for a wall: its id, or the relation of a derived one (ADR 0028 §3). */
@@ -716,13 +728,13 @@ function suggestionsInOrder(out: SearchResult, verify: ReturnType<typeof pasteCh
   const settle = (s: RawSuggestion, hint: Suggestion, c: RawCandidate) => {
     const own = verify(hint, c, !bare || s.candidates.length > 1);
     // With nothing standing in the plan, every choice is offered where the wall's free length puts it.
-    if (bare || !own?.misplaced) return own;
-    let second: typeof own | undefined;
+    if (bare || !own?.misplaced) return own && { ...own, place: c };
+    let second: (typeof own & { place: RawCandidate }) | undefined;
     for (const other of c.others?.() ?? []) {
       const proof = verify(hint, other, true);
       if (!proof || proof.misplaced) continue;
-      if (proof.clean) return proof;
-      second ??= proof;
+      if (proof.clean) return { ...proof, place: other };
+      second ??= { ...proof, place: other };
     }
     return second;
   };
@@ -731,6 +743,8 @@ function suggestionsInOrder(out: SearchResult, verify: ReturnType<typeof pasteCh
     const hint: Suggestion = { ...s, candidates: [] };
     if (level !== undefined) hint.level = level;
     if (insertAt !== undefined) hint.insertAt = insertAt;
+    /** Choices moved along their wall that wait for the longer runs, by their rank in `s.candidates`. */
+    const moved = new Map<RawCandidate, NonNullable<ReturnType<typeof settle>>>();
     let next = 0;
     let fixed = 0;
     let tier: number | undefined;
@@ -743,8 +757,21 @@ function suggestionsInOrder(out: SearchResult, verify: ReturnType<typeof pasteCh
           fixed = hint.candidates.length;
           if (fixed === 3) return;
         }
-        const proof = settle(s, hint, c);
+        const proof = moved.get(c) ?? settle(s, hint, c);
         if (!proof) continue;
+        const { place } = proof;
+        if (place.pct !== c.pct && !moved.has(c)) {
+          // It ranks by the run left to it, not by the one it was first found in.
+          const waits = { ...c, len: place.len, pct: place.pct };
+          let to = next;
+          while (to < s.candidates.length && byRank(s.candidates[to]!, waits) < 0) to++;
+          chargeSteps(1 + to - next);
+          if (to > next) {
+            moved.set(waits, proof);
+            s.candidates.splice(to, 0, waits);
+            continue;
+          }
+        }
         if (!hint.candidates.length) out.suggestions.push(hint);
         const index = proof.clean ? fixed++ : hint.candidates.length;
         if (!index) hint.roomId = c.from;
@@ -797,13 +824,29 @@ export function suggestResolved(
   const run = withStepMeter(0, () => {
     chargeSteps(1 + 2 * levels.length);
     const storeys = levels.length ? levels.map((l) => l.ir) : [ir];
-    // A plan with no furniture and no door has nothing a new opening could run into.
+    // The suggestions of a plan with no furniture and no door keep their text, a column in it or not.
     for (const s of storeys) chargeSteps(s.elements.length);
     const bare = !storeys.some((s) => s.elements.some((e) => e.kind === "furniture" || e.kind === "door"));
+    const sets = (body: readonly Statement[]): boolean => {
+      chargeSteps(body.length);
+      return body.some(
+        (n) => n.kind === "set" && n.target === "door" && n.over.some((o) => o.key === "hinge" || o.key === "swing"),
+      );
+    };
+    const plainLeaf = !plan || !(sets(plan.body) || plan.body.some((n) => n.kind === "level" && sets(n.body)));
     const { offer, finish } = suggestionsInOrder(out, pasteCheck(source, opts, original, storeys, work), bare);
     if (levels.length === 0) {
       const close = planClose(source, plan);
-      suggestStorey(ir, OUTSIDE, out, offer, bare, undefined, close === source.lastIndexOf("}") ? undefined : close);
+      suggestStorey(
+        ir,
+        OUTSIDE,
+        out,
+        offer,
+        bare,
+        plainLeaf,
+        undefined,
+        close === source.lastIndexOf("}") ? undefined : close,
+      );
       return finish();
     }
     // A plan of `level` blocks, storey by storey (RM9.10), each read as `lint` reads it: walked from
@@ -862,7 +905,7 @@ export function suggestResolved(
                 roofLit: b.roofLit,
               };
       const insertAt = closes.get(l.level);
-      suggestStorey(l.ir, view, out, offer, bare, l.level, insertAt);
+      suggestStorey(l.ir, view, out, offer, bare, plainLeaf, l.level, insertAt);
     }
     finish();
   });
@@ -898,6 +941,8 @@ function suggestStorey(
   offer: ReturnType<typeof suggestionsInOrder>["offer"],
   /** The plan holds no furniture and no door. */
   bare: boolean,
+  /** No `set` rule changes the leaf of a door written without `hinge` or `swing`. */
+  plainLeaf: boolean,
   level?: number,
   insertAt?: number,
 ): void {
@@ -918,7 +963,6 @@ function suggestStorey(
   // strip clear (door builders); windows ignore them.
   const pieces = ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
   const furniture = pieces.map(rectOf);
-  const solid = solidFurniture(pieces).map(rectOf);
   const walls = ir.walls;
   if (view.arrivalsIncomplete) out.incomplete = true;
   if (rooms.length === 0 || walls.length === 0) return;
@@ -1034,6 +1078,7 @@ function suggestStorey(
     const ref =
       wall._idAuthored && names(wall.id, wall) ? wall.id : names(wall.category, wall) ? wall.category : undefined;
     type Found = Omit<RawCandidate, "rationale"> & { at: Point; width: number; host: WallSegment };
+    const exact = bare ? undefined : gridWidth(kind, ir.grid);
     let best: Omit<RawCandidate, "rationale"> | undefined;
     for (const run of runs) {
       const on = segOnEdge(run, e, tol, kind === "window");
@@ -1078,7 +1123,7 @@ function suggestStorey(
         const tied = !bare && !run.arc && best !== undefined && Math.abs(len - best.len) < VERTEX_EPS;
         if (!take && best && !tied && len <= best.len) return;
         chargeSteps(corners + (ref ? 0 : wallSegs.length));
-        const c = composeOpening(kind, host, run, gap, ref, ir, !bare);
+        const c = composeOpening(kind, host, run, gap, ref, ir, exact);
         if (!c || (tied && !take && c.pct >= best!.pct)) return;
         // Coordinates can select a different, coincident wall. Its height,
         // including a storey default, sets the ceiling for the printed head.
@@ -1143,25 +1188,38 @@ function suggestStorey(
           doors,
         );
         voided ??= openBoundaryIds(walls);
+        const on = standing;
         const places: RawCandidate[] = [];
         const hang = (f: Found, hangings: string[]) => {
-          for (const words of hangings)
+          for (const leaf of hangings) {
+            const words = !door || (leaf === PLAIN_LEAF && plainLeaf) ? "" : leaf;
             places.push({ ...f, rationale: "", insertText: f.insertText.replace(/( head \S+)?$/, `${words}$1`) });
+          }
         };
-        if (door) hang(first, hangingsAt(first.at, first.width, first.host, standing).filter(Boolean));
-        const walled = [...unfurnished, ...across, ...wallSpans(run, e.axis, wallSegs, voided, door, connectors)];
-        const sharings = door ? floorSpans(run, e.axis, into, first.width, to === null, standing) : [[]];
-        for (const floor of sharings) {
-          const occupied = [...walled, ...floor];
-          chargeSteps(sortCost(occupied.length));
-          occupied.sort((a, b) => a[0] - b[0]);
+        if (door) hang(first, hangingsAt(first.at, first.width, first.host, on));
+        const besideWalls = wallSpans(run, e.axis, wallSegs, voided, door, connectors);
+        const walled = [...unfurnished, ...across, ...besideWalls];
+        const exit = door && to === null ? exitSpans(run, e.axis, into, on) : [];
+        const axis = e.axis === "h" ? "x" : "y";
+        const clearOf = (spans: Array<[number, number]>) => (f: Found) =>
+          spans.every(
+            ([a, b]) => f.at[axis] + f.width / 2 <= a + VERTEX_EPS || f.at[axis] - f.width / 2 >= b - VERTEX_EPS,
+          );
+        const searchAll = (spans: Array<[number, number]>, keep: (f: Found) => boolean) => {
+          chargeSteps(sortCost(spans.length));
           const found: Found[] = [];
           take = (f) => found.push(f);
-          search(occupied);
+          search([...spans].sort((a, b) => a[0] - b[0]));
           take = undefined;
-          found.sort((a, b) => b.len - a.len || a.pct - b.pct);
-          for (const f of found) hang(f, door ? hangingsAt(f.at, f.width, f.host, standing).slice(0, 1) : [""]);
-        }
+          chargeSteps(found.length * (1 + walled.length));
+          const kept = found.filter(keep).sort((a, b) => b.len - a.len || a.pct - b.pct);
+          for (const f of kept) hang(f, door ? hangingsAt(f.at, f.width, f.host, on).slice(0, 1) : [PLAIN_LEAF]);
+        };
+        // The middle of a gap as first searched, where nothing beside or before it is in the way, then the
+        // middle of what the walls and the floor leave.
+        searchAll([...occupied, ...exit], clearOf(walled));
+        for (const floor of door ? floorSpans(run, e.axis, into, first.width, to === null, on) : [[]])
+          searchAll([...walled, ...floor], () => true);
         const texts = new Set([first.insertText]);
         const fresh = places.filter((p) => !texts.has(p.insertText) && texts.add(p.insertText));
         return fresh.filter((_, i) => i < MAX_OTHER_PLACES);
@@ -1190,7 +1248,7 @@ function suggestStorey(
             }
             chargeSteps(sortCost(cuts.length) + cuts.length);
             cuts.sort((a, b) => a - b);
-            const half = Math.max(DOOR_WIDTH, snapToGrid(DOOR_WIDTH, ir.grid)) / 2;
+            const half = Math.max(DOOR_WIDTH, exact ?? snapToGrid(DOOR_WIDTH, ir.grid)) / 2;
             for (let i = 1; i < cuts.length; i++) {
               // Lint tests the centre. Keep the jambs inside the original
               // free run even if the dry approach is narrower than the door.
@@ -1247,12 +1305,6 @@ function suggestStorey(
       if (kind === "door") {
         chargeSteps(furniture.length);
         for (const r of furnitureBlockedRuns(e, rectOf(room), furniture, APPROACH_DEPTH)) taken.push(r);
-        if (!to && solid.length > 0) {
-          // A way out is measured from the wall's inside face, whatever its thickness. A rug is no obstacle on it.
-          chargeSteps(solid.length);
-          const depth = segment.thickness / 2 + EXIT_DEPTH - CONTACT_MM;
-          for (const r of furnitureBlockedRuns(e, rectOf(room), solid, depth)) taken.push(r);
-        }
       }
       chargeSteps(1 + open.length + taken.length);
       const unfurnished = !to && kind === "door" ? [...open, ...closedRuns(room, e, segment)] : open;

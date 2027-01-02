@@ -22,13 +22,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **Behaviour change.** An opening `arch suggest` offers no longer brings a warning about its own place.
-  A suggested door now clears the furniture on both sides of its wall and the leaves of other doors, and
-  the text says `hinge` or `swing` where the plain leaf would not fit. The wall left beside a jamb is
-  measured from the face of the wall it meets, and a door from outside keeps the clear floor
-  `W_EXIT_APPROACH_BLOCKED` asks for. A place half-way between two `grid` points is written on one of them,
-  the same one however the plan is turned or mirrored. Where a wall has no such place, nothing is offered
-  on it. A plan with no furniture and no door is given the same suggestions as before.
+- **Behaviour change.** An opening `arch suggest` offers no longer brings one of these warnings:
+  `W_SWING_OBSTRUCTED`, `W_DOORWAY_BLOCKED`, `W_LEAF_ACROSS_DOORWAY`, `W_OPENING_AT_JUNCTION`,
+  `W_DOOR_NEAR_CORNER`, `W_EXIT_APPROACH_BLOCKED` or `W_GRID_SNAPPED`. It can still sweep a stair, open on
+  the side of a flight or put a window behind a tall cabinet. A suggested door clears the furniture on both
+  sides of its wall and the leaves of other doors, and the text says `hinge` and `swing` where the plain
+  leaf would not fit. Its width and its place are written on the `grid`, the width never under 900 mm
+  (1200 mm for a window), and a turned or mirrored plan is given the same place. Where a wall has no such
+  place, nothing is offered on it. A plan with no furniture and no door is given the same suggestions as
+  before.
 - Dimension numbers, wall-thickness figures and opening tags are no longer printed over one another
   while there is clear paper beside them. A number of a `dims auto` chain changes row or slides
   within its own span, and stays nearest its own line; a thickness figure moves along its wall, across

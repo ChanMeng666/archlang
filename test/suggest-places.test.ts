@@ -126,7 +126,7 @@ const CASES: Array<[name: string, plan: Plan, code: string, at: XY, plain: strin
     },
     "W_ROOM_UNREACHABLE",
     [1400, 2000],
-    "door on v1 at 50% width 900 swing out",
+    "door on v1 at 50% width 900 hinge left swing out",
     "door on v1 at 50% width 900",
   ],
   [
@@ -242,6 +242,86 @@ it.each(TURNS)("offers no window where none fits in direction %i", (turn) => {
   // 200 mm more is just enough: 2200..3400, its middle 2800 of the 20000 mm wall.
   const [window] = offered(draw(plan(3600), turn), "W_BEDROOM_NO_WINDOW");
   expect(window).toMatchObject({ text: "window on shell at 14% width 1200", gained: [] });
+});
+
+/** One 6000 mm outside wall before one room, with a sofa far from it. */
+const hallFront = (grid: string, use: string) => `plan "P" {
+  grid ${grid}
+  wall id=w exterior thickness 200 { (0,0) (6000,0) }
+  room id=a at (0,0) size 6000x4000 uses ${use}
+  furniture sofa at (2000,2400) size 2000x800
+}`;
+
+/** 900 on each grid, never narrower: 5 x 200, 4 x 250, 3 x 400, 2 x 500, and 6 in, which reads as 152: 6 x 152.
+ *  The middle is 3000, or 2964 where the wall is drawn 39 x 152 long. It is half-way between two points of the 400
+ *  grid (7 and 8 steps) and of the 152 one (19 and 20), and goes to the one the wall reaches first. */
+it.each([
+  ["200", 1000, 3000],
+  ["250", 1000, 3000],
+  ["400", 1200, 2800],
+  ["500", 1000, 3000],
+  ["6in", 912, 2888],
+])("writes a door the width grid %s draws", (grid, width, x) => {
+  const choices = offered(hallFront(grid, "living"), "W_NO_ENTRANCE");
+  expect(choices).toHaveLength(1);
+  expect(choices[0]!.text).toMatch(new RegExp(` width ${width}$`));
+  expect(choices[0]!.at).toEqual([x, 0]);
+  expect(choices[0]!.gained).toEqual([]);
+});
+
+/** 1200 on each grid: 5 x 250, 3 x 500, 8 x 152. */
+it.each([
+  ["250", 1250],
+  ["500", 1500],
+  ["6in", 1216],
+])("writes a window the width grid %s draws", (grid, width) => {
+  const choices = offered(hallFront(grid, "bedroom"), "W_BEDROOM_NO_WINDOW");
+  expect(choices).toHaveLength(1);
+  expect(choices[0]!.text).toMatch(new RegExp(` width ${width}$`));
+  expect(choices[0]!.gained).toEqual([]);
+});
+
+it("writes no leaf on a window where a `set` rule changes the doors", () => {
+  // A stub meets the middle of the only outside wall, so the window moves to one side of it.
+  const source = `plan "P" {
+    grid 50
+    set door(swing: out)
+    wall exterior id=w thickness 200 { (0,0) (6000,0) }
+    wall partition id=p thickness 100 { (3000,0) (3000,1000) }
+    room id=a at (0,0) size 6000x4000 uses bedroom
+    furniture sofa at (2000,2400) size 2000x800
+  }`;
+  const [window] = offered(source, "W_BEDROOM_NO_WINDOW");
+  expect(window!.at[0]).not.toBe(3000);
+  expect(window!.text).toMatch(/^window on w at [\d.]+% width 1200$/);
+  expect(window!.gained).toEqual([]);
+});
+
+it.each([
+  // The wall's face is 100 from its line, where this room starts: the sofa stands 950 from it, over the 914.
+  ["a room drawn from the wall's face", "at (0,100) size 3000x3000", "sofa at (500,1050) size 2000x900"],
+  // 850 from the face, but only as far as x = 600. The middle door runs from 1050 to 1950, where it is 1700.
+  [
+    "an outline that is no rectangle",
+    "at (0,0) size 3000x3000",
+    "counter polygon (0,950) (600,950) (600,1800) (3000,1800) (3000,2600) (0,2600)",
+  ],
+])("measures the floor of a way out as lint does: %s", (_name, room, piece) => {
+  const source = `plan "P" {
+    wall id=w exterior thickness 200 { (0,0) (3000,0) }
+    room id=a ${room} uses living
+    furniture ${piece}
+  }`;
+  const choices = offered(source, "W_NO_ENTRANCE");
+  expect(choices.map((c) => [c.text, c.gained])).toEqual([["door on w at 50% width 900", []]]);
+});
+
+it("names both sides of a leaf where a `set` rule changes the plain one", () => {
+  // Mirrored, `in` is the bedroom and clears the entrance's leaf. The rule makes the plain door open `out`.
+  const [, plan] = CASES[1]!;
+  const source = draw(plan, 4).replace("{\n", "{\n  set door(swing: out)\n");
+  const first = offered(source, "W_ROOM_UNREACHABLE")[0]!;
+  expect(first).toMatchObject({ text: "door on v1 at 50% width 900 hinge left swing in", gained: [] });
 });
 
 it("keeps every choice of a plan with no furniture and no door as it was", () => {
