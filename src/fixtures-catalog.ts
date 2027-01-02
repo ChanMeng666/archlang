@@ -164,6 +164,12 @@ export interface FixtureSpec {
    */
   overhead?: boolean;
   /**
+   * Its rectangle is not all covered, and other pieces stand in the part that is free: a roof on posts, a
+   * glasshouse, the empty corner of an L. Read only by the drawing of a plain box
+   * (`CompileOptions.plainFurniture`), which leaves such a box unfilled so that it hides nothing in it.
+   */
+  open?: boolean;
+  /**
    * The piece is a **tall unit**: full-height storage or an appliance that stands from the floor
    * to about a door head (2100 mm, `DOOR_HEAD` in `src/datum.ts`), well above a window's 900 mm
    * default sill. Read by exactly one rule, `W_FURNITURE_OVER_WINDOW` (plan-soundness PS2.11b): a
@@ -503,8 +509,8 @@ export const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
   // installed, and an L-sofa floated as a room divider is a normal plan. Its footprint is
   // the bounding rectangle of the L, chairs-included in the same spirit as `dining_table`.
   // fixedAspect: an L is a run with a chaise return, always wider than deep (a square corner sofa is under 5:4).
-  sofa_l: { requiresWall: false, fixedAspect: true, footprint: { along: 2600, depth: 1600 }, serves: "sofa" },
-  corner_sofa: { requiresWall: false, fixedAspect: true, footprint: { along: 2600, depth: 1600 }, serves: "sofa" },
+  sofa_l: { requiresWall: false, open: true, fixedAspect: true, footprint: { along: 2600, depth: 1600 }, serves: "sofa" },
+  corner_sofa: { requiresWall: false, open: true, fixedAspect: true, footprint: { along: 2600, depth: 1600 }, serves: "sofa" },
   piano: { requiresWall: false },
   grand_piano: { requiresWall: false },
   sun_lounger: { requiresWall: false },
@@ -599,7 +605,7 @@ export const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
   mailbox: { requiresWall: false, directional: true, footprint: { along: 400, depth: 300 } },
   letterbox: { requiresWall: false, directional: true, footprint: { along: 400, depth: 300 } },
   ev_charger: { requiresWall: false, directional: true, wallMounted: true, footprint: { along: 400, depth: 300 } },
-  pergola: { requiresWall: false, symmetric: true, place: true },
+  pergola: { requiresWall: false, open: true, symmetric: true, place: true },
   sandpit: { requiresWall: false, symmetric: true },
   sandbox: { requiresWall: false, symmetric: true },
   fire_pit: { requiresWall: false, symmetric: true },
@@ -1044,11 +1050,11 @@ export const CATALOG: Readonly<Record<string, FixtureSpec>> = Object.freeze({
   plunge_pool: { requiresWall: false, symmetric: true, place: true },
   garden_gate: { requiresWall: false, passage: true },
   yard_gate: { requiresWall: false, passage: true },
-  gazebo: { requiresWall: false, symmetric: true, place: true },
-  pavilion: { requiresWall: false, symmetric: true, place: true },
-  garden_pavilion: { requiresWall: false, symmetric: true, place: true },
-  greenhouse: { requiresWall: false, place: true },
-  glasshouse: { requiresWall: false, place: true },
+  gazebo: { requiresWall: false, open: true, symmetric: true, place: true },
+  pavilion: { requiresWall: false, open: true, symmetric: true, place: true },
+  garden_pavilion: { requiresWall: false, open: true, symmetric: true, place: true },
+  greenhouse: { requiresWall: false, open: true, place: true },
+  glasshouse: { requiresWall: false, open: true, place: true },
 
   // Planting (RM-D29).
   climber: {

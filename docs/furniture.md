@@ -733,9 +733,15 @@ outline of a `polygon`, at its size, place and turn. The plan, `describe()` and 
 they are, so the checks still know what every piece is. SVG, DXF and PDF all follow it.
 
 - A written `label` is drawn where it fits, as on a word the catalogue does not know.
-- A wall cabinet, a hood or a mirror keeps its dashed outline and a rug has no fill, so neither
-  hides what it overlaps.
-- The stools of an island's `seating` are boxes too.
+- What hangs above the floor (a wall cabinet, a hood, a wall-mounted air conditioner, wall art or a
+  mirror) is a dashed box with no fill, so it does not hide what is under it. A mirror's own symbol is
+  solid and filled; only its plain box is dashed.
+- A rug, a pergola, a gazebo and a greenhouse are boxes with no fill, so what stands on or in them shows.
+- An L-shaped sofa (`sofa_l`, `corner_sofa`) is its whole rectangle, also with no fill: the empty corner is
+  inside the box, and a table that stands there stays in view.
+- A piece written as a `polygon` keeps the outline, fill and label it has without the option.
+- The stools of an island's `seating` are boxes too. With `annotate` they carry the island's own
+  `data-arch-id`, and the first box with that id is the island itself.
 - `legend all` lists no furniture, since no symbol is drawn.
 - In DXF a piece with no label is still a block named for its kind and size, turned with the piece.
 - A room's name may stand elsewhere, since it keeps clear of what is drawn.

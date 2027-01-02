@@ -208,13 +208,13 @@ function renderFootprint(f: RFurniture, points: Point[], centre: Point, ctx: Ren
 
 /**
  * A catalogued piece as its plain box (`CompileOptions.plainFurniture`): {@link renderFootprint}'s, but
- * with no fill where the symbol has none to hide what it overlaps. What is above the cut plane is
- * dashed, as its symbol is; a rug is an outline. `points` starts with the two ends of the back.
+ * with no fill where that would hide what stands there: a rug, a piece above the cut plane (also dashed),
+ * and an `open` one (a pergola, an L-sofa). `points` starts with the two ends of the back.
  */
 function renderPlain(f: RFurniture, points: Point[], centre: Point, ctx: RenderCtx): SceneNode[] {
   const nodes = renderFootprint(f, points, centre, ctx);
-  const { overhead, underlay } = drawingSpec(f.category) ?? {};
-  if (!overhead && !underlay) return nodes;
+  const { overhead, underlay, open } = drawingSpec(f.category) ?? {};
+  if (!overhead && !underlay && !open) return nodes;
   const box = nodes[0]!;
   const paint = { ...box.paint, fill: "none" };
   nodes[0] = overhead

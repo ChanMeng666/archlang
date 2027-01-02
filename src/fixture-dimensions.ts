@@ -15,4 +15,5 @@ export interface DrawingFacts {
   oriented?: true;
   underlay?: true;
   overhead?: true;
+  open?: true;
 }
