@@ -15,9 +15,9 @@ import { segmentRectangle } from "../geometry.js";
 import { type Arc, arcFromChord, arcTessellate, fullCircleArc } from "../geometry/arc.js";
 import { CELL_WALK_READS, fillReads, GridIndex } from "../geometry/grid-index.js";
 import { pointInPolygon, polygonSignedArea2, polygonsOverlap, segmentsProperlyCross } from "../geometry/polygon.js";
-import { RENDER_PASSES, type Scene, type SceneNode, layerOf } from "../scene.js";
+import { aiaLayer, RENDER_PASSES, type Scene, type SceneNode, layerOf } from "../scene.js";
 import { type Box, boxesMeet, emptyBox, grow, inkExtent, textBox } from "../text-layout.js";
-import { effWidth, type LayerGroup } from "./svg-drawing.js";
+import type { LayerGroup } from "./svg-drawing.js";
 
 /** Ink shallower than this (mm) is no overlap: the file's own rounding. */
 const INK_EPS = 0.01;
@@ -40,10 +40,10 @@ interface Ink {
 interface Painted {
   node: SceneNode;
   box: Box;
-  /** The place of its group among the groups. */
+  /** The place of its group down the page's groups. */
   at: number;
-  /** A ground surface where `startGroundOrder` (`svg.ts`) left it. */
-  ground: boolean;
+  /** What `startGroundOrder` (`svg.ts`) orders it against: {@link OUTDOORS}, {@link FLOORS}, both or neither. */
+  ground: number;
   ink?: Ink[];
   tested?: Painted;
 }
@@ -142,22 +142,36 @@ function inkMeets(a: Ink, b: Ink, pay: (reads: number) => void): boolean {
   return [...a.loops, ...b.loops].some((l) => filled(a, l) && filled(b, l));
 }
 
+/** On an outdoor layer: a surface, a fence, a rail. */
+const OUTDOORS = 1;
+/** The floor of a room, or a ground surface. */
+const FLOORS = 2;
+
+/** More groups than a drawing has nodes: the gap in the places that keeps room for `startGroundOrder`'s groups. */
+const SLOT = 2 ** 30;
+
 /**
- * The group each node goes in, asked once per node in paint order; `undefined` when no layer is returned to after
- * another has opened, as on most plans. The answer adds a group to the end of `groups` when it needs one.
+ * `groupOf` gives the group each node goes in, asked once per node in paint order, and adds one to `groups` when it
+ * needs it; `sort` then puts `groups` in their final order. `undefined` when no layer is returned to after another
+ * has opened, as on most plans.
  *
  * A node stays in `home`, its layer's first group (or the one `startGroundOrder` chose), unless ink of another
  * colour painted before it, under its own ink, is in a group further on; then it goes in the layer's last group if
  * that is far enough on, else in a new one at the end. Everything painted is in some group already, so the end is
- * always right. Two inks of one colour look the same either way round and move nothing.
+ * always right. `ground` holds the groups `startGroundOrder` has planned, which will follow the group of
+ * `lastOutdoor` and may be drawn in before that one opens, so a place is a number of its own, not an index. Two inks of one colour look the same either way round and move nothing.
  *
- * Two ground surfaces are ordered by `startGroundOrder` alone: it leaves the pens of surfaces that only share an
- * edge as they are. A surface this function has moved is no longer such a one.
+ * Two things on outdoor layers, and a room's floor and a ground surface, are ordered by `startGroundOrder` alone: it
+ * leaves the pens of surfaces that only share an edge as they are, and a room drawn over a lawn where it stands. What
+ * this function has moved is no longer one of them.
  */
 export function paintOrder(
-  { nodes, bounds, sizes }: Scene,
+  { nodes, bounds }: Scene,
   groups: LayerGroup[],
-): ((node: SceneNode, home: LayerGroup) => LayerGroup) | undefined {
+  /** The pen a node is drawn with. */
+  penOf: (node: SceneNode) => number,
+  ground?: { extra: LayerGroup[]; lastOutdoor: string | undefined } | null,
+): { groupOf: (node: SceneNode, home: LayerGroup) => LayerGroup; sort: () => void } | undefined {
   const opened = new Set<string>();
   let open: string | undefined;
   let returns = false;
@@ -177,17 +191,33 @@ export function paintOrder(
   const cell = Math.max(4 * Math.sqrt((w * h) / nodes.length), Math.max(w, h) / 256);
   const grid = new GridIndex<Painted>(cell, true);
   const place = new Map<LayerGroup, number>();
+  /** The furthest group of each layer. */
   const tail = new Map<string, LayerGroup>();
+  const put = (group: LayerGroup, at: number): void => {
+    place.set(group, at);
+    const last = tail.get(group.layer);
+    if (!last || place.get(last)! < at) tail.set(group.layer, group);
+  };
+  const planned = ground?.extra ?? [];
+  planned.forEach((group, i) => {
+    put(group, SLOT + i);
+  });
+  /** The next place before the planned groups, and after them. */
+  let before = 0;
+  let after = 2 * SLOT;
+  let past = planned.length === 0;
+  let seen = 0;
   const spent = Symbol();
   let reads = PAINT_ORDER_READS + nodes.length * PAINT_ORDER_READS_PER_NODE;
-  /** The furthest group painted in, and the furthest holding more than ground surfaces left in place. */
-  let top = -1;
-  let topBuilt = -1;
+  /** The furthest group painted in, by {@link Painted.ground}, and of those `item` is ordered against here. */
+  const top = [-1, -1, -1, -1];
+  const furthestOf = (item: Painted): number =>
+    top.reduce((at, t, ground) => (ground & item.ground ? at : Math.max(at, t)), item.at);
   const pay = (n: number): void => {
     reads -= n;
     if (reads < 0) throw spent;
   };
-  const ink = (p: Painted): Ink[] => (p.ink ??= inkOf(p.node, effWidth(p.node, sizes)));
+  const ink = (p: Painted): Ink[] => (p.ink ??= inkOf(p.node, penOf(p.node)));
   const covers = (a: Painted, b: Painted): boolean => {
     const [as, bs] = [ink(a), ink(b)];
     pay(as.length * bs.length);
@@ -200,19 +230,19 @@ export function paintOrder(
     // Its outline now, and a rectangle for each side of it if its ink is ever read.
     pay(loops.reduce((n, l) => n + 16 * l.length, 32));
     const box = boxOf(loops);
-    const half = effWidth(item.node, sizes) / 2;
+    const half = penOf(item.node) / 2;
     grow(box, pointAt(box.minX - half, box.minY - half));
     grow(box, pointAt(box.maxX + half, box.maxY + half));
     item.box = box;
     let at = item.at;
-    if (at < (item.ground ? topBuilt : top)) {
+    if (at < furthestOf(item)) {
       if (!grid.takesFallback(box)) pay(grid.rangeCells(box) * CELL_WALK_READS);
       grid.forEachBucket(
         box,
         (bucket) => {
           pay(bucket.length);
           for (const under of bucket) {
-            if (under.at <= at || under.tested === item || (item.ground && under.ground)) continue;
+            if (under.at <= at || under.tested === item || item.ground & under.ground) continue;
             under.tested = item;
             if (boxesMeet(under.box, box) && covers(item, under)) at = under.at;
           }
@@ -225,18 +255,21 @@ export function paintOrder(
     return at;
   }
 
-  return (node, home) => {
-    for (let i = place.size; i < groups.length; i++) {
-      place.set(groups[i]!, i);
-      tail.set(groups[i]!.layer, groups[i]!);
+  function groupOf(node: SceneNode, home: LayerGroup): LayerGroup {
+    for (; seen < groups.length; seen++) {
+      const opening = groups[seen]!;
+      if (place.has(opening)) continue;
+      put(opening, past ? after++ : before++);
+      if (opening.layer === ground?.lastOutdoor) past = true;
     }
+    const outdoors = OUTDOOR_LAYERS.includes(home.layer) ? OUTDOORS : 0;
     const item: Painted = {
       node,
       box: emptyBox(),
       at: place.get(home)!,
-      ground: OUTDOOR_LAYERS.includes(home.layer),
+      ground: outdoors | (node.layer === "floor" && (outdoors || home.layer === aiaLayer("floor")) ? FLOORS : 0),
     };
-    let needed = Math.max(item.at, item.ground ? topBuilt : top);
+    let needed = furthestOf(item);
     if (reads >= 0) {
       try {
         needed = furthest(item);
@@ -249,15 +282,14 @@ export function paintOrder(
       group = tail.get(home.layer)!;
       if (place.get(group)! < needed) {
         group = { layer: home.layer, elements: [] };
-        place.set(group, groups.length);
-        tail.set(home.layer, group);
+        put(group, past || needed >= SLOT ? after++ : before++);
         groups.push(group);
       }
       item.at = place.get(group)!;
-      item.ground = false;
+      item.ground = 0;
     }
-    top = Math.max(top, item.at);
-    if (!item.ground) topBuilt = Math.max(topBuilt, item.at);
+    top[item.ground] = Math.max(top[item.ground]!, item.at);
     return group;
-  };
+  }
+  return { groupOf, sort: () => void groups.sort((a, b) => place.get(a)! - place.get(b)!) };
 }

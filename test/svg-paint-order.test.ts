@@ -76,7 +76,7 @@ it("orders each storey by itself", () => {
   ]);
 });
 
-it("keeps the old bytes where nothing overlaps, or the two only share an edge", () => {
+it("keeps the old bytes where nothing overlaps", () => {
   const source = plan(`${atrium}
 stair id=s at (7900,100) size 1000x3000 dir down
 void at (5000,100) size 1000x3000`);
@@ -84,6 +84,20 @@ void at (5000,100) size 1000x3000`);
   expect(groups(svg)).toEqual(["A-FLOR-OVHD", "A-FLOR-STRS"]);
   // Measured on eca7b7aa, before the change.
   expect(sha256(svg)).toBe("b6feed1bf247c9231eaa221e3310056481eef642a192b4a3f1a84821a0fe369a");
+});
+
+it("keeps the ground's own groups after the last ground layer, and a fence over a column after both", () => {
+  // The pond's second group is planned before the balcony's group opens, and stands after it.
+  const ground = `outdoor deck at (5000,0) size 1000x1000
+outdoor lawn at (0,0) size 3000x2000
+outdoor water at (0,0) size 2000x2000
+outdoor balcony at (8000,0) size 1000x1000 rail none`;
+  const own = ["L-SITE", "L-PLNT", "A-FLOR-BALC", "L-SITE-2"];
+  const { svg } = draw(plan(ground));
+  expect(groups(svg)).toEqual(own);
+  const over = "column at (500,500) size 400x400\nfence { (400,700) (1500,700) }";
+  const ids = groups(draw(plan(`${ground}\n${over}`)).svg);
+  expect(ids).toEqual([...own, "A-COLS", "L-SITE-3"]);
 });
 
 // What follows draws Scenes made here, so that any two layers can meet.

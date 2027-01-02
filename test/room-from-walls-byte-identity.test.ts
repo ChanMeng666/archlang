@@ -76,7 +76,8 @@ const subdirectories: [string, string][] = [
   ["examples/showcase/lib/bathrooms.arch", "586c739e8035a7139f8af511fbefb5cd37e1322943896e56c81ce703a73a58ad"],
   ["examples/showcase/lib/furniture-sets.arch", "9f46c15f1abb958af709acbfc5136b248ce2b4d294cc314cf32222d6105fea8c"],
   ["examples/showcase/lib/kitchens.arch", "821a0a3cb90eaca179be9591bf1341a36f77f52e6f9f50223165bda3672dcb30"],
-  ["examples/showcase/library-pavilion.arch", "74b0331bcbe310f342fa4a44b1a12661061f02fdc92a9d09132085490139e773"],
+  // RM9.1069 (was 74b0331b): the opening over a stair is drawn over it.
+  ["examples/showcase/library-pavilion.arch", "5aef2071b8e69a6e3f1fc0fc4bd4ecd84f0fed8b2053d2b0eb9558044be310c6"],
   ["examples/showcase/renovation.arch", "ba42ffd0a45f6bba21a1b9edce7547bfe157e6b1f5499ef8b210d4d7e2c0b94a"], // RM9.949 (was bd0627e9)
   ["examples/showcase/riverside-house.arch", "6474ac66c15c34da470f7b5793311f539a9ca777a0f1789eb39493d542106d0b"], // RM9.949 (was 5530f616)
   ["examples/showcase/row-houses.arch", "455d3204b88365cb11b4a72b5f73e5e46e390c689593815902c6103c76e5596a"],

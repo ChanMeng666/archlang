@@ -517,7 +517,7 @@ export function renderSvgWith(
   // An axonometric's node order IS a painter's algorithm, far to near, so it goes into
   // ONE flat bucket instead — see the guard below.
   const flat: string[] = [];
-  const inOrder = scene.view ? undefined : paintOrder(scene, groups);
+  const inOrder = scene.view ? undefined : paintOrder(scene, groups, (node) => effWidth(node, sizes), order);
   for (const pass of RENDER_PASSES) {
     for (const node of scene.nodes) {
       if (node.layer !== pass) continue;
@@ -532,7 +532,7 @@ export function renderSvgWith(
           if (lyr === order?.lastOutdoor) for (const part of order.extra) groups.push(part);
         }
         const home = order?.moved.get(node) ?? group;
-        bucket = (inOrder?.(node, home) ?? home).elements;
+        bucket = (inOrder?.groupOf(node, home) ?? home).elements;
       }
       let el = serialize(node, sizes);
       const mask = knockout?.maskOf.get(node);
@@ -556,6 +556,7 @@ export function renderSvgWith(
     for (const el of flat) out.push(el); // a loop: spreading a whole layer overflows the stack
     out.push("</g>");
   } else {
+    inOrder?.sort();
     const parts = new Map<string, number>();
     for (const { layer, elements } of groups) {
       let part = (parts.get(layer) ?? 0) + 1;

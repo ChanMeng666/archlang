@@ -66,7 +66,8 @@ export const SCENE_AND_STEPS = digestTable("SCENE_AND_STEPS", [
   // RM9.936 (RM-D487, was a7b354a2): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   // RM9.949 (was cb21811c): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was cb21811c): overall size rounded to 0.01 mm.
-  ["45a1afa0b9bda2e7d977ac45a61dc3ad29e4ea48a3628bf5f4efb3bd94d8a593", "examples/hillside-villa.arch"],
+  // RM9.1069 (was 45a1afa0): the opening over a stair is drawn over it.
+  ["697110f19ef2c1b777d941e3520f773e7b7d892aa0fdb12a2fe32dc8872015ec", "examples/hillside-villa.arch"],
 
   // net room stamps and basis note (was 761a8a8a); CV11-examples (was 7d331b65): example source edited (hob landings added)
   ["ed45afe8bd1db7f96b216b3cb7fd17808b5b8b6b9d8b10ba4f09c7a813a67eb0", "examples/imports.arch"],

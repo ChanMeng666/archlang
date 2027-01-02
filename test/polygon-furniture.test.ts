@@ -486,7 +486,8 @@ describe("polygonal furniture", () => {
     // RM9.936 (RM-D487, was 5ec43720): hillside-villa's garage is 200 mm short of two bays and says `expect`.
     // RM9.949 (was 0758890c): a sliding door is read by its one moving panel, or the example door changed.
     // RM9.820 (was 0758890c): overall size rounded to 0.01 mm.
-    [12, "c434b2ecc9f4b6c8875bdf8c5192e27ff803bfedc47cdf9dcf9c8978c2a551f5"],
+    // RM9.1069 (was c434b2ec): the opening over a stair is drawn over it.
+    [12, "033e602f94f2913b5159f7fb827c8e68edeca613887690624eeb613117828816"],
     // RM9.949 (was c4d4112c): a sliding door is read by its one moving panel, or the example door changed.
     [18, "7ace9037bedf29f0878e7919339a6af7102e9923df89c2e32d0c17b31d36c646"],
     // RM9.949 (was bc90edc6): a sliding door is read by its one moving panel, or the example door changed.

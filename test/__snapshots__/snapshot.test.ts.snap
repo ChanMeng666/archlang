@@ -5931,9 +5931,6 @@ exports[`golden SVG snapshots > renders hillside-villa.arch as one page per leve
 <polygon points="900,5100 3900,5100 3900,9300 900,9300" fill="none" stroke="#333333" stroke-width="9" stroke-dasharray="54 36"/>
 <line x1="900" y1="5100" x2="3900" y2="9300" stroke="#333333" stroke-width="9" stroke-dasharray="54 36"/>
 <line x1="3900" y1="5100" x2="900" y2="9300" stroke="#333333" stroke-width="9" stroke-dasharray="54 36"/>
-<polygon points="1000,4300 3900,4300 3900,5100 1000,5100" fill="none" stroke="#333333" stroke-width="9" stroke-dasharray="54 36"/>
-<line x1="1000" y1="4300" x2="3900" y2="5100" stroke="#333333" stroke-width="9" stroke-dasharray="54 36"/>
-<line x1="3900" y1="4300" x2="1000" y2="5100" stroke="#333333" stroke-width="9" stroke-dasharray="54 36"/>
 </g>
 <g id="A-FLOR-STRS" inkscape:groupmode="layer" inkscape:label="A-FLOR-STRS">
 <polygon points="1000,4300 3900,4300 3900,5100 1000,5100" fill="#f4f2ee" stroke="#6c6864" stroke-width="9"/>
@@ -5949,6 +5946,11 @@ exports[`golden SVG snapshots > renders hillside-villa.arch as one page per leve
 <line x1="3784" y1="4700" x2="3560" y2="4834.4" stroke="#6c6864" stroke-width="9"/>
 <line x1="3784" y1="4700" x2="3560" y2="4565.6" stroke="#6c6864" stroke-width="9"/>
 <text x="1145" y="4700" font-size="100" fill="#333333" text-anchor="middle" dominant-baseline="central">DN</text>
+</g>
+<g id="A-FLOR-OVHD-2" inkscape:groupmode="layer" inkscape:label="A-FLOR-OVHD">
+<polygon points="1000,4300 3900,4300 3900,5100 1000,5100" fill="none" stroke="#333333" stroke-width="9" stroke-dasharray="54 36"/>
+<line x1="1000" y1="4300" x2="3900" y2="5100" stroke="#333333" stroke-width="9" stroke-dasharray="54 36"/>
+<line x1="3900" y1="4300" x2="1000" y2="5100" stroke="#333333" stroke-width="9" stroke-dasharray="54 36"/>
 </g>
 <g id="A-WALL" inkscape:groupmode="layer" inkscape:label="A-WALL">
 <path d="M -150,-150 L 500,-150 L 500,150 L 150,150 L 150,2550 L 2750,2550 L 2750,2650 L 150,2650 L 150,4100 L 300,4100 L 300,4300 L 150,4300 L 150,6300 L -150,6300 Z M -150,10350 L -150,7700 L 150,7700 L 150,10050 L 4700,10050 L 4700,4300 L 1900,4300 L 1900,4100 L 5950,4100 L 5950,4300 L 4900,4300 L 4900,10050 L 5500,10050 L 5500,10350 Z M 10700,10050 L 11200,10050 L 11200,10350 L 10700,10350 Z M 10900,-150 L 10900,150 L 8050,150 L 8050,2550 L 8550,2550 L 8550,2650 L 7300,2650 L 7300,2550 L 7950,2550 L 7950,150 L 5850,150 L 5850,2550 L 6500,2550 L 6500,2650 L 5300,2650 L 5300,2550 L 5750,2550 L 5750,150 L 4050,150 L 4050,2550 L 4500,2550 L 4500,2650 L 3650,2650 L 3650,2550 L 3950,2550 L 3950,150 L 1900,150 L 1900,-150 Z M 11550,4300 L 9850,4300 L 9850,6750 L 11550,6750 L 11550,5900 L 11650,5900 L 11650,6750 L 12250,6750 L 12250,6850 L 8050,6850 L 8050,10050 L 8900,10050 L 8900,10350 L 7300,10350 L 7300,10050 L 7950,10050 L 7950,5900 L 8050,5900 L 8050,6750 L 9750,6750 L 9750,4300 L 8050,4300 L 8050,5100 L 7950,5100 L 7950,4300 L 6850,4300 L 6850,4100 L 12250,4100 L 12250,4300 L 11650,4300 L 11650,5100 L 11550,5100 Z M 12300,-150 L 13950,-150 L 13950,4900 L 13650,4900 L 13650,4300 L 13150,4300 L 13150,4100 L 13650,4100 L 13650,2650 L 9450,2650 L 9450,2550 L 13650,2550 L 13650,150 L 12300,150 Z M 12800,10050 L 13650,10050 L 13650,6850 L 13150,6850 L 13150,6750 L 13650,6750 L 13650,6100 L 13950,6100 L 13950,10350 L 12800,10350 Z" fill="url(#poche)" fill-rule="nonzero"/>

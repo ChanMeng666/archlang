@@ -71,7 +71,8 @@ export const FAMILIES = digestTable("FAMILIES", [
   // RM9.936 (RM-D487, was a62b8b0e): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   // RM9.949 (was 1c8addc6): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was 1c8addc6): overall size rounded to 0.01 mm.
-  ["2982a1d1bc2838805554559c3e153438c1a1bd202cee222b7bea634a656f2948", "examples/hillside-villa.arch"],
+  // RM9.1069 (was 2982a1d1): the opening over a stair is drawn over it.
+  ["2185b1d42b0602c3e442dbc53a4e6a9d522d10c0a90c1b8d35473cd89e475a3b", "examples/hillside-villa.arch"],
 
   // net room stamps and basis note (was 23e22d18); CV11-examples (was b3ed32c9): example source edited (hob landings added)
   ["df8fa2a6703d5e6ae27282ba1c4d350049b14f44848d97f70eb1adde03e5a68a", "examples/imports.arch"],

@@ -442,7 +442,8 @@ const BASELINE: [string, string][] = [
   // RM9.936 (RM-D487, was 5be35231): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   // RM9.949 (was 58a66527): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was 58a66527): overall size rounded to 0.01 mm.
-  ["examples/hillside-villa.arch", "fc470eae654d14841f071d950c29964c3028d62e5302d53709afbd9cb9b7da07"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 96124579)
+  // RM9.1069 (was fc470eae): the opening over a stair is drawn over it.
+  ["examples/hillside-villa.arch", "267a28a6bec6221e38acdbffb53c7b2a27fd02f6fa00a7a2f5ba09ac858d149d"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 96124579)
 
   ["examples/imports.arch", "606a46ebbf5997dbedf7745a2961556348755e6c6154d2f192d83e8b0cdf9fdb"],
 
@@ -598,7 +599,8 @@ const BASELINE: [string, string][] = [
   // RM9.630: parallel jambs on curved doorways (was fb7a8f7d).
   // RM9.667: round deducted stamps once (was 40a7b19f).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 2166c31a).
-  ["examples/showcase/library-pavilion.arch", "84073b819107a25a37497a4c8c8f4b9c11328caebc171711f50439ee329e37af"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 59239215). RM9.516: a default sill is marked `sill_default` (was 06277223)
+  // RM9.1069 (was 84073b81): the opening over a stair is drawn over it.
+  ["examples/showcase/library-pavilion.arch", "fb00f13efccbe959036064b42bb74832c2cf3b2d51ef914ec82032be42699b08"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 59239215). RM9.516: a default sill is marked `sill_default` (was 06277223)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 9e21738e).
   ["examples/showcase/renovation.arch", "6b0df665894f72f448260b0ed56b5d9a288f4cd4b8f160a6fe68d1de0a3f0184"], // RM9.949 (was 3920942b); RM9.621: the wall-thickness figures leave the floor for one line of words (was 2df7495e). RM9.510: no wall moves; the Scene marks an end that keeps its cap (was 1c88ff29). RM9.516: a default sill is marked `sill_default` (was 9d1ababe)

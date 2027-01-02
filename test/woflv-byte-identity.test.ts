@@ -77,7 +77,8 @@ const BASELINE: [string, string][] = [
   // RM9.936 (RM-D487, was 7350d953): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   // RM9.949 (was 806ecc06): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was 806ecc06): overall size rounded to 0.01 mm.
-  ["1215af82a8dd80538ee40b8d549a102f7c5ef99b0e05a6de4193568ec0cfbc81", "examples/hillside-villa.arch"],
+  // RM9.1069 (was 1215af82): the opening over a stair is drawn over it.
+  ["5eb0a48c22170d4d8c664e5e069363192cf7b57db8f7907c15a65a88007256ce", "examples/hillside-villa.arch"],
 
   ["a904a0c59a28698c81228b3da7a617202f0130b14b47840781ccea9f1e59c42d", "examples/imports.arch"],
 

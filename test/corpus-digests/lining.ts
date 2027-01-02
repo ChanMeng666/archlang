@@ -69,7 +69,8 @@ export const LINING = digestTable("LINING", [
   // RM9.936 (RM-D487, was be43ad72): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   // RM9.949 (was 0a661fe0): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was 0a661fe0): overall size rounded to 0.01 mm.
-  ["cff371e055d95941a6143b0b043fd9b3a44f30e223cf6ba80d1dd33f77f1c4c3", "examples/hillside-villa.arch"],
+  // RM9.1069 (was cff371e0): the opening over a stair is drawn over it.
+  ["65b763fc0305641642808c01625a438f3583d9b241cfd95e919c18cf2eb2f9da", "examples/hillside-villa.arch"],
 
   ["482f8a845cc6d397ae64ea2dab999e03d0e9719eccfe4146bac65f71fc1524ce", "examples/imports.arch"],
 
