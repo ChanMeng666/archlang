@@ -642,6 +642,8 @@ export function walledCourts(
   const storey = building.storeys.indexOf(ir);
   const read = readTo(building, storey);
   if (!read) {
+    // With a street drawn only a gate onto water shuts a court ({@link readStorey}), so without one none is in doubt.
+    if (outdoors.some((o) => groundRoute(o.surface)) && !hasWetGate(ir, outdoors)) return NONE;
     const faces = facesOf(ir);
     return faces && "refused" in faces ? { ...NONE, uncertainAt: (p) => mayBeEnclosed(ir, p, groundWork) } : NONE;
   }

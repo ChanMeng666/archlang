@@ -185,6 +185,52 @@ it.each([
   for (const door of wayOut) expect(facts(paste(big, door)).access.entrances).toHaveLength(entry ? 2 : 1);
 });
 
+it("says so where the court behind a gate onto water could not be read, on a storey that draws a street (RM9.1017)", () => {
+  const yard = wall + " opening id=gate on yard at 9000 width 1000";
+  const pond = "outdoor id=pond water at (1000,11100) size 5000x3000";
+  const answers = (more: string) => {
+    const source = plan(`${more} ${street}`);
+    const { ok, access } = facts(source);
+    expect(ok).toBe(true);
+    let incomplete = false;
+    suggestTopology(source, {}, () => {
+      incomplete = true;
+    });
+    const reach = lintWithCoverage(source).coverage!.families.find((f) => f.family === "reachability")!;
+    return {
+      entrances: access.entrances,
+      omitted: [access.closed_ground_omitted, access.walled_courts_omitted],
+      skipped: reach.skipped?.map((s) => s.reason),
+      incomplete,
+    };
+  };
+  const silent = { entrances: ["back"], omitted: [undefined, undefined], skipped: undefined, incomplete: false };
+  // Read in full, the only gate opens onto the pond, so the yard is shut and its door is no way in.
+  expect(answers(`${yard} ${pond}`)).toEqual({ ...silent, entrances: [], skipped: ["no-entrance"] });
+  expect(answers(`${yard} ${pond}\n${grid}`)).toEqual({
+    entrances: ["back"],
+    omitted: [undefined, "budget"],
+    skipped: ["walled-courts-budget"],
+    incomplete: true,
+  });
+  // Nothing is in doubt where no gate opens onto water, or where the door is on the street's side.
+  const far = pond.replace("(1000,11100)", "(1000,20000)");
+  const unread = (more: string) => plan(`${more} ${street}\n${grid}`);
+  for (const source of [unread(yard), unread(`${yard} ${far}`), unread(`${yard} ${pond}`).replace("15000", "2000")])
+    expect(facts(source).access, source.slice(0, 900)).not.toHaveProperty("walled_courts_omitted");
+});
+
+it("leaves a search for an entrance incomplete beside such a court (RM9.1017)", () => {
+  const source = plan(`${wall} opening id=gate on yard at 9000 width 1000
+    outdoor id=pond water at (1000,11100) size 5000x3000 ${street}\n${grid}`);
+  // With no door outside yet, a door that `suggest` would put on the yard's side is in doubt too.
+  let incomplete = false;
+  suggestTopology(source.replace(/door id=back .*/, ""), {}, () => {
+    incomplete = true;
+  });
+  expect(incomplete).toBe(true);
+});
+
 it("qualifies the depth score for an unnamed court without dismissing a real outside entrance", () => {
   const source = plan(wall + " " + front);
   expect(facts(source).access.entrances).toEqual(["front"]);

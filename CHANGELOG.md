@@ -127,6 +127,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The `W_HABITABLE_NO_WINDOW` hint says that a `glazed_sliding` door onto a light well or a courtyard counts. It no
   longer says to accept the warning for a room lit by a light well, and it says when a wall close in front of the door
   makes it not count.
+- The [playground](https://playground.archlang.uk)'s **Suggest topology** button now appears for a room with no door
+  at all (`W_ROOM_DISCONNECTED`), a building with no way in (`W_NO_ENTRANCE`) and a bathroom reached only through a
+  bedroom (`W_BATH_VIA_BEDROOM`). `suggest` had openings to offer for them, and the button stayed hidden.
+- When the playground picks a lint profile for you, the Lint list follows at once. It showed the default profile's
+  list beside the new name until the next redraw.
+- On a storey that draws a street, a walled yard whose only gate opens onto water counts as closed. Where such a yard
+  was too much to read, nothing said so, and a door into it was listed as an entrance. `describe` now gives
+  `access.walled_courts_omitted`, `lint` lists the check as skipped and `suggest` answers `incomplete: true`.
+  [Analysis](https://archlang.uk/analysis).
 
 ### Added
 
