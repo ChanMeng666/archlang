@@ -105,6 +105,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   also draws a detail of one door to scale. The widths at the stop and at the handle each run between the two
   faces they are taken from, apart from the plan's estimate. A width the records do not settle is left
   off, with the reason. A sheet that comes back is measured, and a dimension on the wrong face is named.
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#it-was-measured-by-hand-and-now-it-is-drawn) also counts a
+  quantity once when a figure by hand is later drawn. A person confirms which figure stands in for which, every row is kept, and
+  a total with an open item is not given.
+- In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#now-it-is-wanted-by-phase) also shares
+  measured lines out by phase or by trade as a CSV, without changing them. It names each line that is short, given twice or
+  over, and keeps a withdrawn phase in sight and out of the order.
 
 ### Changed
 
