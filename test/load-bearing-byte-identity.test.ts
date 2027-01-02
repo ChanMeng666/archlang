@@ -439,7 +439,7 @@ const BASELINE: [string, string][] = [
   ["examples/hexagon-pavilion.arch", "061a1c19f858fc22fdf0ec9fbd32e316afc3c8776dbbaceb558377920841692a"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2906b26d). RM9.510: a free wall end stops on its last point (was 55678959).
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was b00f94c8).
-  ["examples/hillside-villa.arch", "a30442ff4b8e54524cd7f5e20f500be78b90f21079d8563444b9995e30979c20"], // RM9.1013: a `sofa_l` is checked by the L it draws (was 5be35231). RM9.621: the wall-thickness figures leave the floor for one line of words (was 96124579)
+  ["examples/hillside-villa.arch", "5be352315cc22d7feb2844ab7e172e301731aa8ce5faf98afb73b5d87da1b871"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 96124579)
 
   ["examples/imports.arch", "606a46ebbf5997dbedf7745a2961556348755e6c6154d2f192d83e8b0cdf9fdb"],
 
@@ -672,8 +672,7 @@ const BASELINE: [string, string][] = [
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 2beccd58).
   ["test/fixtures/diff-circ-b.arch", "0f253ca2cebbdcf4979531f0acd71f41ec81ad570215047703451a55894e2fcf"],
 
-  // RM9.1013: a `sofa_l` is checked by the L it draws (was 93281daf).
-  ["test/fixtures/gaps/gaps.arch", "32786d9866609e39906509e4182608c0882cd9af1240fe181858862f3455775a"],
+  ["test/fixtures/gaps/gaps.arch", "93281daf468101bbb62e424fbe625a63dfbb28a3301ad0a5bf5dc6c7abf757ca"],
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 55031a19).
   ["test/fixtures/lock-before.arch", "588da5e4ad4327873f874eaf49cfab434e72074f02ed268170b8a03af83c5947"],

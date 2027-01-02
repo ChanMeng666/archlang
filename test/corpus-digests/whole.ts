@@ -64,8 +64,8 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.630: parallel jambs on curved doorways (was 9bbaecfa).
   ["7d5f2ea327c38fee28bc06e0145cd83b0649ababda879dae4cdd52b0f4904823", "examples/hexagon-pavilion.arch"],
 
-  // RM9.1013: a `sofa_l` is checked by the L it draws (was 3779f8e0). RM9.621: the wall-thickness figures leave the floor for one line of words (was 96602d89). RM9.299: dishwasher, dryer, fridge redrawn (was bc081e81). net room stamps and basis note (was 90afea4a); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 84ce07e0); SR7.73: lounger drawn along its length (was 55ff1b97); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6f3c8e38); SR7.1 (was afc3780b; chains stand off the building, not the ground); SR7.37 (was 9cc9775a; label mask); re-measured, see the header of test/import-module-lets.test.ts; PS2.11e, see the header of test/import-module-lets.test.ts; RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2); CV11-examples (was 846971b8): example source edited (hob landings added); Re-measured for the facade-probe fix (level 2's `dims auto` chains only), and again because the EXAMPLE changed (backlog D.2, its piano turned and moved): the same row, with the same digest body, as `test/while-byte-identity-baseline.ts`, whose header has the reasons.; re-measured, see the header of test/while-byte-identity-baseline.ts; PS2.11e, see the header of test/while-byte-identity-baseline.ts; RM1.4: 17 values on the grid
-  ["d104ed941a660a47577b2c549057d5740f916bbeb61ce6843d2aaac1101d3ca0", "examples/hillside-villa.arch"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words (was 96602d89). RM9.299: dishwasher, dryer, fridge redrawn (was bc081e81). net room stamps and basis note (was 90afea4a); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 84ce07e0); SR7.73: lounger drawn along its length (was 55ff1b97); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6f3c8e38); SR7.1 (was afc3780b; chains stand off the building, not the ground); SR7.37 (was 9cc9775a; label mask); re-measured, see the header of test/import-module-lets.test.ts; PS2.11e, see the header of test/import-module-lets.test.ts; RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2); CV11-examples (was 846971b8): example source edited (hob landings added); Re-measured for the facade-probe fix (level 2's `dims auto` chains only), and again because the EXAMPLE changed (backlog D.2, its piano turned and moved): the same row, with the same digest body, as `test/while-byte-identity-baseline.ts`, whose header has the reasons.; re-measured, see the header of test/while-byte-identity-baseline.ts; PS2.11e, see the header of test/while-byte-identity-baseline.ts; RM1.4: 17 values on the grid
+  ["3779f8e0c8f48c86907ac7e2f369972203530e64f42593fa3b9922b5e593d90f", "examples/hillside-villa.arch"],
 
   // net room stamps and basis note (was 5a91a382); CV11-examples (was 3aa7b2d5): example source edited (hob landings added)
   ["949341c0b02b21c01e40ff3974bc5209daeb71fb31802ffd63dec43f74ed9dfa", "examples/imports.arch"],
@@ -316,8 +316,8 @@ export const WHOLE = digestTable("WHOLE", [
   // net room stamps and basis note (was e52a2d0d)
   ["18c3cf510f585a3ad7a8187ad0510f3c98b87410b14e98d9d4dd35b04924eeb9", "test/fixtures/diff-circ-b.arch"],
 
-  // RM9.1013: a `sofa_l` is checked by the L it draws (was b42feceb). net room stamps and basis note (was 757e8cea); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 055a1379); SR7.37 (was 179bce35; label mask)
-  ["29588e9f7bba1e1b685ab9a873f6827fcb3508794c8e3380f1100e83c6174ae6", "test/fixtures/gaps/gaps.arch"],
+  // net room stamps and basis note (was 757e8cea); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 055a1379); SR7.37 (was 179bce35; label mask)
+  ["b42feceb3890f3743475638b1b0a182ba05e2542b722bf158ea7ad165530aa54", "test/fixtures/gaps/gaps.arch"],
 
   // net room stamps and basis note (was 23d883d8); new fixture (B1), see the header of test/import-module-lets.test.ts; new fixture (B1), see the header of test/while-byte-identity-baseline.ts
   ["d79c1bbb7cfba5015694247f6792edb60d2482538d410e45f15f17cb1218761f", "test/fixtures/lock-before.arch"],
@@ -922,21 +922,19 @@ export const WHOLE = digestTable("WHOLE", [
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:hidden-word-as-names]",
   ],
 
-  // RM9.1013: a `sofa_l` is checked by the L it draws (was d94f91a6). RM1.5b: a printed negative half rounds away from zero (was 4148c1d6)
+  // RM1.5b: a printed negative half rounds away from zero (was 4148c1d6)
   [
-    "8d6bd5acbe4c9d7fd1169faff07e2accbad0a2d7e1bbf6c0f8fc697ffc2ddb8e",
+    "d94f91a6ef8209e50f9aa8fab4153539716472caaad48e60a1112da26febf8cc",
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:mirror-macro]",
   ],
 
-  // RM9.1013: a `sofa_l` is checked by the L it draws (was 1ffaebad).
   [
-    "03a9ca46bfd81543b7be21df4a2d98050e9e5caa45c1fed6379ce5cf0b77c877",
+    "1ffaebadefaa8822cf0d694bce68a1d1fea5d1728a01a9f256536633da650a37",
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:mirror-on-the-next-line]",
   ],
 
-  // RM9.1013: a `sofa_l` is checked by the L it draws (was 56f97dfa).
   [
-    "e8f017d97d981915f27c15ca8149141d33badbdea06698dcd3ba2c64fc5e6be9",
+    "56f97dfa22b6cd4db3bf3447492d270e7f2316e37a32792214d7089de0055966",
     "table:gaps-plans#GAPS_INLINE_ROWS[inline:mirror-place]",
   ],
 

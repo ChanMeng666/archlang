@@ -58,8 +58,8 @@ export const LINING = digestTable("LINING", [
   // RM9.630: parallel jambs on curved doorways (was f9914556).
   ["fcdc103ebc5b0a81742aa553a8787b3dbf79f7156cfb6873ab28adef1ec5d214", "examples/hexagon-pavilion.arch"],
 
-  // RM9.1013: a `sofa_l` is checked by the L it draws (was be43ad72). RM9.621: the wall-thickness figures leave the floor for one line of words (was 6a32c0df). RM9.299: dishwasher, dryer, fridge redrawn (was 7852702a)
-  ["f34c4363a894c11e8352f59d73eabf5064fe5a6b70dc7ff1af25938804d5fcd2", "examples/hillside-villa.arch"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6a32c0df). RM9.299: dishwasher, dryer, fridge redrawn (was 7852702a)
+  ["be43ad72870c47c10c985109ca25b471ea27dffef8455bbe77552feb1faa542f", "examples/hillside-villa.arch"],
 
   ["482f8a845cc6d397ae64ea2dab999e03d0e9719eccfe4146bac65f71fc1524ce", "examples/imports.arch"],
 

@@ -96,8 +96,8 @@ const BASELINE: [string, string][] = [
   ["examples/hexagon-pavilion.arch", "5e915de2ef3397f5ad75d52338740846042bff7f28e37b62b10cc547cc99f72d"], // RM9.789: skip oblique approaches (was c164eaee). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2efefa7a). RM9.510: a free wall end stops on its last point (was d77b9df2). RM9.367: remove duplicate φ6000 (was 848edfc6)
 
   // RM9.299: dishwasher, dryer, fridge redrawn (was a1c3842c) — lint work on the new marks 14239 → 14231
-  // RM9.1013: a `sofa_l` is checked by the L it draws (was 91b369b5). RM9.621: the wall-thickness figures leave the floor for one line of words (was 0eec775a). RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 14231 to 17480, for the index's columns (was 742778c4)
-  ["examples/hillside-villa.arch", "24e48604154fa10175ac8e6b6ef664df9b641ec36e01f792154b8167b5bcf28d"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0eec775a). RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 14231 to 17480, for the index's columns (was 742778c4)
+  ["examples/hillside-villa.arch", "91b369b5c3238e17681928005dd1df075776980888978a317323d015458f3809"],
 
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 926 to 1157, for the index's columns (was 0d6e470b)
   ["examples/imports.arch", "0d2a0c75325dbcf30a42a0cacb581e5cdb46d2f8021687dec643a13bc86d5ebf"],

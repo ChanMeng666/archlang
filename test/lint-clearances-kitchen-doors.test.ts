@@ -731,11 +731,10 @@ suite("W_EXIT_APPROACH_BLOCKED: furniture in the clear floor inside an exterior 
       join(ROOT, "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/6-clinic.arch"),
       "utf8",
     );
-    // The 2400x900 L stands 500 mm off the wall's face, its back run 504 mm deep (0.56 x 900): 500 + 900 - 504.
     for (const opts of [{}, A11Y])
       expect(of(clinic, EA, opts).map((d) => d.message)).toEqual([
         expect.stringContaining(
-          '"sofa_l" stands 896 mm inside the exterior door into "Waiting / Reception" and leaves 600 mm',
+          '"sofa_l" stands 500 mm inside the exterior door into "Waiting / Reception" and leaves 600 mm',
         ),
       ]);
     const twin = readFileSync(join(ROOT, "test/defect-corpus/clearances/exit-approach-blocked.clean.arch"), "utf8");
