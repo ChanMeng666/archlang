@@ -435,6 +435,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   How high a door between two floors steps is not checked, and a stair still climbs the storey's height.
   [The room clause](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md#room),
   asked for and begun by luhtfiimanal in [#2693](https://github.com/ChanMeng666/archlang/issues/2693).
+  `W_FURNITURE_OVER_WINDOW`, `W_HOB_UNDER_WINDOW` and `W_BED_HEAD_AT_WINDOW` read the sill of a window between two
+  floors from the floor the piece stands on. `archlang diff`, `impact` and `--lock` take `floor_offset 0` and no
+  clause as the same floor, and report every other change of it.
 - `W_OVERALL_NOT_DIMENSIONED`, a new lint warning, says when `dims auto overall` or `dims auto all` leaves an overall
   dimension out because it cannot read where a curved outline ends. It was left out in silence. A `dim` of your own
   across the building ends the warning. A building whose walls are all arcs, which shows its radii instead, is not

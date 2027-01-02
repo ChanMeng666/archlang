@@ -59,8 +59,8 @@
     "rule": "bed-head-at-window",
     "file": "src/lint/rules/bed-head-at-window.ts",
     "operator": "omit-host",
-    "before": "const covered = windowBehindHead(head, w, high);",
-    "after": "const covered = w.host && w.host.a.x === w.host.b.x ? 0 : windowBehindHead(head, w, high);",
+    "before": "const covered = windowBehindHead(head, w, high, floor);",
+    "after": "const covered = w.host && w.host.a.x === w.host.b.x ? 0 : windowBehindHead(head, w, high, floor);",
     "test": "test/lint-bed-head-at-window.test.ts"
   },
   {

@@ -266,7 +266,13 @@ function boundaryChange(a: RWall | RRoom, b: RWall | RRoom): Change | undefined 
   // The same ring written another way (PS0.22) has other segments in order and is the same room.
   if (!shift && a.kind === "room" && b.kind === "room") {
     const [p, q] = [roomAsRewritten(a), roomAsRewritten(b)];
-    if (p !== a && q !== b && sameFingerprint(keyOf({ kind, poly: p.poly }), keyOf({ kind, poly: q.poly })))
+    if (
+      p.poly &&
+      q.poly &&
+      !p.circle &&
+      !q.circle &&
+      sameFingerprint(keyOf({ kind, poly: p.poly }), keyOf({ kind, poly: q.poly }))
+    )
       return undefined;
   }
   if (!shift) return { kind, change: "resized", detail: shapeDetail(before, after) };

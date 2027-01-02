@@ -13,7 +13,7 @@
 import type { ColumnPart } from "../analyze/column-parts.js";
 import { backEdgeOfDeg } from "../algebra/d4.js";
 import type { Point } from "../ast.js";
-import { DOOR_HEAD } from "../datum.js";
+import { atMicron, DOOR_HEAD } from "../datum.js";
 import { canonicalFixture } from "../elements/fixture-families.js";
 import { hasColumnBox } from "../plugin-shape.js";
 import { drawnHobPlate } from "../elements/furniture-frame.js";
@@ -44,6 +44,8 @@ import type { RColumn, RDoor, RFurniture, ROpening, RRoom, RStair, RWindow } fro
 import { type RVertical, verticalRect } from "../vertical.js";
 import type { LintContext } from "./context.js";
 import type { LintRuleset } from "./ruleset.js";
+import { floorOffsetOf } from "../floor-offset.js";
+import { sillAboveStorey } from "../opening-floor.js";
 import { approachGapMm, distPointToRect, shortfall, WALL_COLLISION_SLACK_MM } from "./measure.js";
 import { pairReads } from "./pair-steps.js";
 import { behindCloset, storedBehind } from "./reach-in-closet.js";
@@ -289,6 +291,33 @@ export function roomOf(f: RFurniture, ctx: Pick<LintContext, "rooms" | "roomRect
     }) ?? null
   );
 }
+
+/** The reads that find a piece's room among these, 0 where every room stands on the storey floor. */
+const OFF_FLOOR_READS = new WeakMap<readonly RRoom[], number>();
+
+/**
+ * The floor piece `f` stands on, in mm from the storey's: its room's `floor_offset`, 0 in no room. Two rooms with a
+ * window between them can stand on two floors, and its sill is as high as it is from the floor the piece is on.
+ * Reads the rooms, and has them paid for, only where one is off the storey floor.
+ */
+export function floorUnder(f: RFurniture, ctx: Pick<LintContext, "rooms" | "roomRects">, pay?: Pay): number {
+  let reads = OFF_FLOOR_READS.get(ctx.rooms);
+  if (reads === undefined) {
+    reads = ctx.rooms.some((r) => floorOffsetOf(r) !== 0) ? pairReads(roomReads(ctx.rooms)) : 0;
+    OFF_FLOOR_READS.set(ctx.rooms, reads);
+  }
+  if (reads === 0) return 0;
+  pay?.(reads);
+  const room = roomOf(f, ctx);
+  return room ? floorOffsetOf(room) : 0;
+}
+
+/** A look at each room and at each corner of its outline. */
+const roomReads = (rooms: readonly RRoom[]): number => rooms.reduce((n, r) => n + 2 + (r.poly?.length ?? 4), 0);
+
+/** The sill of `w` above a floor that stands `floor` mm from the storey's. Below 0 where that floor is the higher. */
+export const sillOver = (w: RWindow, floor: number): number =>
+  floor === 0 ? sillAboveStorey(w) : atMicron(sillAboveStorey(w) - floor);
 
 /** What {@link wcWorld} reads off a lint context. */
 export type WcWorldSource = Pick<LintContext, "wallSegs" | "doors" | "openings" | "columns">;
@@ -582,19 +611,22 @@ export interface WindowBand {
   c: Point;
   d: Point;
   n: Point;
+  /** Its sill above the floor of the piece it is read for ({@link sillOver}). */
+  sill: number;
 }
 
 /**
  * The windows a tall unit is judged against, as bands. A window with no host is
  * `W_WINDOW_OFF_WALL`'s; one whose sill is at or above a door head (2100 mm, `DOOR_HEAD`) is a
  * high window over full-height storage; one on a curved wall is not measured and `onCurved` is
- * told (the rule files the coverage skip).
+ * told (the rule files the coverage skip). `floor` is the one the unit stands on ({@link floorUnder}).
  */
-export function windowBands(windows: readonly RWindow[], onCurved: () => void = () => {}): WindowBand[] {
+export function windowBands(windows: readonly RWindow[], floor: number, onCurved: () => void = () => {}): WindowBand[] {
   const out: WindowBand[] = [];
   for (const w of windows) {
     const s = w.host;
-    if (s === null || w.sill >= DOOR_HEAD) continue;
+    const sill = sillOver(w, floor);
+    if (s === null || sill >= DOOR_HEAD) continue;
     if (s.arc) {
       onCurved();
       continue;
@@ -602,9 +634,26 @@ export function windowBands(windows: readonly RWindow[], onCurved: () => void = 
     const len = Math.hypot(s.b.x - s.a.x, s.b.y - s.a.y);
     if (len === 0) continue;
     const d = { x: (s.b.x - s.a.x) / len, y: (s.b.y - s.a.y) / len };
-    out.push({ w, c: w.at, d, n: { x: -d.y, y: d.x } });
+    out.push({ w, c: w.at, d, n: { x: -d.y, y: d.x }, sill });
   }
   return out;
+}
+
+/** {@link windowBands} for one piece after another, worked out again only where the next stands on another floor. */
+export function bandsByFloor(
+  ctx: Pick<LintContext, "rooms" | "roomRects" | "windows">,
+  pay?: Pay,
+  onCurved?: () => void,
+): (f: RFurniture) => readonly WindowBand[] {
+  let last: { floor: number; bands: WindowBand[] } | undefined;
+  return (f) => {
+    const floor = floorUnder(f, ctx, pay);
+    if (last?.floor !== floor) {
+      if (last) pay?.(ctx.windows.length);
+      last = { floor, bands: windowBands(ctx.windows, floor, onCurved) };
+    }
+    return last.bands;
+  };
 }
 
 /** How a footprint covers a window: the length of the span it stands in front of, and the
@@ -737,10 +786,10 @@ export function bedHead(category: string, rect: BBox, rotate: number | undefined
 const BED_HEAD_JAMB_ALLOWANCE_MM = 100;
 
 /** Millimetres of the head against the opening, or zero within the allowance.
- *  Only straight hosts parallel to the head are measured. */
-export function windowBehindHead(head: Strip, w: RWindow, high: number): number {
+ *  Only straight hosts parallel to the head are measured. The bed stands on `floor` ({@link floorUnder}). */
+export function windowBehindHead(head: Strip, w: RWindow, high: number, floor: number): number {
   const s = w.host;
-  if (!s || s.category !== "exterior" || s.arc || w.sill >= high) return 0;
+  if (!s || s.category !== "exterior" || s.arc || sillOver(w, floor) >= high) return 0;
   const along = head.u.x === 0 ? "x" : "y";
   const across = head.u.x === 0 ? "y" : "x";
   if (s.a[across] !== s.b[across]) return 0;
@@ -759,8 +808,18 @@ export function windowBehindHead(head: Strip, w: RWindow, high: number): number 
   return overlap > BED_HEAD_JAMB_ALLOWANCE_MM + roundoff ? overlap : 0;
 }
 
-/** Does this window reach the floor? `sill 0` can only be authored: the default is 900 mm. */
-export const isFloorLength = (w: RWindow): boolean => w.sill === 0;
+/** Does this window reach the floor the piece stands on, or go below it? On a storey whose rooms all stand on its
+ *  floor that is `sill 0`, which can only be authored: the default is 900 mm. */
+export const isFloorLength = (b: Pick<WindowBand, "sill">): boolean => b.sill <= 0;
+
+/** Does some window of the storey, on a curved wall or not, reach the floor a piece stands on ({@link isFloorLength})? */
+export function floorLengthFor(
+  ctx: Pick<LintContext, "rooms" | "roomRects" | "windows">,
+  pay?: Pay,
+): (f: RFurniture) => boolean {
+  const lowest = minOf(ctx.windows.map(sillAboveStorey));
+  return (f) => lowest <= floorUnder(f, ctx, pay);
+}
 
 /**
  * A piece the floor-length arm of `W_FURNITURE_OVER_WINDOW` reads. The catalogue holds no heights
@@ -860,17 +919,20 @@ export function clearancesClear(
     }
   }
   const tol = ctx.rules.fixtureWallTolMm;
-  if (isTallUnit(category)) {
+  const [tall, low] = [isTallUnit(category), isLowUnit(category)];
+  const floor = ctx.windows.length > 0 && (tall || low || hob !== null) ? floorUnder(probe, ctx, pay) : 0;
+  if (tall) {
     pay?.(ctx.windows.length);
-    if (windowBands(ctx.windows).some((b) => windowCover(b, fr, tol) !== null)) return false;
+    if (windowBands(ctx.windows, floor).some((b) => windowCover(b, fr, tol) !== null)) return false;
   }
   if (hob !== null) {
     pay?.(ctx.windows.length);
-    if (windowBands(ctx.windows).some((b) => pieceHobCover(b, probe, tol) !== null)) return false;
+    if (windowBands(ctx.windows, floor).some((b) => pieceHobCover(b, probe, tol) !== null)) return false;
   }
-  if (isLowUnit(category)) {
+  if (low) {
     pay?.(ctx.windows.length);
-    if (windowBands(ctx.windows.filter(isFloorLength)).some((b) => lowUnitCover(b, fr, tol) !== null)) return false;
+    if (windowBands(ctx.windows, floor).some((b) => isFloorLength(b) && lowUnitCover(b, fr, tol) !== null))
+      return false;
   }
   // The hob-to-fridge gap (PS2.11e), both ways: a hob with a tall unit inside its landing, and a
   // tall unit standing inside a hob's.

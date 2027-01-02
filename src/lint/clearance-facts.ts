@@ -46,6 +46,8 @@ import {
   hobNearHost,
   hobRect,
   hobSideGap,
+  bandsByFloor,
+  floorLengthFor,
   isFloorLength,
   isLowUnit,
   isServiceCounter,
@@ -55,7 +57,6 @@ import {
   pieceHobCover,
   roomOf,
   wcWorld,
-  windowBands,
   windowCover,
 } from "./clearance-measure.js";
 import { buildLintContext, type LintContext, type LintRule } from "./context.js";
@@ -306,13 +307,13 @@ function coverFact(w: { id: string; width: number }, c: { covered: number; acros
 function tallUnitFacts(ctx: LintContext): TallUnitFact[] {
   const tall = ctx.furniture.filter((f) => isTallUnit(f.category));
   if (tall.length === 0) return [];
-  const bands = windowBands(ctx.windows);
+  const bandsFor = bandsByFloor(ctx);
   const tol = ctx.rules.fixtureWallTolMm;
   return tall.map((f) => ({
     id: f.id,
     category: f.category,
     ...roomKey(f, ctx),
-    windows: bands.flatMap((b) => {
+    windows: bandsFor(f).flatMap((b) => {
       const c = windowCover(b, footprintOf(f), tol, takeOutline(ctx));
       return c === null ? [] : [coverFact(b.w, c)];
     }),
@@ -320,12 +321,13 @@ function tallUnitFacts(ctx: LintContext): TallUnitFact[] {
 }
 
 function lowUnitFacts(ctx: LintContext): LowUnitFact[] {
-  const bands = windowBands(ctx.windows.filter(isFloorLength));
-  if (bands.length === 0) return [];
+  const reached = floorLengthFor(ctx);
+  const bandsFor = bandsByFloor(ctx);
   const tol = ctx.rules.fixtureWallTolMm;
   return ctx.furniture.flatMap((f) => {
-    if (!isLowUnit(f.category)) return [];
-    const windows = bands.flatMap((b) => {
+    if (!isLowUnit(f.category) || !reached(f)) return [];
+    const windows = bandsFor(f).flatMap((b) => {
+      if (!isFloorLength(b)) return [];
       const c = lowUnitCover(b, footprintOf(f), tol, takeOutline(ctx));
       return c === null ? [] : [coverFact(b.w, c)];
     });
@@ -336,7 +338,7 @@ function lowUnitFacts(ctx: LintContext): LowUnitFact[] {
 function hobFacts(ctx: LintContext): HobFact[] {
   const hobs = ctx.furniture.filter(cooksOn);
   if (hobs.length === 0) return [];
-  const bands = windowBands(ctx.windows);
+  const bandsFor = bandsByFloor(ctx);
   const tol = ctx.rules.fixtureWallTolMm;
   const landing = ctx.rules.hobLandingMm;
   const tall = ctx.furniture.filter((f) => isTallUnit(f.category));
@@ -348,7 +350,7 @@ function hobFacts(ctx: LintContext): HobFact[] {
       id: f.id,
       category: f.category,
       ...roomKey(f, ctx),
-      windows: bands.flatMap((b) => {
+      windows: bandsFor(f).flatMap((b) => {
         const c = windowCover(b, r, tol, takeOutline(ctx), "hob");
         if (c === null) return [];
         const near = "w" in body ? hobNearHost(b, body) : c.nearest!;
