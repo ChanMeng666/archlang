@@ -53,6 +53,7 @@ export const ANSWERS_AT_LEAST: Readonly<Record<string, number>> = {
   buildInputGraph: 13,
   doorSwing: 18,
   doorLeaves: 18,
+  openingFrame: 18,
   hatchOf: 7,
   hatchKey: 7,
   instanceTransform: 1,

@@ -179,7 +179,11 @@ export const READERS: Readonly<Record<string, Reader>> = {
     })),
   doorSwing: (s) => ofKind(s, "door").map((d) => core.doorSwing(d)),
   doorLeaves: (s) => ofKind(s, "door").map((d) => core.doorLeaves(d)),
-  openingFrame: (s) => [...ofKind(s, "door"), ...ofKind(s, "window")].map((e) => core.openingFrame(e)),
+  // No row writes `reveal` or `frame`: read each opening as it is, then with a frame on the middle of its wall.
+  openingFrame: (s) =>
+    [...ofKind(s, "door"), ...ofKind(s, "window")].flatMap((e) =>
+      [e, { ...e, _reveal: { frame: e.width, off: 0 } }].flatMap((o) => core.openingFrame(o) ?? []),
+    ),
   hatchOf: (s) => ofKind(s, "wall").map((w) => core.hatchKey(core.hatchOf(w))),
   hatchKey: (s) => ofKind(s, "wall").map((w) => core.hatchKey(core.hatchOf(w))),
   planCenterOfRooms: (s) =>
