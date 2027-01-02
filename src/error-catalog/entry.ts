@@ -57,6 +57,8 @@ export const elementField = /* @__NO_SIDE_EFFECTS__ */ (meaning: string): Catalo
   type: "element",
   meaning,
 });
+/** Which side was measured, for an entry's `values`. */
+export const sideField = /* @__NO_SIDE_EFFECTS__ */ (meaning: string): CatalogValueField => ({ type: "side", meaning });
 /** `field`, absent from some of the code's diagnostics. */
 export const sometimes = /* @__NO_SIDE_EFFECTS__ */ (field: CatalogValueField): CatalogValueField => ({
   ...field,

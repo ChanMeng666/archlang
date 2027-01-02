@@ -292,7 +292,8 @@ export const furnClearDeclared: LintRule = {
           ],
         };
         const other = obstacleCited(ir.walls, m.by);
-        out.push(citeValues(found, { subject: f, measured: available, limit: required, residual: short, other }));
+        const side = zone === "front" ? undefined : m.edge === ownSideEdge(f, "left") ? "left" : "right";
+        out.push(citeValues(found, { subject: f, measured: available, limit: required, residual: short, side, other }));
       }
       let worst: (CornerMeasure & { corner: ClearCorner }) | undefined;
       for (const corner of clearCorners(f)) {
@@ -334,7 +335,7 @@ export const furnClearDeclared: LintRule = {
           message: `The ${pieceName(f)}${inRoomPhrase(f, ctx)} needs the ${side} by ${ahead} mm corner between its front and its ${corner.side} clear, but ${o.prose} is ${overlap} mm inside it.`,
           hints: [`${hint}, or drop \`clear corners\` on "${f.id}" if that corner may be used.`],
         };
-        out.push(citeValues(found, { subject: f, overlap, other: obstacleCited(ir.walls, by) }));
+        out.push(citeValues(found, { subject: f, overlap, side: corner.side, other: obstacleCited(ir.walls, by) }));
       }
     }
     for (const stop of allowance.refused) ctx.skip(stop === "budget" ? "front-budget" : stop);

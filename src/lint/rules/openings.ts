@@ -119,7 +119,7 @@ import { toMatrix } from "../../algebra/d4.js";
 import { jambText } from "../../opening-measure.js";
 import { relationalClause } from "../relational-clause.js";
 import { cite } from "../rule-ref.js";
-import { citeValues, type Reading, wallOf } from "../values-ref.js";
+import { citeValues, OPEN_BOUNDARY, type Reading, wallOf } from "../values-ref.js";
 import { FREE_PAIR_STEPS, pairAllowance, storeyAllowance, type StoreyAllowance } from "../storey-allowance.js";
 import { pairReads } from "../pair-steps.js";
 import {
@@ -406,9 +406,6 @@ const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** `half of` / `all of` / `0.75 ×` — the thickness limb's ratio, as prose. */
 const ratioWords = (r: number): string => (r === 0.5 ? "half" : r === 1 ? "all of" : `${r} ×`);
-
-/** One sentence per distinct fact, in order (two walls on one line read the same). */
-const distinct = (xs: readonly string[]): string[] => xs.filter((x, i) => xs.indexOf(x) === i);
 
 // ─── the move search ───────────────────────────────────────────────────────────────────
 
@@ -1146,6 +1143,16 @@ export const openingAtJunction: LintRule = {
       const facts: string[] = [];
       const needs = inside.length > 0 ? undefined : mm(need);
       const readings: Reading[] = [];
+      const said = new Set<string>();
+      /** Adds a fact with its figures. Two walls that meet this one on a line read alike, and are said once. */
+      const say = (fact: string, reading: Reading): boolean => {
+        if (said.has(fact)) return false;
+        said.add(fact);
+        facts.push(fact);
+        readings.push(reading);
+        return true;
+      };
+      const met = (j: Junction) => (j.boundary ? OPEN_BOUNDARY : wallOf(ctx.ir.walls, j.wall));
       let [worst, most] = [0, -Infinity];
       for (const j of inside) {
         const { scale, shift } = junctionMeasure(o, j);
@@ -1155,13 +1162,10 @@ export const openingAtJunction: LintRule = {
         const hi = Math.min(j.hi + halfWall, o.hi + doorShift);
         const length = (hi - lo) * scale;
         const overlap = mm(length);
-        if (length > most) [worst, most] = [readings.length, length];
-        readings.push({ overlap, other: wallOf(ctx.ir.walls, j.wall) });
-        facts.push(
-          j.boundary
-            ? `${openBoundaryPhrase(j.wall)}${freeEndOf(j) && `${freeEndOf(j)},`} lies inside its span (${span}; it is measured over ${runSpan(o.seg, j.lo, j.hi)}, ${overlap} mm of the opening)`
-            : `${wallPhrase(j.wall)} stands inside its span (${span}; that wall occupies ${runSpan(o.seg, j.lo, j.hi)}, ${overlap} mm of the opening)`,
-        );
+        const fact = j.boundary
+          ? `${openBoundaryPhrase(j.wall)}${freeEndOf(j) && `${freeEndOf(j)},`} lies inside its span (${span}; it is measured over ${runSpan(o.seg, j.lo, j.hi)}, ${overlap} mm of the opening)`
+          : `${wallPhrase(j.wall)} stands inside its span (${span}; that wall occupies ${runSpan(o.seg, j.lo, j.hi)}, ${overlap} mm of the opening)`;
+        if (say(fact, { overlap, other: met(j) }) && length > most) [worst, most] = [readings.length - 1, length];
       }
       for (const [side, at] of [
         [left, o.lo],
@@ -1173,10 +1177,10 @@ export const openingAtJunction: LintRule = {
         const measured = mm(side.nib);
         // Nothing stands inside: the shorter nib decides.
         if (needs !== undefined && side === right && left && right.nib < left.nib) worst = readings.length;
-        readings.push({ measured, limit: needs, other: wallOf(ctx.ir.walls, j.wall) });
-        const met = j.boundary ? `edge of ${openBoundaryPhrase(j.wall)}` : `face of ${wallPhrase(j.wall)}`;
-        facts.push(
-          `its jamb at ${runCoord(o.seg, at)} is ${measured} mm from the ${met} (at ${runCoord(o.seg, face)})${freeEndOf(j)}`,
+        const from = j.boundary ? `edge of ${openBoundaryPhrase(j.wall)}` : `face of ${wallPhrase(j.wall)}`;
+        say(
+          `its jamb at ${runCoord(o.seg, at)} is ${measured} mm from the ${from} (at ${runCoord(o.seg, face)})${freeEndOf(j)}`,
+          { measured, limit: needs, other: met(j) },
         );
       }
       const reason =
@@ -1198,7 +1202,7 @@ export const openingAtJunction: LintRule = {
         severity: "warning",
         code: "W_OPENING_AT_JUNCTION",
         ...ctx.at(o.el),
-        message: `${cap(name)} ${allFree ? "stands at a free end of its wall" : "meets a wall junction"} — ${distinct(facts).join("; ")}. ${reason}`,
+        message: `${cap(name)} ${allFree ? "stands at a free end of its wall" : "meets a wall junction"} — ${facts.join("; ")}. ${reason}`,
         hints: [
           ...(corner
             ? ["A window run to a corner stays at it: make it narrower, or move the wall that meets it."]
@@ -1869,10 +1873,11 @@ export const connectorAmbiguous: LintRule = {
       for (const i of [0, 1] as const) {
         const f = faces[i];
         const nm = sideName(i);
+        const side = isOuter(i) ? "outer" : isOuter(i === 0 ? 1 : 0) ? "inner" : i === 0 ? "one" : "other";
         if (f.cover.length > 1) {
           const spans = f.cover.map((x) => {
             const measured = mm(x.mm);
-            readings.push({ measured, other: { kind: "room", id: x.id, among: ctx.rooms } });
+            readings.push({ measured, side, other: { kind: "room", id: x.id, among: ctx.rooms } });
             return `${label(x.id)} (${measured} mm)`;
           });
           sides.push(`${nm} spans ${spans.join(" and ")}`);

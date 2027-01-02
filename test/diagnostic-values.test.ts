@@ -9,6 +9,7 @@
  */
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
+import ts from "typescript";
 import { describe as suite, expect, it } from "vitest";
 import {
   codeActions,
@@ -24,9 +25,10 @@ import {
   lint,
   lintReport,
 } from "../src/index.js";
-import { MAX_READINGS, MAX_VALUE_ID } from "../src/lint/values-ref.js";
+import { citeValues, MAX_READINGS, MAX_VALUE_ID } from "../src/lint/values-ref.js";
+import { NIB, NIB_HOSTS, NIB_PLACED } from "./tables/open-crossing-plans.js";
 
-type Figures = Omit<DiagnosticReadingJson, "other">;
+type Figures = Omit<DiagnosticReadingJson, "other" | "side">;
 type Stated = Figures & { readings?: Figures[] };
 const N = String.raw`(\d+(?:\.\d+)?) mm`;
 const FIELD = { measured: "measured_mm", limit: "limit_mm", residual: "residual_mm", overlap: "overlap_mm" } as const;
@@ -40,6 +42,9 @@ function figures(message: string, pattern: string, ...names: Name[]): Figures | 
 const first = (...xs: (Stated | null)[]): Stated => xs.find((x) => x !== null) ?? {};
 const clear = (m: string) =>
   first(figures(m, `needs ${N} .*leaves ${N} \\(${N} short\\)`, "limit", "measured", "residual"));
+/** An island's stools, whose sentence states no shortfall (#2825). */
+const behind = (m: string) =>
+  first(figures(m, `leaves ${N} behind the stools\\. You asked for ${N}`, "measured", "limit"), clear(m));
 const head = (m: string) =>
   first(
     figures(m, `head is at ${N}.* down to ${N} .*\\(${N} too high\\)`, "measured", "limit", "residual"),
@@ -62,16 +67,18 @@ const SENTENCES: Record<string, (message: string) => Stated> = {
   W_HOB_NO_LANDING: (m) => {
     const has = new RegExp(`has ${N} of worktop on one side and ${N} on the other`).exec(m)!;
     const both = new RegExp(`needs ${N} of counter abutting one side and ${N} the other`).exec(m);
+    const each = new RegExp(`needs ${N} of counter abutting each side`).exec(m);
+    const limits = both ? [both[1], both[2]] : each ? [each[1], each[1]] : [];
     const readings = [0, 1].map((i) => ({
       measured_mm: Number(has[i + 1]),
-      ...(both ? { limit_mm: Number(both[i + 1]) } : {}),
+      ...(limits[i] === undefined ? {} : { limit_mm: Number(limits[i]) }),
     }));
     // The lesser figure decides when the shorter side misses it, and the greater otherwise.
     const lesser = readings[0]!.measured_mm < (readings[0]!.limit_mm ?? 0);
     return { ...readings[lesser ? 0 : 1], readings };
   },
   W_FURN_CLEARANCE: clear,
-  W_FURN_CLEAR_FRONT: clear,
+  W_FURN_CLEAR_FRONT: behind,
   W_FURN_CLEAR_SIDES: (m) => first(figures(m, `is ${N} inside it`, "overlap"), clear(m)),
   W_OPENING_LONGER_THAN_WALL: (m) => first(figures(m, `is ${N} wide, longer than its ${N} host`, "measured", "limit")),
   W_OPENING_AT_JUNCTION: (m) => {
@@ -110,7 +117,15 @@ function figuresOf({ readings, ...v }: DiagnosticValuesJson | Stated): Stated {
 function fieldsOf(v: DiagnosticValuesJson): Map<string, string> {
   const out = new Map<string, string>();
   const typeOf = (k: string): string =>
-    k === "readings" ? "list" : k === "readings_omitted" ? "count" : k.endsWith("_mm") ? "mm" : "element";
+    k === "readings"
+      ? "list"
+      : k === "readings_omitted"
+        ? "count"
+        : k === "side"
+          ? "side"
+          : k.endsWith("_mm")
+            ? "mm"
+            : "element";
   for (const k of Object.keys(v)) out.set(k, typeOf(k));
   for (const r of v.readings ?? []) for (const k of Object.keys(r)) out.set(`readings[].${k}`, typeOf(k));
   return out;
@@ -276,19 +291,69 @@ suite("a field is the sentence's own figure", () => {
         if (k === "readings_omitted") continue; // Its own test, below.
         const n = seen.get(code)!.filter((has) => has.has(k)).length;
         expect(n, `${code}.${k} is never carried`).toBeGreaterThan(0);
-        // A ruleset with no landing figure, and an ambiguous point with no spans, need plans of their own.
-        const own = code === "W_HOB_NO_LANDING" || code === "W_CONNECTOR_AMBIGUOUS";
+        // A ruleset with no landing figure, and an ambiguous point with no spans, need plans of their own. The
+        // shortfall in front of a piece is the sentence's to state or not, and every sentence here states it.
+        const own =
+          code === "W_HOB_NO_LANDING" ||
+          code === "W_CONNECTOR_AMBIGUOUS" ||
+          (code === "W_FURN_CLEAR_FRONT" && k === "residual_mm");
         if (f.optional && !own) expect(n, `${code}.${k} is always carried`).toBeLessThan(seen.get(code)!.length);
       }
   });
 
-  it("a ruleset with one landing figure: the other side's reading has no limit", () => {
+  it("a ruleset with the lesser landing figure alone asks it of each side, and both readings hold it", () => {
     const src = wrapped("W_HOB_NO_LANDING");
     const [d] = lint(src, { ruleset: { hobLandingLongMm: null } }).filter((x) => x.code === "W_HOB_NO_LANDING");
-    const v = diagnosticValues(d!)!;
-    expect(v.readings!.map((r) => "limit_mm" in r)).toEqual([true, false]);
-    expect(d!.message).toContain(`${v.limit_mm} mm`);
-    expect(v.measured_mm).toBe(v.readings![0]!.measured_mm);
+    expect(d!.message).toContain("needs 305 mm of counter abutting each side");
+    check(d!);
+    expect(diagnosticValues(d!)!.readings!.map((r) => r.limit_mm)).toEqual([305, 305]);
+  });
+
+  it("a ruleset with the greater landing figure alone asks it of one side, the longer", () => {
+    const src = wrapped("W_HOB_NO_LANDING");
+    const [d] = lint(src, { ruleset: { hobLandingMm: null } }).filter((x) => x.code === "W_HOB_NO_LANDING");
+    expect(d!.message).toContain("needs 381 mm of counter abutting one side to land");
+    expect(diagnosticValues(d!)!).toMatchObject({
+      limit_mm: 381,
+      readings: [{ measured_mm: 0 }, { measured_mm: 0, limit_mm: 381 }],
+    });
+    expect(diagnosticValues(d!)!.readings![0]).not.toHaveProperty("limit_mm");
+  });
+
+  it("two walls that meet the host on one line are said once, and read once", () => {
+    const src = (second: string) =>
+      plan(`wall id=m partition thickness 100 { (0,3000) (8000,3000) }
+  wall id=u partition thickness 100 { (4000,0) (4000,3000) }
+  ${second}
+  door id=d on m at 4000 width 900`);
+    for (const both of ["wall id=v partition thickness 100 { (4000,6000) (4000,3000) }", ""]) {
+      const v = one(src(both), "W_OPENING_AT_JUNCTION");
+      expect(v).toMatchObject({ overlap_mm: 100, other: { kind: "wall", id: "u" } });
+      expect(v).not.toHaveProperty("readings");
+    }
+  });
+
+  it("a door on a stair landing is measured from the floor, and its limit is no `head` to write", () => {
+    // The stair and the roof of `door-landing-checks.test.ts`: the landing stands 1084.615 mm up.
+    const src = `plan "F" {
+  units mm
+  height 2350
+  wall id=n exterior thickness 300 { (6850,150) (12150,150) (12150,6450) (6850,6450) close }
+  room id=r at (7000,300) size 5000x6000
+  stair id=st6 dir up width 1000 {
+    flight at (8300,2000) size 1000x1300
+    landing at (8300,300) size 2260x1700
+    flight at (9560,2000) size 1000x1560
+  }
+  door id=front at (9430,150) width 1010 wall n on st6.landing swing inward head 2010
+  roof overhang 300 ridge x pitch 30 eaves 3000
+}`;
+    const v = one(src, "W_OPENING_ABOVE_ROOF");
+    expect(v).toMatchObject({ measured_mm: 3095, limit_mm: 3000, residual_mm: 95 });
+    expect(found(src, "W_OPENING_ABOVE_ROOF")[0]!.hints![0]).toContain("Write `head 1915` or less");
+    const { measured_mm, limit_mm } = ERROR_CATALOG.W_OPENING_ABOVE_ROOF!.values!;
+    expect(measured_mm!.meaning).toContain("on a stair landing the height of the landing too");
+    expect(limit_mm!.meaning).toContain("Not a value to write as `head`");
   });
 
   it("over the clearance and opening plans of the defect corpus", { timeout: 60_000 }, () => {
@@ -347,6 +412,75 @@ suite("which elements a diagnostic names", () => {
       const v = diagnosticValues(d!)!;
       expect([v.subject, v.other]).toContainEqual(expect.objectContaining({ kind: "opening", authored }));
     }
+  });
+
+  it("says which side: the piece's own left and right however it is turned, and the doorway's sides", () => {
+    const bed = (turn: string) =>
+      plan(`component k() {
+    furniture bed id=b at (0,0) size 1500x2000 clear sides 500
+    furniture wardrobe id=w at (1700,0) size 600x1800
+  }
+  place k() as a at (5000,5000) ${turn}`);
+    const sides = ["", "rotate 90", "rotate 180", "rotate 270", "mirror x", "mirror y"].map((turn) => {
+      const v = one(bed(turn), "W_FURN_CLEAR_SIDES");
+      expect(v.measured_mm, turn).toBe(200);
+      return v.side;
+    });
+    expect(new Set(sides.slice(0, 4))).toEqual(new Set([sides[0]]));
+    const named = (side: string) =>
+      lint(bed("").replace("clear sides", `clear ${side}`)).some((d) => d.code === "W_FURN_CLEAR_SIDES");
+    expect([named("left"), named("right")]).toEqual([sides[0] === "left", sides[0] === "right"]);
+    const v = diagnosticValues(
+      found(`plan "P" { units mm\n${ERROR_CATALOG.W_CONNECTOR_AMBIGUOUS!.example}\n}`, "W_CONNECTOR_AMBIGUOUS")[0]!,
+    )!;
+    expect(v.readings!.map((r) => r.side)).toEqual(["inner", "inner"]);
+    const inner = plan(`wall id=m partition thickness 100 { (0,3000) (8000,3000) }
+  room id=a at (0,0) size 4000x3000
+  room id=b at (4000,0) size 4000x3000
+  room id=c at (0,3000) size 4000x3000
+  room id=e at (4000,3000) size 4000x3000
+  door id=d on m at 4000 width 900`);
+    for (const d of found(inner, "W_CONNECTOR_AMBIGUOUS"))
+      expect(diagnosticValues(d)!.readings!.map((r) => r.side)).toEqual(["one", "one", "other", "other"]);
+  });
+
+  it("tells a door's swing from the door, and an open boundary from a wall", () => {
+    const swing = plan(`${SHELL}
+  door id=d at (2000,0) width 900 wall s hinge left swing in
+  furniture wardrobe id=w at (1500,1200) size 1200x600 rotate 180 clear front 600`);
+    expect(one(swing, "W_FURN_CLEAR_FRONT").other).toEqual({ kind: "door", id: "d", authored: true, part: "swing" });
+    const ds = [NIB_PLACED, ...Object.values(NIB), ...Object.values(NIB_HOSTS)].flatMap((src) =>
+      lint(src).filter((d) => d.code === "W_OPENING_AT_JUNCTION" && /open boundary/.test(d.message)),
+    );
+    expect(ds.length).toBeGreaterThan(0);
+    for (const d of ds) {
+      check(d);
+      const v = diagnosticValues(d)!;
+      const others = (v.readings ?? [v]).map((r) => r.other);
+      expect(others).toContainEqual({ kind: "open-boundary", authored: false });
+    }
+  });
+
+  it("names a stool an island's `seating` places as a stool of the island (#2825)", () => {
+    const island = { kind: "furniture", id: "isl", _idAuthored: true };
+    const stool = { kind: "furniture", id: "isl", _seat: { of: island } };
+    const d: Diagnostic = { severity: "warning", code: "W_FURN_CLEARANCE", message: "m" };
+    citeValues(d, { subject: island, other: stool });
+    expect(diagnosticValues(d)).toEqual({
+      subject: { kind: "furniture", id: "isl", authored: true },
+      other: { kind: "furniture", id: "isl", authored: true, part: "stool" },
+    });
+  });
+
+  it("a figure rounded up to its limit still comes from a limit missed", () => {
+    const src = `plan "P" {
+  units mm
+  grid 0
+  ${SHELL}
+  wall id=p partition thickness 100 { (3000,0) (3000,5000) }
+  door id=d at (3599.6,0) width 900 wall s
+}`;
+    expect(one(src, "W_OPENING_AT_JUNCTION")).toMatchObject({ measured_mm: 100, limit_mm: 100 });
   });
 
   it("an id is the one `describe()` lists: in instances placed twice, mirrored and turned, on each level", () => {
@@ -442,5 +576,75 @@ suite("beside the diagnostic, never on it", () => {
     const values = { subject: { kind: "furniture", id: "pan", authored: true } };
     expect(codeActions(SRC, range, [d])[0]!.diagnostic).not.toHaveProperty("values");
     expect(codeActions(SRC, range, [d], { values: () => values })[0]!.diagnostic.values).toEqual(values);
+  });
+});
+
+suite("no site raises a declaring code without its figures", () => {
+  /** The object literals in `file` whose `code` is one that declares fields, and whether each is handed to `citeValues`. */
+  function sites(name: string, text: string): { at: string; cited: boolean }[] {
+    const file = ts.createSourceFile(name, text, ts.ScriptTarget.Latest, true);
+    const out: { at: string; cited: boolean }[] = [];
+    const called = (n: ts.Node): n is ts.CallExpression =>
+      ts.isCallExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "citeValues";
+    /** The node is an argument of the call, or the variable it is given to is, in the same block or one inside it. */
+    const cited = (n: ts.Node): boolean => {
+      for (let up = n; up.parent; up = up.parent) {
+        if (called(up.parent) && up.parent.arguments[0] === up) return true;
+        if (ts.isVariableDeclaration(up.parent) && ts.isIdentifier(up.parent.name)) {
+          const own = up.parent.name.text;
+          let hit = false;
+          const look = (x: ts.Node): void => {
+            const arg = called(x) ? x.arguments[0] : undefined;
+            if (arg && ts.isIdentifier(arg) && arg.text === own) hit = true;
+            ts.forEachChild(x, look);
+          };
+          look(up.parent.parent.parent.parent);
+          return hit;
+        }
+      }
+      return false;
+    };
+    const walk = (n: ts.Node): void => {
+      if (ts.isPropertyAssignment(n) && n.name.getText(file) === "code") {
+        const line = file.getLineAndCharacterOfPosition(n.getStart(file)).line + 1;
+        const code = ts.isAsExpression(n.initializer) ? n.initializer.expression : n.initializer;
+        // A code that is not written out could be any code, so it may not be one here.
+        if (!ts.isStringLiteral(code)) out.push({ at: `${name}:${line} (not a literal)`, cited: false });
+        else if (SENTENCES[code.text]) out.push({ at: `${name}:${line} ${code.text}`, cited: cited(n) });
+      }
+      ts.forEachChild(n, walk);
+    };
+    walk(file);
+    return out;
+  }
+
+  it("in every rule, whether or not a plan here reaches it", () => {
+    const dir = "src/lint/rules";
+    const all = readdirSync(dir).flatMap((f) => sites(f, readFileSync(`${dir}/${f}`, "utf8")));
+    expect(all.filter((s) => !s.cited).map((s) => s.at)).toEqual([]);
+    // Every declaring code is raised at a site this read.
+    for (const code of CODES)
+      expect(
+        all.some((s) => s.at.endsWith(code)),
+        code,
+      ).toBe(true);
+  });
+
+  it("the reader sees a site without them, in a spread and after a cited one", () => {
+    const one = `{ severity: "warning", code: "W_WC_SIDE_CLEARANCE", message: "" }`;
+    const read = (text: string) => sites("x.ts", text).map((s) => s.cited);
+    expect(read(`function f() { const a: D = ${one}; out.push(citeValues(a, v)); out.push(${one}); }`)).toEqual([
+      true,
+      false,
+    ]);
+    expect(read(`out.push({ ...(x ? { code: "W_FURN_CLEAR_FRONT" } : { code: "W_FURN_CLEAR_SIDES" }) });`)).toEqual([
+      false,
+      false,
+    ]);
+    expect(read(`out.push(citeValues(cite(r, "k", ${one}), v));`)).toEqual([true]);
+    expect(read(`function f() { { const a = ${one}; out.push(a); } { const a = ${one}; citeValues(a, v); } }`)).toEqual(
+      [false, true],
+    );
+    expect(read(`out.push({ code: CODE });`)).toEqual([false]);
   });
 });

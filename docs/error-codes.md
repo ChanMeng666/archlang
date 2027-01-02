@@ -23,7 +23,10 @@ Some `lint()` warnings also carry the figures of their sentence as `values`. A c
 lists its fields below. `mm` is a number as the sentence rounds it, `element` is
 `{ kind, id, authored }`. With `authored: false` the compiler assigned the id, so do not edit by it:
 it can change when a statement is inserted. A field marked optional is absent when the sentence
-does not state it. Field names and types are only ever added.
+does not state it. Field names and types are only ever added. Because the numbers are rounded, a
+measured one can equal its limit (99.6 mm is printed as 100): the warning itself says the limit is
+missed, and comparing the two does not. `part` marks a part of an element: `swing`, the floor a
+door's leaf opens over, or `stool`, a stool of the island whose id it has. `side` is a word, not a number.
 
 | Code | Severity | Summary |
 | --- | --- | --- |
@@ -4608,6 +4611,7 @@ level 1 height 3000 clear 2700 { }
 | `subject` | element | the door or opening |
 | `readings` | list, optional | each room a side spans together with another, first one side, then the other, in the order of the sentence, at most 16 |
 | `readings[].measured_mm` | mm | how much of that side the room takes |
+| `readings[].side` | side | the side of the doorway: `inner` or `outer`, or `one` and `other` where neither is outside |
 | `readings[].other` | element | the room |
 | `readings_omitted` | count, optional | how many entries `readings` leaves out |
 
@@ -5548,7 +5552,7 @@ furniture sofa at (0,1500) size 2000x900   # fixed: the stove front is clear
 | `subject` | element | the piece that declares `clear` |
 | `measured_mm` | mm | the clear depth in front of it |
 | `limit_mm` | mm | the depth its `clear front` declares |
-| `residual_mm` | mm | how far `measured_mm` falls short of `limit_mm` |
+| `residual_mm` | mm, optional | how far `measured_mm` falls short of `limit_mm` |
 | `other` | element | what stands in the zone |
 
 **Cause.** The piece declares `clear front <mm>` (ADR 0029 §4) and something stands inside that depth in front of it: a solid piece of furniture, a wall body, a hinged door's swing or a `column`. The warning states the declared depth, the depth measured free and what stands there. Only a piece that declares the zone is judged, never by a catalogue default. An obstacle that only touches the zone at a point or along a line leaves it clear. A catalogued clearance is a floor: a shallower declared `clear front` does not silence `W_FURN_CLEARANCE`, and both are measured. A piece of a kind the zone names with `allow <kind>` does not count; a `clear front` with an `allow` leaves `W_FURN_CLEARANCE` running at any depth.
@@ -5584,6 +5588,7 @@ furniture bed at (0,1200) size 1500x2000   # fixed: the bed leaves 600 mm
 | `limit_mm` | mm, optional | the depth its `clear` declares; absent for a corner |
 | `residual_mm` | mm, optional | how far `measured_mm` falls short of `limit_mm`; absent for a corner |
 | `overlap_mm` | mm, optional | how far `other` stands inside a `clear corners` corner; absent for a side |
+| `side` | side | the piece's own side, `left` or `right` before any turn or mirror; of a corner, the side it lies beside |
 | `other` | element | what stands in the zone |
 
 **Cause.** The piece declares `clear sides <mm>` (ADR 0029 §4): that depth must be free along both edges beside its back (a bed's long sides). `clear left <mm>` or `clear right <mm>` asks for one of them, the piece's own left or right. A solid piece, a wall body, a door swing or a `column` stands inside it on at least one side asked for. The warning names the narrower side's free depth, and for one side of a turned or mirrored piece a hint names its edge on the page. A piece of a kind the zone names with `allow <kind> [within <mm>]` does not count. It counts again if the part beside the declaring piece reaches past `within`, measured from the declaring piece's back edge. In that case the hints give a distance to move it back when possible and the `within` value that includes it. With `clear corners` the rectangle where the front meets each side written must be free too. The warning then gives the shortest straight move that takes the worst obstacle out of it, and the hint the direction. It does not repeat an obstacle that the front or side warning of the piece names.
@@ -5811,7 +5816,7 @@ furniture fridge at (2600,100) size 600x650   # fixed: 400 mm from the hob, a wo
 | `limit_mm` | mm | the least allowed on that side, `hobLandingMm` or `hobLandingLongMm` |
 | `readings` | list | each side of the hob, in the order of the sentence, at most 16 |
 | `readings[].measured_mm` | mm | the worktop on that side |
-| `readings[].limit_mm` | mm, optional | the least allowed there; absent when the ruleset sets none |
+| `readings[].limit_mm` | mm, optional | the least allowed there; absent when the sentence asks it of one side alone |
 | `readings_omitted` | count, optional | how many entries `readings` leaves out |
 
 **Cause.** A cooking surface (`stove`, `hob`, `cooktop`) lands on less worktop than the NKBA Kitchen Planning Guidelines ask (guideline 17: 12 in, 305 mm, on one side and 15 in, 381 mm, on the other): the shorter of its two side landings is under `hobLandingMm` (305 mm) or the longer under `hobLandingLongMm` (381 mm). A side's landing is the run of counters (`counter`, `worktop`) that abuts the hob's side face with no gap, each abutting the one before, measured along the run over the hob's depth; a sink, a dishwasher, an oven, a fridge, a bar counter, an island or bare floor lands nothing. The hob's sides are the two edges beside its back (its `rotate`). A hob `W_HOB_FRIDGE_GAP` reports is judged here as well: moving the tall unit away leaves the worktop still to stand. Not judged: a hob whose side walls alone leave no room for the pair (the end of a run); a plan that reads as non-residential (a café's or an office's kitchen), which the coverage report declares as `non-dwelling` (`residential-basic` judges it). Set both figures to `null` to turn it off.
@@ -6166,8 +6171,8 @@ wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }   # li
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `subject` | element | the opening |
-| `measured_mm` | mm | its `head` |
-| `limit_mm` | mm, optional | the height of the lining there; absent when that is not above this storey's floor |
+| `measured_mm` | mm | the height of its head above this storey's floor: its `head`, and on a stair landing the height of the landing too |
+| `limit_mm` | mm, optional | the height of the lining there above the same floor; absent when that is not above it. Not a value to write as `head`, which is measured from a landing where the opening stands on one: the hint gives the `head` to write |
 | `residual_mm` | mm, optional | how far `measured_mm` is over `limit_mm` |
 
 **Cause.** A door, window or cased opening writes a `head`, and somewhere across its width, jambs included, the room-side lining a `roof … ceiling …` declares is lower than that head: the frame would run up through the ceiling. The lining is read off each face of the host wall that has one over the floor beside it, and the whole width is compared, so a slope that is high enough over one jamb and too low over the other is found, as is a low place between two jambs that both pass. Heights are mm above the storey's finished floor. On a storey that declares no plane of its own, the roof of a storey below that is carried up over the room is read instead, lowered to this floor: its lining where that rises above the floor, and then only `W_OPENING_ABOVE_LINING` is raised, else its outer planes. Only a written `head` is compared, as written (from the landing, for a door on a stair landing); a default head says nothing. Where two roofs stand over the opening and disagree, or it leads into a wing or stands in the wing's own wall, whose junction with the roof is not declared, or part of its width is under no declared plane, nothing is reported there and the lint coverage report says so. A head above the roof itself is `W_OPENING_ABOVE_ROOF`, reported beside this one.
@@ -6201,8 +6206,8 @@ window at (3000,0) width 1000 head 2100   # fixed: under the ridge
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `subject` | element | the opening |
-| `measured_mm` | mm | its `head` |
-| `limit_mm` | mm, optional | the height of the roof there; absent when that is not above this storey's floor |
+| `measured_mm` | mm | the height of its head above this storey's floor: its `head`, and on a stair landing the height of the landing too |
+| `limit_mm` | mm, optional | the height of the roof there above the same floor; absent when that is not above it. Not a value to write as `head`, which is measured from a landing where the opening stands on one: the hint gives the `head` to write |
 | `residual_mm` | mm, optional | how far `measured_mm` is over `limit_mm` |
 
 **Cause.** A door, window or cased opening writes a `head`, and somewhere across its width, jambs included, the outer roof plane a `roof … pitch …` declares over its wall is lower than that head: the opening would run out through the roof. The plane is read at both faces of the host wall and the lower one governs, because the opening is cut through the whole wall. On a storey that declares no plane of its own, the roof of a storey below that is carried up over the room is read instead, lowered to this floor: its lining where that rises above the floor, and then only `W_OPENING_ABOVE_LINING` is raised, else its outer planes. Only a written `head` is compared, as written (from the landing, for a door on a stair landing); a default head says nothing. Where two roofs stand over the opening and disagree, or it leads into a wing or stands in the wing's own wall, whose junction with the roof is not declared, or part of its width is under no declared plane, nothing is reported there and the lint coverage report says so. A head under the roof but above the ceiling lining is `W_OPENING_ABOVE_LINING`.
@@ -6239,12 +6244,12 @@ window at (0,2000) width 1000 head 2100   # fixed: the eaves clear the head
 | `measured_mm` | mm, optional | from its jamb to the other wall; the shorter of two, and absent when a wall stands inside the opening |
 | `limit_mm` | mm, optional | the least allowed there; absent when a wall stands inside the opening |
 | `overlap_mm` | mm, optional | how much of the opening the wall inside it takes, the widest of several; absent when none stands inside |
-| `other` | element | that wall |
-| `readings` | list, optional | each wall the sentence lists, when it lists several, in the order of the sentence, at most 16 |
+| `other` | element | that wall, or the `open between` boundary |
+| `readings` | list, optional | each wall or boundary the sentence lists, when it lists several, in the order of the sentence, at most 16 |
 | `readings[].measured_mm` | mm, optional | from the jamb to that wall |
 | `readings[].limit_mm` | mm, optional | the least allowed there |
 | `readings[].overlap_mm` | mm, optional | how much of the opening that wall takes |
-| `readings[].other` | element | that wall |
+| `readings[].other` | element | that wall, or the `open between` boundary |
 | `readings_omitted` | count, optional | how many entries `readings` leaves out |
 
 **Cause.** A door, window or cased opening sits on its host run where another wall meets it — a tee, a crossing, a host that itself ends on another wall, or a corner — and either that wall's body stands inside the opening's span, or the nib of wall between a jamb and that wall's FACE is shorter than `max(minJunctionNibMm, host thickness × junctionNibThicknessRatio)` (100 mm and half the thickness by default). The meeting wall's footprint is where its two face lines cross the host's face line, so an angled wall is measured at the face. A curved wall that meets the host at both ends has a footprint at each end and none between them, unless its bow never leaves the host's body. A curved wall that crosses the host's centreline part-way along itself counts where it crosses, with or without a vertex there; one that only touches the host's side does not. A wall that stops short of the host's face by less than half its own thickness counts too, because its square end is drawn against the host. On a curved host only the two ends are measured. The host run is the whole straight run: a wall meeting it past an in-line vertex of the host, or past the joint where another wall of the same thickness carries the line on (within 5 degrees and 1 mm), counts too. **Why:** a jamb needs a return of wall to carry its frame and architrave or its lining (100-150 mm in trade practice), and a wall inside an opening is a pier standing in it, which also leaves the rooms it serves a guess. The thickness limb is `W_DOOR_NEAR_CORNER`'s threshold read at the face instead of the centreline: for two walls of one thickness, a nib of one thickness to the corner point is a nib of half the thickness to the meeting face. **A door `W_DOOR_NEAR_CORNER` reports is not measured here at its host's corners** (one defect, one warning), only against tees and crossings, and every plan's `W_DOOR_NEAR_CORNER` output is unchanged. A door that rule passes is measured at corners too: on a thin wall its one thickness to the corner's centreline point is less than this rule's nib at the face (a 100 mm partition: 50 mm at the face, against 100). A cased opening whose jamb lands flush (0 mm) on a meeting wall's face is not reported for that jamb: the face is its jamb, and there is no sliver of wall left to carry anything (a hall that opens its full width into a room). A door or a window there still is. An `open between` boundary voided over its whole clear span meets nothing, unless the host stops at it with nothing carrying on: a jamb there has no wall beside it, and the message names the boundary and, where no wall stands either, the host's free end, because nothing is drawn along it.
@@ -6279,7 +6284,7 @@ window on shell at 6000 width 2000   # fixed: clear of the partition
 | --- | --- | --- |
 | `subject` | element | the opening |
 | `measured_mm` | mm | its width |
-| `limit_mm` | mm | the length of its host wall segment |
+| `limit_mm` | mm | the whole length of its wall's straight run, in-line segments and walls that carry it on included, or of its arc. Neither the length of the segment it stands on nor the widest opening that fits at its centre, which the message gives |
 | `other` | element | the host wall |
 
 **Cause.** A door, window or cased opening spans more than its continuous straight wall run or its host arc. The run carries on over the wall's in-line vertices and over another wall of the same thickness drawn on along the same line, either way round (within 5 degrees at the joint and 1 mm of one straight line); a wall of another thickness ends the run. The maximum at the current centre keeps both ends on the run and allows the clearance E_OPENING_NIB requires where a jamb meets another wall, including a flush cased jamb. At a free end the opening can reach the end of the wall, but an opening that fits its run and passes a free end is `W_OPENING_PAST_WALL_END`'s report.

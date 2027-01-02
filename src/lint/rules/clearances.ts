@@ -902,10 +902,10 @@ export const hobNoLanding: LintRule = {
           }. A sink, a fridge or bare floor is not a landing.`,
         ],
       });
-      // The shorter run is held to the lesser figure and the longer to the greater: the pair exists just then.
+      // The shorter run is held to the lesser figure and the longer to the greater, or both to the lesser alone.
       const readings = [
         { measured: loMm, limit: lesser === null ? undefined : lesserMm },
-        { measured: hiMm, limit: greater === null ? undefined : greaterMm },
+        { measured: hiMm, limit: greater === null ? lesserMm : greaterMm },
       ];
       out.push(citeValues(found, { subject: f, ...readings[byLesser ? 0 : 1], readings }));
     }

@@ -60,8 +60,8 @@ export interface CatalogEntry {
 
 /** One field a code's `values` may carry. */
 export interface CatalogValueField {
-  /** `mm`: a number of millimetres. `count`: a whole number. `element`: a `DiagnosticObjectJson`. `list`: an array of readings. */
-  type: "mm" | "count" | "element" | "list";
+  /** `mm`: a number of millimetres. `count`: a whole number. `element`: a `DiagnosticObjectJson`. `side`: one of a reading's `side` words. `list`: an array of readings. */
+  type: "mm" | "count" | "element" | "side" | "list";
   /** What the field holds for this code. */
   meaning: string;
   /** Absent from some of the code's diagnostics: the sentence then does not state it. */

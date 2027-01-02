@@ -125,19 +125,26 @@ export interface DiagnosticJson {
 }
 
 /**
- * An element a diagnostic's {@link DiagnosticValuesJson} names. `id` is its id as `describe()` lists
- * it. With `authored: false` the compiler assigned the id. It can move when a statement is inserted, so
+ * An element a diagnostic's {@link DiagnosticValuesJson} names. `id` is the id `describe()` uses
+ * for it. With `authored: false` the compiler assigned the id. It can move when a statement is inserted, so
  * it identifies the element in this run and is no handle to edit by. An id over 256 characters is
- * left out (`id_omitted`).
+ * left out (`id_omitted`). `part` says that only a part of the element is meant: the floor a door's
+ * leaf opens over (`swing`), or a stool an island's `seating` places (`stool`), whose id is the
+ * island's. An `open between` boundary is `open-boundary` and has no id, since no wall stands there.
  */
 export interface DiagnosticObjectJson {
   kind: string;
   id?: string;
   id_omitted?: true;
+  part?: "swing" | "stool";
   authored: boolean;
 }
 
-/** One measurement, in mm, rounded as the sentence prints it. A figure the sentence does not state is absent. */
+/**
+ * One measurement, in mm, rounded as the sentence prints it. A figure the sentence does not state is
+ * absent. Rounding can make `measured_mm` equal `limit_mm` (99.6 is printed as 100): that the warning
+ * was raised says the limit is missed, and comparing the two does not.
+ */
 export interface DiagnosticReadingJson {
   measured_mm?: number;
   /** The least or the most allowed, as the code's catalogue entry says. */
@@ -146,6 +153,11 @@ export interface DiagnosticReadingJson {
   residual_mm?: number;
   /** How much of one length two things both take. */
   overlap_mm?: number;
+  /**
+   * The side measured: a piece's own `left` or `right`, before any turn or mirror, or a doorway's
+   * `inner` or `outer` side, or the `one` and the `other` where neither is outside.
+   */
+  side?: "left" | "right" | "inner" | "outer" | "one" | "other";
   /** What it was measured to. */
   other?: DiagnosticObjectJson;
 }

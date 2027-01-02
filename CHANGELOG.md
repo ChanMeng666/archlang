@@ -12,8 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Clearance and opening warnings carry the figures of their sentence as data (card AF125). `lint --json`,
   `validate --json`, `lintReport` and the MCP `lint` and `validate` tools add a `values` key after `rule` and
   `overprint` to 16 codes, `W_WC_SIDE_CLEARANCE`, `W_FURN_CLEARANCE` and `W_OPENING_AT_JUNCTION` among them. It holds
-  `subject` and, where the sentence states them, `measured_mm`, `limit_mm`, `residual_mm`, `overlap_mm`, `other` and a
-  `readings` list. Each number is the one the sentence prints. An element is `{ kind, id, authored }`, and
+  `subject` and, where the sentence states them, `measured_mm`, `limit_mm`, `residual_mm`, `overlap_mm`, `side`, `other` and
+  a `readings` list. Each number is the one the sentence prints, rounded, so a measured figure can equal its limit. An element is `{ kind, id, authored }`, and
   `authored: false` marks an id the compiler assigned, which is not one to edit by. Each code declares its fields in
   `ERROR_CATALOG[code].values`, listed in [error codes](docs/error-codes.md) and by `explain --json`. The messages and
   what `lint()` returns are unchanged.

@@ -5,7 +5,7 @@
  * Merged into `ERROR_CATALOG` by `mergeFamilies` in `src/error-catalog.ts`; each code is written once, as its key.
  */
 
-import { defineEntries, e, elementField, mmField, readingFields, sometimes, w } from "./entry.js";
+import { defineEntries, e, elementField, mmField, readingFields, sideField, sometimes, w } from "./entry.js";
 
 const cornerHint =
   "The check skips storeys without walls. A wall of thickness t reaches t/2 + max(t, 1) mm from its centreline. The nearest point may be a wall corner, or a room corner may fall between the jambs. Among equally near walls, the note favours a matching wall reference, then walls with explicit ids, then category and id in code unit order. For automatic ids the wall dimensions and directed segments take precedence over the id. `fix` attaches it only to the wall it names, or that divides the two rooms it stands between.";
@@ -229,14 +229,14 @@ export const OPENINGS_ENTRIES = defineEntries({
           "how much of the opening the wall inside it takes, the widest of several; absent when none stands inside",
         ),
       ),
-      other: elementField("that wall"),
+      other: elementField("that wall, or the `open between` boundary"),
       ...readingFields(
-        "each wall the sentence lists, when it lists several",
+        "each wall or boundary the sentence lists, when it lists several",
         {
           measured_mm: sometimes(mmField("from the jamb to that wall")),
           limit_mm: sometimes(mmField("the least allowed there")),
           overlap_mm: sometimes(mmField("how much of the opening that wall takes")),
-          other: elementField("that wall"),
+          other: elementField("that wall, or the `open between` boundary"),
         },
         true,
       ),
@@ -251,7 +251,9 @@ export const OPENINGS_ENTRIES = defineEntries({
     {
       subject: elementField("the opening"),
       measured_mm: mmField("its width"),
-      limit_mm: mmField("the length of its host wall segment"),
+      limit_mm: mmField(
+        "the whole length of its wall's straight run, in-line segments and walls that carry it on included, or of its arc. Neither the length of the segment it stands on nor the widest opening that fits at its centre, which the message gives",
+      ),
       other: elementField("the host wall"),
     },
   ),
@@ -275,8 +277,14 @@ export const OPENINGS_ENTRIES = defineEntries({
     "wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge y pitch 45 eaves 1200 ceiling 1000\nwindow at (3000,0) width 1000 head 2100   # fixed: under the ridge",
     {
       subject: elementField("the opening"),
-      measured_mm: mmField("its `head`"),
-      limit_mm: sometimes(mmField("the height of the lining there; absent when that is not above this storey's floor")),
+      measured_mm: mmField(
+        "the height of its head above this storey's floor: its `head`, and on a stair landing the height of the landing too",
+      ),
+      limit_mm: sometimes(
+        mmField(
+          "the height of the lining there above the same floor; absent when that is not above it. Not a value to write as `head`, which is measured from a landing where the opening stands on one: the hint gives the `head` to write",
+        ),
+      ),
       residual_mm: sometimes(mmField("how far `measured_mm` is over `limit_mm`")),
     },
   ),
@@ -288,8 +296,14 @@ export const OPENINGS_ENTRIES = defineEntries({
     "wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\nroof overhang 500 ridge y pitch 45 eaves 2200\nwindow at (0,2000) width 1000 head 2100   # fixed: the eaves clear the head",
     {
       subject: elementField("the opening"),
-      measured_mm: mmField("its `head`"),
-      limit_mm: sometimes(mmField("the height of the roof there; absent when that is not above this storey's floor")),
+      measured_mm: mmField(
+        "the height of its head above this storey's floor: its `head`, and on a stair landing the height of the landing too",
+      ),
+      limit_mm: sometimes(
+        mmField(
+          "the height of the roof there above the same floor; absent when that is not above it. Not a value to write as `head`, which is measured from a landing where the opening stands on one: the hint gives the `head` to write",
+        ),
+      ),
       residual_mm: sometimes(mmField("how far `measured_mm` is over `limit_mm`")),
     },
   ),
@@ -319,6 +333,7 @@ export const OPENINGS_ENTRIES = defineEntries({
         "each room a side spans together with another, first one side, then the other",
         {
           measured_mm: mmField("how much of that side the room takes"),
+          side: sideField("the side of the doorway: `inner` or `outer`, or `one` and `other` where neither is outside"),
           other: elementField("the room"),
         },
         true,

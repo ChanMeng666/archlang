@@ -26,10 +26,17 @@ interface Named {
   _idWritten?: true;
   /** An opening an `open between` clause draws keeps the mark on the clause. */
   _derived?: object | undefined;
+  /** A stool an island's `seating` places: the island it belongs to, whose id it has. */
+  _seat?: { of: Named };
 }
 
-/** What a field names: an element, or the wall or room a rule holds only the id of, with the list it is in. */
-export type Cited = Named | { kind: "wall" | "room"; id: string; among: readonly Named[] };
+/** What a field names: an element, the wall or room a rule holds only the id of with the list it is in, a door's
+ *  swing, or an `open between` boundary, which has no id and along which nothing is built. */
+export type Cited =
+  Named | { kind: "wall" | "room"; id: string; among: readonly Named[] } | { swingOf: Named } | typeof OPEN_BOUNDARY;
+
+/** An `open between` boundary. */
+export const OPEN_BOUNDARY = { boundary: true } as const;
 
 /** One measurement, each figure as the sentence prints it. */
 export interface Reading {
@@ -37,6 +44,8 @@ export interface Reading {
   limit?: string | undefined;
   residual?: string | undefined;
   overlap?: string | undefined;
+  /** The side the sentence measures. */
+  side?: DiagnosticReadingJson["side"] | undefined;
   other?: Cited | undefined;
 }
 
@@ -56,7 +65,7 @@ const VALUES = new WeakMap<Diagnostic, DiagnosticValuesJson>();
 /** The ids each list's authors wrote, read once per list. */
 const authoredIn = new WeakMap<readonly Named[], ReadonlySet<string>>();
 
-function isAuthored(c: Cited): boolean {
+function isAuthored(c: Extract<Cited, { kind: string }>): boolean {
   if (!("among" in c)) {
     const clause = c._derived as { idAuthored?: boolean } | undefined;
     return c._idAuthored === true || c._idWritten === true || clause?.idAuthored === true;
@@ -69,17 +78,26 @@ function isAuthored(c: Cited): boolean {
   return known.has(c.id);
 }
 
-const objectJson = (c: Cited): DiagnosticObjectJson => ({
+/** An element by its kind and id. */
+const elementJson = (c: Extract<Cited, { kind: string }>): DiagnosticObjectJson => ({
   kind: c.kind,
   ...(c.id.length > MAX_VALUE_ID ? { id_omitted: true } : { id: c.id }),
   authored: isAuthored(c),
 });
 
-const readingJson = ({ measured, limit, residual, overlap, other }: Reading): DiagnosticReadingJson => ({
+function objectJson(c: Cited): DiagnosticObjectJson {
+  if ("boundary" in c) return { kind: "open-boundary", authored: false };
+  if ("swingOf" in c) return { ...elementJson(c.swingOf), part: "swing" };
+  const island = "_seat" in c ? c._seat?.of : undefined;
+  return island ? { ...elementJson(island), part: "stool" } : elementJson(c);
+}
+
+const readingJson = ({ measured, limit, residual, overlap, side, other }: Reading): DiagnosticReadingJson => ({
   ...(measured === undefined ? {} : { measured_mm: Number(measured) }),
   ...(limit === undefined ? {} : { limit_mm: Number(limit) }),
   ...(residual === undefined ? {} : { residual_mm: Number(residual) }),
   ...(overlap === undefined ? {} : { overlap_mm: Number(overlap) }),
+  ...(side ? { side } : {}),
   ...(other ? { other: objectJson(other) } : {}),
 });
 
@@ -122,5 +140,5 @@ export const wallOf = (walls: readonly Named[], seg: WallSegment): Cited => ({
 /** What stands in a zone or beside a piece. */
 export function obstacleCited(walls: readonly Named[], o: DeclaredObstacle): Cited {
   if (o.kind === "wall") return wallOf(walls, o.seg);
-  return o.kind === "furniture" ? o.piece : o.kind === "column" ? o.column : o.door;
+  return o.kind === "furniture" ? o.piece : o.kind === "column" ? o.column : { swingOf: o.door };
 }

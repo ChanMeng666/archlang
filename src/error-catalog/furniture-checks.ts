@@ -7,7 +7,7 @@
 
 // The editor loads this catalogue separately. Import only the generated names, never the drawers.
 import { CANONICAL_FIXTURES } from "../grammar/fixture-names.js";
-import { defineEntries, elementField, mmField, readingFields, sometimes, w } from "./entry.js";
+import { defineEntries, elementField, mmField, readingFields, sideField, sometimes, w } from "./entry.js";
 import { pure } from "../pure.js";
 import { fixtureSpec } from "../fixtures-catalog.js";
 
@@ -80,7 +80,7 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
       subject: elementField("the piece that declares `clear`"),
       measured_mm: mmField("the clear depth in front of it"),
       limit_mm: mmField("the depth its `clear front` declares"),
-      residual_mm: mmField("how far `measured_mm` falls short of `limit_mm`"),
+      residual_mm: sometimes(mmField("how far `measured_mm` falls short of `limit_mm`")),
       other: elementField("what stands in the zone"),
     },
   ),
@@ -96,6 +96,9 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
       limit_mm: sometimes(mmField("the depth its `clear` declares; absent for a corner")),
       residual_mm: sometimes(mmField("how far `measured_mm` falls short of `limit_mm`; absent for a corner")),
       overlap_mm: sometimes(mmField("how far `other` stands inside a `clear corners` corner; absent for a side")),
+      side: sideField(
+        "the piece's own side, `left` or `right` before any turn or mirror; of a corner, the side it lies beside",
+      ),
       other: elementField("what stands in the zone"),
     },
   ),
@@ -238,7 +241,7 @@ export const FURNITURE_CHECKS_ENTRIES = defineEntries({
         "each side of the hob",
         {
           measured_mm: mmField("the worktop on that side"),
-          limit_mm: sometimes(mmField("the least allowed there; absent when the ruleset sets none")),
+          limit_mm: sometimes(mmField("the least allowed there; absent when the sentence asks it of one side alone")),
         },
         false,
       ),
