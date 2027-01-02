@@ -16,6 +16,7 @@ import { type CliRun, runArch } from "./helpers/cli.js";
 import { sha256 } from "./helpers/digest.js";
 import { mkTmp } from "./helpers/tmp.js";
 import { invalidBindings, parameter, readers, room, sameWords, sketch, targets, viaRefusals } from "./tables/edit.js";
+import { replyText } from "../packages/mcp/src/wording.js";
 
 interface Request {
   room: string;
@@ -83,7 +84,12 @@ async function both(source: string, r: Request): Promise<Out> {
     expect(mcp.diagnostics).toBeDefined();
     delete mcp.diagnostics;
   }
-  expect(out).toEqual(mcp);
+  // The tool's sentence for its caller; the CLI prints its own without `--json`.
+  if (!mcp.ok && out.error === undefined) {
+    expect(mcp.error).toMatch(/^[A-Z`].*\.$/);
+    delete mcp.error;
+  }
+  expect(JSON.parse(replyText(out))).toEqual(mcp);
   expect(run.status).toBe(out.ok ? 0 : 2);
   expect(run.stderr).toBe("");
   expect(out).toMatchObject({ written: false, source_hash: hash });

@@ -44,7 +44,7 @@ describe("compile png without the renderer", () => {
       error: PNG_NEEDS_RENDERER,
       code: "E_PNG_DEPENDENCY",
     });
-    expect(out.error).toContain(`npm i ${PNG_RENDERER}`);
+    expect(out.error).toContain(`install the package ${PNG_RENDERER}`);
     // The catalogued code inside `diagnostics`, as the CLI reports it, with THIS build's fix.
     const diags = out.diagnostics as Array<{ code?: string; severity?: string; message?: string; fix?: string }>;
     expect(diags).toHaveLength(1);

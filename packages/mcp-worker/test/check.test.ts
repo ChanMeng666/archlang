@@ -27,6 +27,10 @@ import {
   STUDY_SHUT,
 } from "./keep-short.js";
 import { CUT_GLYPHS, cutRows } from "../../../test/tables/cut-glyphs.js";
+import { replyText } from "../../mcp/src/wording.js";
+
+/** What the CLI answers, in the words this server says it. */
+const inToolWords = <T>(reply: T): T => JSON.parse(replyText(reply)) as T;
 
 // Node 18 has no global `crypto`, which the MCP transport calls (as in worker.test.ts); the scope
 // tests below call `validate` over `/mcp`.
@@ -128,7 +132,7 @@ describe("POST /check answers what `arch lint --json` prints", () => {
         const cli = JSON.parse((await runArch(["lint", "-", "--json"], { input: source })).stdout);
         const tool = await callTool("lint", { source });
         expect(tool.ok).toBe(true);
-        expect(tool.diagnostics).toEqual(cli.diagnostics);
+        expect(tool.diagnostics).toEqual(inToolWords(cli.diagnostics));
         expect(await (await checkJson({ source })).json()).toEqual(cli);
       }
     }

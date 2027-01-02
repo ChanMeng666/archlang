@@ -9,6 +9,10 @@ import { ERROR_CATALOG } from "@chanmeng666/archlang";
 import { AST_RESPONSE_CAP_BYTES, sha256Hex, STDIO_SOURCE_CAP_BYTES } from "../src/tools.js";
 import { createServer, STDIO_MESSAGE_CAP_BYTES, stdioTransport } from "../src/server.js";
 import { call, connect, payload, TINY } from "./helpers.js";
+import { replyText } from "../src/wording.js";
+
+/** What the CLI answers, in the words this server says it. */
+const inToolWords = <T>(reply: T): T => JSON.parse(replyText(reply)) as T;
 
 const read = vi.hoisted(() => ({ calls: [] as string[] }));
 vi.mock("@chanmeng666/archlang", async (importOriginal) => {
@@ -45,7 +49,9 @@ const refusal = (argument: string, size: string) => ({
   error_kind: "arguments",
   argument,
   error: `${argument} is ${size} bytes; this host accepts at most ${CAP}`,
-  diagnostics: [{ code: "E_INPUT_TOO_LARGE", severity: "error", fix: ERROR_CATALOG.E_INPUT_TOO_LARGE!.fix }],
+  diagnostics: [
+    { code: "E_INPUT_TOO_LARGE", severity: "error", fix: inToolWords(ERROR_CATALOG.E_INPUT_TOO_LARGE!).fix },
+  ],
 });
 
 describe("the stdio server's source cap", () => {

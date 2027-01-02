@@ -16,6 +16,10 @@ import { runArch } from "../../../test/helpers/cli.js";
 import { settleWorkerRpc, yieldToEventLoop } from "../../../test/helpers/event-loop.js";
 import { WHILE_PROOF_WORK } from "../../mcp-worker/src/limits.js";
 import { call, CLEAN, connect, TWO_STOREY } from "./helpers.js";
+import { replyText } from "../src/wording.js";
+
+/** What the CLI answers, in the words this server says it. */
+const inToolWords = <T>(reply: T): T => JSON.parse(replyText(reply)) as T;
 
 const SHELL = "  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }\n";
 const plan = (body: string) => `plan "P" {\n${body}\n}\n`;
@@ -129,7 +133,7 @@ describe("MCP `fix` and `archlang fix` on the same input (RM9.137)", () => {
     for (const unsafe of [false, true])
       it(`${name}${unsafe ? ", unsafe" : ""}`, async () => {
         const { cli, mcp } = await both(source, unsafe);
-        expect(mcp).toEqual(cli);
+        expect(mcp).toEqual(inToolWords(cli));
       }, 30000);
 
   it("says another call would fix more after four passes, and stops saying it once none would (RM9.1012)", async () => {
@@ -154,7 +158,7 @@ describe("MCP `fix` and `archlang fix` on the same input (RM9.137)", () => {
       [KEEP, undefined],
     ] as const) {
       const { cli, mcp } = await both(plan(`${SHELL}  room id=a at (0,0) size 6000x4000\n  ${broken}${keep}`), true);
-      expect(mcp).toEqual(cli);
+      expect(mcp).toEqual(inToolWords(cli));
       expect(mcp).toMatchObject({ passes: 4 });
       expect(mcp.canContinue, keep).toBe(more);
     }
@@ -255,7 +259,7 @@ describe("MCP `fix` and `archlang fix` on the same input (RM9.137)", () => {
     async (_, body, passes) => {
       await settleWorkerRpc();
       const { cli, mcp, reply } = await both(plan(`${body}\n${LINT_ERROR}`), false);
-      expect(mcp).toEqual(cli);
+      expect(mcp).toEqual(inToolWords(cli));
       expect(mcp).toMatchObject({ ok: false, passes });
       expect(compile(reply.source as string, { noCache: true }).errors).toEqual([]);
       expect(reply.diagnostics).toMatchObject([{ severity: "error", code: "E_STEP_LIMIT" }]);
@@ -286,7 +290,7 @@ describe("MCP `fix` and `archlang fix` on the same input (RM9.137)", () => {
     const reason = "pass 1 would raise the error count 0 → 1; rolled back";
     for (const src of [plan(body), plan(`${body}\n${LINT_ERROR}`)]) {
       const { cli, mcp } = await both(src, true);
-      expect(mcp).toEqual(cli);
+      expect(mcp).toEqual(inToolWords(cli));
       expect(mcp).toMatchObject({ passes: 0, applied: [] });
       expect((mcp.unfixedWarnings as { reason: string }[]).map((w) => w.reason)).toContain(reason);
     }

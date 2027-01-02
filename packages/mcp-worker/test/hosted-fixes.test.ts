@@ -8,6 +8,10 @@ import { describe, expect, it } from "vitest";
 import { runArch } from "../../../test/helpers/cli.js";
 import { HOSTED_REFUSAL_FIXES, hostedDiagnostic, hostedEntry, hostedFix } from "../src/hosted-fixes.js";
 import { call, connect } from "../../mcp/test/helpers.js";
+import { replyText } from "../../mcp/src/wording.js";
+
+/** What the CLI answers, in the words this server says it. */
+const inToolWords = <T>(reply: T): T => JSON.parse(replyText(reply)) as T;
 
 describe("hosted fix wording", () => {
   it("covers exactly the catalogue fixes that require a shell, including every npx fix", () => {
@@ -50,7 +54,7 @@ describe("hosted fix wording", () => {
   it("leaves the stdio server's explain on the catalogue, where the caller has a shell", async () => {
     for (const code of Object.keys(HOSTED_REFUSAL_FIXES)) {
       const out = await call(await connect(), "explain", { code });
-      expect(out.entry).toEqual(ERROR_CATALOG[code]);
+      expect(out.entry).toEqual(inToolWords(ERROR_CATALOG[code]));
     }
   });
 });

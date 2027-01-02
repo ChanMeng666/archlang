@@ -26,6 +26,10 @@ import { describe, expect, it } from "vitest";
 import { ECHO_NAME_MAX } from "../src/tools.js";
 import { runArch } from "../../../test/helpers/cli.js";
 import { call, CLEAN, connect, NARROW_DOOR, TINY, TWO_ROOMS } from "./helpers.js";
+import { replyText } from "../src/wording.js";
+
+/** What the CLI answers, in the words this server says it. */
+const inToolWords = <T>(reply: T): T => JSON.parse(replyText(reply)) as T;
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -89,7 +93,7 @@ describe("validate · next", () => {
     await inTempDir(async (dir) => {
       for (const [label, source, flags, args] of CASES) {
         const mcp = await call(client, "validate", { source, ...args });
-        expect(mcp.next, label).toEqual(cliNext(dir, source, flags));
+        expect(mcp.next, label).toEqual(inToolWords(cliNext(dir, source, flags)));
       }
     });
   }, 120_000);
