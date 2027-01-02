@@ -290,35 +290,36 @@ function preserveSheet(source: string, batch: ApplyReport, world: World): ApplyR
 
   const kept: FixSuggestion[] = [];
   let output = source;
-  const tryGroup = (start: number, end: number, failed: boolean): void => {
-    if (!failed) {
+  // failedAt records the prefix length for which this group already overflowed.
+  const pending: { start: number; end: number; failedAt?: number }[] = [{ start: 0, end: applied.length, failedAt: 0 }];
+  while (pending.length) {
+    const { start, end, failedAt } = pending.pop()!;
+    if (kept.length !== failedAt) {
       // Bound the work across retries. An unverified edit stays unresolved.
       spent += kept.length + end - start;
       if (spent >= MAX_EVAL_STEPS) {
         for (let i = start; i < end; i++)
           skipped.push({ suggestion: applied[i]!, reason: "could not verify sheet fit after W_DRAWING_OVERFLOW" });
-        return;
+        continue;
       }
       const previous = kept.length;
       for (let i = start; i < end; i++) kept.push(applied[i]!);
       const candidate = cloneWithReplay(source, kept).render();
       if (!overflows(candidate)) {
         output = candidate;
-        return;
+        continue;
       }
       kept.length = previous;
     }
     if (end === start + 1) {
       skipped.push({ suggestion: applied[start]!, reason: "would introduce W_DRAWING_OVERFLOW on a sheet that fits" });
-      return;
+      continue;
     }
     const mid = (start + end) >>> 1;
-    const previous = kept.length;
-    tryGroup(start, mid, false);
-    // If the whole left half was kept, the combined trial has already failed.
-    tryGroup(mid, end, kept.length - previous === mid - start);
-  };
-  tryGroup(0, applied.length, true);
+    // Visit the left half first. If all of it fits, the right half with
+    // that prefix is the combined trial that just failed.
+    pending.push({ start: mid, end, failedAt: kept.length + (mid - start) }, { start, end: mid });
+  }
   return { output, applied: kept, skipped };
 }
 
