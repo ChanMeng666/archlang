@@ -108,13 +108,19 @@ it("counts the arc shared by a room and a wall once when another wall touches it
     "wall partition thickness 200 { (0,-2800.3) arc (0,-799.7) radius 1000.3 cw arc (0,-2800.3) radius 1000.3 cw }",
     "wall partition thickness 200 { (2000,-2200) (2000,-1500) }",
   ];
-  for (const offset of [1e-9, 5e-9, 5e-7, 1e-6, 1e-4]) {
+  const shifts = [1e-9, 5e-9, 5e-7, 1e-6, 1e-4].map((d) => ({ dx: 0, dy: -d, dr: 0 }));
+  // At a semicircle end the centre and radius differences can add up.
+  for (const dr of [-8e-7, 8e-7]) shifts.push({ dx: 5e-7, dy: 0, dr });
+  for (const { dx, dy, dr } of shifts) {
+    const offset = Math.hypot(dx, dy);
     for (const order of [walls, [...walls].reverse()]) {
       for (const mirror of [false, true]) {
-        const body = `${order.join("\n")}\nroom id=r circle at (0,-${offset.toFixed(9)}) radius 2900.3`;
-        const src = plan(
-          mirror ? body.replaceAll(/\(([-\d.]+),/g, (_, x) => `(${-Number(x)},`).replaceAll(" cw", " ccw") : body,
-        );
+        const shell = order.join("\n");
+        const reflected = mirror
+          ? shell.replaceAll(/\(([-\d.]+),/g, (_, x) => `(${-Number(x)},`).replaceAll(" cw", " ccw")
+          : shell;
+        const centre = `(${(mirror ? -dx : dx).toFixed(9)},${dy.toFixed(9)})`;
+        const src = plan(`${reflected}\nroom id=r circle at ${centre} radius ${(R + dr).toFixed(9)}`);
         const facts = describePlan(src, { facts: ["quantities"], netFloorRings: true });
         expect(facts.ok, src).toBe(true);
         const q = facts.quantities!.rooms[0]!;
@@ -130,8 +136,10 @@ it("counts the arc shared by a room and a wall once when another wall touches it
         const areas = wf.faces.map((_, i) => roomInFace(wf, i, rooms[0]!, () => true)).sort((a, b) => a! - b!);
         expect(areas, src).toHaveLength(2);
         expect.soft(areas[0], src).toBeCloseTo(small, 4);
-        // The shift can remove at most a diameter times the offset.
-        expect.soft(Math.abs(areas[1]! - large), src).toBeLessThan(2 * R * offset + 0.001);
+        // A translation loses at most a strip across the diameter.
+        // A radius change adds at most the surrounding annulus.
+        const tolerance = 2 * R * offset + Math.PI * Math.abs((R + dr) ** 2 - R ** 2);
+        expect.soft(Math.abs(areas[1]! - large), src).toBeLessThan(tolerance + 0.001);
       }
     }
   }
