@@ -3295,9 +3295,13 @@ The landing and the inside exit strip follow the wall at the door. Straight wall
 horizontal or vertical. On a curve, the check uses the nearer axis if the tangent at the door
 drifts at most 30 mm from it over half the opening width and the normal drifts at most 30 mm
 over the distance from the wall centre to the far edge of the strip. This approximates the
-curved face, especially for a wide door on a tight bend. A greater slant is reported as
+curved face, especially for a wide door on a tight bend: on the side the wall curves round, the
+face at the jambs stands nearer the room than the face at the middle. Where that is more than
+30 mm and something stands within the depth of a jamb but not of the middle, the check says
+neither clear nor blocked and reports `curved-approach`. A greater slant is reported as
 `unsupported-host-geometry`. The exit check also reports this skip when it cannot tell which
-side of a curved wall is inside the room. For an unmeasured landing, `describe --facts clearances` reports
+side of a curved wall is inside the room. Suggested positions, `finish` and `repair` still keep
+new pieces off the clear floor in front of a doorway in a slanting wall. For an unmeasured landing, `describe --facts clearances` reports
 `approach: null` and `unmeasured: "host"`.
 A `column` counts where it stands clear of the walls. A door on a stair landing is read against
 columns only, and a move it is offered keeps it on the landing. What stands in a **reach-in closet**
@@ -3526,6 +3530,7 @@ label, as in every lint message. The reasons:
 | `arrival-no-floor` | circulation walk | people arrive on the storey by stairs, lifts or escalators alone, and none has floor in front of the side it is stepped off on (a lift: on any side), so no walk is measured there |
 | `balcony-only-entrance` | privacy checks | every door to the outside opens onto a balcony or terrace, which these rules do not count as a way in (the access graph and the walk do) |
 | `unsupported-host-geometry` | door checks | the wall at the door is too slanted for the landing or exit strip (up to 30 mm of drift on a curve is allowed), the inside face of a curved exit is unclear, or the pocket run has no horizontal or vertical straight wall |
+| `curved-approach` | door checks | a piece, a column or an open leaf stands just past the clear floor of a wide doorway or exit in a tightly curved wall. The face there is nearer at the jambs than at the middle, where the depth is measured from, so the doorway is not said to be clear |
 | `no-kitchen-fixtures` | privacy checks | a bath or WC door onto a room that is a kitchen and also the living room, which holds no sink, hob, oven, fridge, worktop, island or dishwasher, so `W_WET_ROOM_DOOR` cannot tell whether the door opens onto the kitchen |
 | `no-main-entrance` | circulation walk, privacy checks | a storey with more than one way in whose `access.mainEntrance` names no door (`tie`, `no-candidate`, `upper-storey`), so `W_PATH_TOO_NARROW`, `W_ROOM_VIA_PRIVATE` and `W_WET_ROOM_DOOR` judge a route from every exterior door |
 | `non-dwelling` | daylight, privacy checks | the plan reads as non-residential: a room label with "Cafe", "Restaurant", "Retail", "Clinic", "Consulting", "Servery", "Staff room" or "Classroom"; or, on a plan with no bedroom and no living room, a room whose use is `office` or a label with "Lobby", "Reception", "Waiting", "Shop" or "Meeting" (a house's "Reception room" or "Entrance Lobby" stays a dwelling). `W_HABITABLE_NO_WINDOW` does not ask a kitchen for daylight there, and `W_WET_ROOM_DOOR` (all but a door onto a kitchen) and `W_ENTRANCE_INTO_PRIVATE` do not judge: they describe a home. `residential-basic` judges every plan as a dwelling and files none |

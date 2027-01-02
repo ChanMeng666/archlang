@@ -33,7 +33,16 @@ import {
 import { nearby } from "../../analyze/room-index.js";
 import { type GridBox, overlapIndex } from "../../geometry/grid-index.js";
 import { type BBox, rectsOverlap } from "../../geometry/rect.js";
-import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, spanAxis } from "../../geometry/door-rects.js";
+import {
+  blockIn,
+  bowOf,
+  DOORWAY_WIDTH_MM,
+  doorLandingRect,
+  onCentreSide,
+  openingBlock,
+  spanAxis,
+  withBow,
+} from "../../geometry/door-rects.js";
 import type { RDoor, ResolvedPlan, RFurniture } from "../../ir.js";
 import type { LintContext, LintRule } from "../context.js";
 import { doorStatement } from "../door-statements.js";
@@ -55,7 +64,7 @@ import { sameStanding } from "../run-standing.js";
 import { pairReads } from "../pair-steps.js";
 import { pairAllowance, type StoreyAllowance } from "../storey-allowance.js";
 import { leavesSweepStair, stairReads } from "./stairs.js";
-import { blockedApproach } from "../clearance-measure.js";
+import { approachUnsure, blockedApproach } from "../clearance-measure.js";
 import { outlinesUnread, partIn, partsAlong } from "../outline-steps.js";
 import { jambsFit } from "../../geometry/arc.js";
 import { junctionLookup, keepouts, moveUnit, type OnRun, onRun, openingsOnRuns } from "./openings.js";
@@ -1614,10 +1623,20 @@ export const leafAcrossDoorway: LintRule = {
         if (!eb) continue;
         ctx.work.leafDoorPairs++;
         const hit = leafOverApproach(sa, b, depth);
-        if (!hit) continue;
         // Read once: the width limb below, and which key the warning names.
         const minDoor = rules.minDoorWidthMm;
         const need = Math.min(b.width, minDoor);
+        if (!hit) {
+          const past = leafPastBow(sa, b, depth);
+          if (
+            past &&
+            past.free < need &&
+            !leaves[bi]!.some((sb) => swingsCollide(sa, sb, rules.swingClearanceMm)) &&
+            roomParkedIn(ea, eb, past.mid, roomRects, roomById) !== undefined
+          )
+            ctx.skip("curved-approach");
+          continue;
+        }
         if (hit.free >= need) continue;
         // Asked last, of a pair the rule would report: a clash of swings costs many times the clip above
         // (card RM9.521).
@@ -1704,6 +1723,7 @@ export function leafOverApproach(
   s: DoorSwing,
   b: Pick<RDoor, "at" | "width" | "host">,
   depth: number,
+  past = 0,
 ): { depth: number; free: number; mid: Point } | null {
   const seg = b.host;
   const axis = spanAxis(b, depth);
@@ -1721,16 +1741,24 @@ export function leafOverApproach(
   let best: { depth: number; free: number; mid: Point } | null = null;
   for (const side of [1, -1] as const) {
     // Distance from the face on this side: v = side·w − half; the zone is v ∈ [0, depth).
-    const clip = clipToBox(p.u, side * p.w - half, q.u, side * q.w - half, u0, u1, 0, depth);
+    const clip = clipToBox(p.u, side * p.w - half, q.u, side * q.w - half, u0, u1, 0, depth + past);
     if (clip === null) continue;
     const [ua, va, ub, vb] = clip;
     const near = Math.min(va, vb);
-    if (near >= depth) continue;
+    if (near >= depth + past) continue;
     const free = Math.max(Math.min(ua, ub) - u0, u1 - Math.max(ua, ub));
     const mid = fromUW((ua + ub) / 2, side * ((va + vb) / 2 + half));
     if (best === null || free < best.free) best = { depth: near, free, mid };
   }
   return best;
+}
+
+/** Where a leaf clear of `b`'s approach stands just past it on the centre's side of a tight curve, whose face is
+ *  nearer at the jambs than at the middle ({@link bowOf}): whether it is in the way is then not measured. */
+function leafPastBow(s: DoorSwing, b: RDoor, depth: number): ReturnType<typeof leafOverApproach> {
+  const bow = bowOf(b);
+  const hit = bow > 0 ? leafOverApproach(s, b, depth, bow) : null;
+  return hit && onCentreSide(b, spanAxis(b, depth)!, hit.mid) ? hit : null;
 }
 
 /**
@@ -1744,7 +1772,7 @@ function approachBox(b: RDoor, depth: number, pad: number): GridBox | null {
   const seg = b.host;
   const axis = spanAxis(b, depth);
   if (!seg || !axis) return null;
-  const reach = seg.thickness / 2 + depth + pad;
+  const reach = seg.thickness / 2 + depth + bowOf(b) + pad;
   const lo = (axis === "x" ? b.at.x : b.at.y) - b.width / 2 - pad;
   const hi = lo + b.width + 2 * pad;
   return axis === "x"
@@ -1849,7 +1877,9 @@ function pairWidths(ctx: LintContext): (d: RDoor) => { width?: number; clash?: s
       const now = met(all[i]!, all);
       if (met(then[i]!, then).some((m, k) => m && !now[k])) return false;
       return (
-        (blockedApproach({ ...e, width, doorKind: "double" }, at) === null && !outlinesUnread(at)) ||
+        (blockedApproach({ ...e, width, doorKind: "double" }, at) === null &&
+          !approachUnsure({ ...e, width, doorKind: "double" }, at) &&
+          !outlinesUnread(at)) ||
         blockedApproach(e, at) !== null
       );
     });
@@ -1956,6 +1986,8 @@ export interface ExitApproachStrip {
   line: number;
   half: number;
   horiz: boolean;
+  /** The floor just past the strip that a tight curve brings within `depth` of the face at the jambs. */
+  past: BBox | null;
 }
 
 /**
@@ -2024,7 +2056,11 @@ function exitStripOf(ctx: LintContext, d: RDoor, roomId: string, push: number, p
   const strip = horiz
     ? { x: d.at.x - d.width / 2, y: lo, w: d.width, h: depth }
     : { x: lo, y: d.at.y - d.width / 2, w: depth, h: d.width };
-  return { door: d, room: roomId, strip, depth, line, half, horiz };
+  const centre = onCentreSide(d, axis, { x: strip.x + strip.w / 2, y: strip.y + strip.h / 2 });
+  const bow = centre ? bowOf(d) : 0;
+  const end = axisSign > 0 ? lo + depth : lo - bow;
+  const past = bow === 0 ? null : horiz ? { ...strip, y: end, h: bow } : { ...strip, x: end, w: bow };
+  return { door: d, room: roomId, strip, depth, line, half, horiz, past };
 }
 
 /** What {@link exitApproachBlocked} reports of a strip: the first eligible piece, its nearest gap and the stretch left.
@@ -2094,6 +2130,19 @@ function exitBlocker(
     else companionGap = Math.min(companionGap ?? depth, near);
   }
   return { piece: by, gap, companionGap, stretch, need, column: stretch < block.stretch, unread };
+}
+
+/** Does a strip read as clear stop being so with the floor past it on a tight curve ({@link ExitApproachStrip.past})? */
+function exitUnsure(
+  ctx: LintContext,
+  { door: d, strip, horiz, past }: ExitApproachStrip,
+  pieces: readonly RFurniture[],
+): boolean {
+  if (!past) return false;
+  const axis = horiz ? "x" : "y";
+  const all = withBow(strip, past);
+  const rects = partsAlong(ctx, pieces, all, axis).map((p) => p.rect);
+  return blockIn(d, axis, all, rects).stretch < Math.min(d.width, DOORWAY_WIDTH_MM);
 }
 
 /** Would `alt`, a changed `d`, be reported by {@link exitApproachBlocked} where `d` is not? Only a ruleset whose pull
@@ -2166,6 +2215,7 @@ export const exitApproachBlocked: LintRule = {
     for (const strip of exitApproachStrips(ctx, push, pull)) {
       const { door: d, depth } = strip;
       const block = exitBlocker(ctx, strip, pieces);
+      if (block === null && exitUnsure(ctx, strip, pieces)) ctx.skip("curved-approach");
       if (!block) continue;
       const { need, piece: blocker, gap, companionGap } = block;
       const gn = pieceName(blocker);

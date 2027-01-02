@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A wide doorway in a tightly curved wall is no longer said to be clear when something stands too near
+  one of its jambs. `W_DOORWAY_BLOCKED`, `W_EXIT_APPROACH_BLOCKED` and `W_LEAF_ACROSS_DOORWAY` measure from the
+  wall's face at the middle of the opening, and on the side the wall curves round the face at the
+  jambs is nearer. Lint coverage now reports `curved-approach` there, and `describe --facts clearances` gives
+  the doorway `approach: null` with `unmeasured: "host"`. Which doorways are reported as blocked does not change.
+  [Analysis](https://archlang.uk/analysis).
+- `finish`, `repair` and the positions quoted in furniture hints keep the floor in front of a doorway in a
+  slanting wall clear. They used to put a bed or a dining table there.
+- Where the only free places for a fixture stand near a doorway in a curved wall whose clear floor is not
+  measured, the hint says so. It used to say that no position was clear of the doors.
+- When `repair` moves a piece and then declines its next move, the note gives the reason, such as a walk
+  it would narrow or a doorway in a curved wall. It used to say only "adjust manually".
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
   wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's
   approach, 300 mm short. It now reads 200 mm and 100 mm short. The hint gives the distance that clears the

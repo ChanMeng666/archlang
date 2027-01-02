@@ -86,7 +86,14 @@ import {
 import { roomRing } from "./geometry/room-ring.js";
 import { wallIntrusionDepth } from "./geometry/wall-intrusion.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "./geometry/rect.js";
-import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "./geometry/door-rects.js";
+import {
+  approachAt,
+  blockIn,
+  DOORWAY_WIDTH_MM,
+  doorLandingRect,
+  openingBlock,
+  withBow,
+} from "./geometry/door-rects.js";
 import type { RColumn, RDoor, RFurniture, ROpening, ResolvedLevel, ResolvedPlan, RRoom, RWall, RWindow } from "./ir.js";
 import { lex } from "./lexer.js";
 import { ADVISORY_CODE_PROFILES, DEFAULT_RULESET, LINT_CODE_LAYERS, LINT_PROFILES, LINT_RULES } from "./lint.js";
@@ -100,7 +107,7 @@ import {
   wcWorld,
 } from "./lint/clearance-measure.js";
 import { type BuildingContext, buildLintContext, type LintContext } from "./lint/context.js";
-import { frontBlockers, inApproach } from "./lint/fixture-paste.js";
+import { frontBlockers } from "./lint/fixture-paste.js";
 import { pairReads } from "./lint/pair-steps.js";
 import { withRise } from "./lint/climb-rise.js";
 import { floorColumns } from "./lint/standing-columns.js";
@@ -1410,6 +1417,7 @@ interface Blockers {
   columns?: number;
   walls?: number;
   windows?: number;
+  curves?: number;
   run?: { count: number; followers: string[]; short: boolean };
 }
 
@@ -1418,6 +1426,8 @@ const obstacles = (blocked: Blockers): string => {
   if (blocked.columns) hits.push(`${positions(blocked.columns)} blocked by a column`);
   if (blocked.walls) hits.push(`${positions(blocked.walls)} too close to a wall`);
   if (blocked.windows) hits.push(`${positions(blocked.windows)} at a window`);
+  if (blocked.curves)
+    hits.push(`${positions(blocked.curves)} near a doorway in a curved wall whose clear floor is not measured`);
   return hits.length ? `. The search ruled out candidates including ${hits.join(" and ")}` : "";
 };
 
@@ -2388,7 +2398,13 @@ class Site {
       if (q !== behind && q.strip && rectsOverlap(p.rect, q.strip)) return false;
       if (p.strip && rectsOverlap(p.strip, q.rect)) return false;
     }
-    for (const d of this.passages) if (inApproach(d, p.rect, LANDING_MM) && !this.above(d, p.rect)) return false;
+    let unsure = false;
+    for (const d of this.passages) {
+      const at = approachAt(d, p.rect, LANDING_MM);
+      if (at === "clear" || this.above(d, p.rect)) continue;
+      if (at === "blocked") return false;
+      unsure = true;
+    }
     for (const d of this.doors)
       for (const swing of doorLeaves(d))
         if (sectorIntersectsRect(swing, p.rect, SWING_MM) && !this.above(d, p.rect)) return false;
@@ -2398,7 +2414,16 @@ class Site {
       const block = openingBlock(x.door, x.depth, hit);
       if (block && block.stretch < Math.min(x.door.width, DOORWAY_WIDTH_MM)) return false;
     }
-    return this.zone === null || wcZoneClear(pieceOf(p), placed.map(pieceOf), this.zone);
+    if (this.zone !== null && !wcZoneClear(pieceOf(p), placed.map(pieceOf), this.zone)) return false;
+    // A position where the clear floor before a doorway is not measured is not known to be clear of it.
+    unsure ||= this.exits.some((x) => {
+      if (!x.past || !rectsOverlap(x.past, p.rect)) return false;
+      const rects = [p.rect, ...placed.map((q) => q.rect)];
+      const { stretch } = blockIn(x.door, x.horiz ? "x" : "y", withBow(x.strip, x.past), rects);
+      return stretch < Math.min(x.door.width, DOORWAY_WIDTH_MM);
+    });
+    if (unsure && blocked) blocked.curves = (blocked.curves ?? 0) + 1;
+    return !unsure;
   }
 }
 

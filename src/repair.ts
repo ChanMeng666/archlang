@@ -78,7 +78,6 @@
 import { resolvePlan } from "./resolve-full.js";
 import { NULL_WORLD, type World } from "./world.js";
 import { isServiceCounter } from "./lint/clearance-measure.js";
-import { inApproach } from "./lint/fixture-paste.js";
 import { inReachIn, landingFor, reachInRooms, storedBehind } from "./lint/reach-in-closet.js";
 import { wallOf, type WallKey } from "./wall-ref.js";
 import { CLI_NAME } from "./command-name.js";
@@ -126,7 +125,14 @@ import { withRise } from "./lint/climb-rise.js";
 import { verticalsOf } from "./vertical.js";
 import { type ArrivingRun, arrivalRuns } from "./vertical-links.js";
 import { mergedLength, rectOverlapAmounts, rectsOverlap } from "./geometry/rect.js";
-import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, spanAxis } from "./geometry/door-rects.js";
+import {
+  approachAt,
+  DOORWAY_WIDTH_MM,
+  doorLandingRect,
+  openingBlock,
+  pastBow,
+  spanAxis,
+} from "./geometry/door-rects.js";
 import { polygonWallIntrusionDepth, wallIntrusion, wallIntrusionDepth } from "./geometry/wall-intrusion.js";
 import {
   distPointToWallSegment,
@@ -139,7 +145,7 @@ import {
 import { sectorIntersectsRect, swingMeetsPolygon } from "./geometry/swing-overlap.js";
 import { vecInCone } from "./geometry/swing-pair.js";
 import { costedOverlapIndex } from "./geometry/grid-index.js";
-import { pointInPolygon } from "./geometry/polygon.js";
+import { pointInPolygon, VERTEX_EPS } from "./geometry/polygon.js";
 import { clippedFootprintBounds } from "./furniture-relation.js";
 import { clipSteps, outlineSpans } from "./outline-reads.js";
 import { DEFAULT_RULESET, LINT_RULES, lint } from "./lint.js";
@@ -1561,6 +1567,8 @@ function firstNewPinch(
 interface Refusal {
   reason: string;
   refused: RepairChange["kind"];
+  /** Where the piece stood when its next move was refused. The refusal holds while it still stands there. */
+  stood?: Point;
   /** The remaining disagreement when just one part of a shared edit stands. */
   afterTurn?: string;
 }
@@ -1573,7 +1581,11 @@ interface PairNote {
 type NoteReason = string | Refusal | PairNote;
 /** What a trial move changed or read. A walk or a snap tie reads the whole floor. */
 type TrialStep = "moved" | "layout" | { peer: string };
-const heldPosition = (reason: string): Refusal => ({ reason, refused: "moved" });
+const heldPosition = (reason: string, stood?: Point): Refusal => ({
+  reason,
+  refused: "moved",
+  ...(stood ? { stood } : {}),
+});
 
 /** Pieces held where a run found them, keyed `${level}|${resolved id}`. */
 type Pins = Map<string, Refusal>;
@@ -2350,6 +2362,7 @@ function noteDependentPlacements(
   };
   const payFinal = outlinePurse(take);
   const recheck = new Map<string, RepairNote>();
+  const stopped = new Map<string, Required<Pick<Refusal, "reason" | "stood">>>();
   const held = new Map<string, RepairNote>();
   const neighbours = new Map<string, { note: RepairNote; blocked?: string }>();
   // A pin describes just one run. Only the net change across both orbits tells us
@@ -2373,6 +2386,8 @@ function noteDependentPlacements(
           return true;
         }
         recheck.set(resolvedKey(book, u.level, u.id), u);
+        // It may have moved once and been refused the next move: that is why it stands where it does.
+        if (pin.stood) stopped.set(resolvedKey(book, u.level, u.id), { reason: pin.reason, stood: pin.stood });
         return false;
       }
       if (turn && pin.afterTurn) u.reason = pin.afterTurn;
@@ -2463,7 +2478,11 @@ function noteDependentPlacements(
           result.unresolved.push({ ...withdrawn, reason });
           remember(ref, reason);
         };
-        const blocked = neighbour?.blocked;
+        const stop = stopped.get(ref);
+        // A move is written on the grid, so the piece can stand a part of a module from where it was refused.
+        const off = Math.max(st.ir.grid, VERTEX_EPS);
+        const here = stop && Math.abs(f.at.x - stop.stood.x) < off && Math.abs(f.at.y - stop.stood.y) < off;
+        const blocked = neighbour?.blocked ?? (here ? stop.reason : undefined);
         const advice = blocked ?? "adjust manually";
         if (actual) report(`${actual} — ${advice}`);
         // Even a neighbour that no longer overlaps can still obstruct an approach or need a wall.
@@ -3212,7 +3231,7 @@ function placementChecks(
   const unmeasured: (RDoor | ROpening)[] = [];
   const landingOf = (c: RDoor | ROpening): Landing[] => {
     const at = doorLandingRect(c, DEFAULT_RULESET.doorwayLandingMm);
-    if (!at && c.host?.arc) {
+    if (c.host && (!at || pastBow(c, DEFAULT_RULESET.doorwayLandingMm))) {
       // One entry per passage at most, bounded by the storey's element count.
       curveReads--;
       unmeasured.push(c);
@@ -3806,14 +3825,28 @@ function repairStorey(
       }
       if (unmeasured.length) {
         const candidate = { ...at, ...next };
-        const unsafe = (c: RDoor | ROpening) =>
-          !(c.kind === "opening" && isServiceCounter(p.f.category)) &&
-          inApproach(c, candidate, DEFAULT_RULESET.doorwayLandingMm) &&
-          !storedBehind(lintCtx, c, candidate);
-        if (!payCurves(unmeasured.length) || unmeasured.some(unsafe)) {
+        // The approach in a wall at a slant is read as it lies, so a piece in it already may move about in it.
+        const unsafe = (c: RDoor | ROpening): boolean => {
+          if (c.kind === "opening" && isServiceCounter(p.f.category)) return false;
+          const to = approachAt(c, candidate, DEFAULT_RULESET.doorwayLandingMm);
+          const into = c.host?.arc
+            ? to === "unmeasured"
+            : to === "blocked" && approachAt(c, at, DEFAULT_RULESET.doorwayLandingMm) === "clear";
+          return into && !storedBehind(lintCtx, c, candidate);
+        };
+        const allowed = payCurves(unmeasured.length);
+        const near = allowed ? unmeasured.find(unsafe) : undefined;
+        if (!allowed || near) {
           note(
             p.id,
-            heldPosition("cannot rule out blocking an unmeasured approach on a curved wall"),
+            heldPosition(
+              near && !near.host?.arc
+                ? `would block the clear approach through ${near.kind} "${echoName(near.id)}" in a wall at a slant`
+                : near || unmeasured.some((c) => c.host?.arc)
+                  ? "cannot rule out blocking an unmeasured approach on a curved wall"
+                  : "cannot check every doorway in a wall at a slant within the work limit",
+              p.cur,
+            ),
             spanOf(p.id, p.f.span),
           );
           p.stuck = true;
@@ -3832,6 +3865,7 @@ function repairStorey(
             p.id,
             heldPosition(
               `would pinch the walk to "${label}" below ${minPathClear} mm — left in place; adjust manually`,
+              p.cur,
             ),
             spanOf(p.id, p.f.span),
           );
