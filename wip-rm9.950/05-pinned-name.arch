@@ -1,0 +1,5 @@
+plan "A" {
+  paper A4
+  scale 1:100
+  room id=a at (0,0) size 18000x3000 label "Mechanical ventilation plant and switchgear room with standby generator and fuel store Mechanical ventilation plant and switchgear room with standby generator and fuel st" at (2000,1500)
+}

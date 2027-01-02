@@ -1,0 +1,5 @@
+plan "A" {
+  paper A4
+  scale 1:100
+  outdoor id=y lawn at (0,0) size 4000x3000 label "PneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumonoPneumono"
+}

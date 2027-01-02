@@ -1,0 +1,6 @@
+plan "A" {
+  paper A4
+  scale 1:100
+  room id=a at (0,0) size 6000x3000 label "Hall"
+  dim (0,3000)->(0,0) offset 800 text "Mechanical ventilation plant and switchgear room with standby generator and fuel store Mechanical ventilation plant and switchgear room with standby generator and fuel store Mechanical ventilation plant and switchgear room with standby generator and fuel store"
+}

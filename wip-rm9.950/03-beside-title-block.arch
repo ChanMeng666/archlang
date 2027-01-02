@@ -1,0 +1,7 @@
+plan "A" {
+  paper A4
+  scale 1:100
+  title { project "Harbour House" drawn_by "CM" date "2026-01-01" }
+  room id=a at (0,0) size 18000x12000 label "Hall"
+  dim (18000,12000)->(15500,12000) offset -900 text "Service yard gate, clear width between the brick piers, measured at 1200 above the finished paving level, with the gate standing fully open against the wall"
+}
