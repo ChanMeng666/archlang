@@ -556,8 +556,10 @@ place kit() as k at (5000,5000) rotate ${(frame % 4) * 90}${frame > 3 ? " mirror
           expect(hits(way(CLEAR), first, frame)).toEqual([]);
           const into = hits(way(INTO), first, frame);
           expect(into).toHaveLength(1);
-          const ids = first ? '"k.s" or island "k.kitchen_island"' : 'island "k.kitchen_island" or "k.s"';
-          expect(into[0]!.hints).toEqual([`Move ${ids} so that they stand apart: a stool moves with its island.`]);
+          // Stools are read after every written piece, so the order of the two lines does not move the hint.
+          expect(into[0]!.hints).toEqual([
+            'Move "k.s" or island "k.kitchen_island" so that they stand apart: a stool moves with its island.',
+          ]);
         }
   });
 });
