@@ -72,13 +72,17 @@ const API: ArcOpeningsLawApi = {
 // RM9.641: pin the actual DXF separately. The original combined pins below
 // still check every byte of the other surfaces and the reconstructed old DXF.
 const WRITER_DXF = new Map<string, string>([
-  ["inline:every-window-kind-straight", "9b49c41c3d9308db825c02109390f35a6f04d0290c0b2758bbcc1c4277d5fc63"],
+  // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 9b49c41c).
+  ["inline:every-window-kind-straight", "8778fccaa6385b2879568b6ce19c5d18f57edcd2411c31b1b83f6466c7d5eb36"],
 
-  ["inline:oblique-wall", "3e16f3592796c793dda85730fffdedbb0351a4b874dd6183eb3fd7ce62576c11"],
+  // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 3e16f359).
+  ["inline:oblique-wall", "3d3fd47a2cde959ada2db394fb2e8e7fc546ccf44c1b07ad6a5481f2b5f93370"],
 
-  ["inline:corner-window", "d8a8523adaadc7ffd66177eaf33520b75d0e0b4614b4ccbdd609cd8d87141315"],
+  // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was d8a8523a).
+  ["inline:corner-window", "e4322b8be249fd3d1fada0a2aa7ccdbc7338cd01d38515aae7ac1870046070e2"],
 
-  ["inline:straight-runs-of-a-curved-wall", "5d4cefa4ef21fea032fb1afcbb7ece199d40bd91c3be74917ab239ce16a31ae8"],
+  // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 5d4cefa4).
+  ["inline:straight-runs-of-a-curved-wall", "c3d67a6e64515b608cf0c09f3ddde21ffb6dddf85d20b41eac142579cd91cb62"],
 ]);
 
 // Digest first: a row keyed by a path is the shape the secret scanner reads as a credential.
@@ -104,22 +108,26 @@ const PINS: ReadonlyArray<readonly [string, string]> = [
   // RM9.45: net stamps and updated note (was 2738c0e8); one DXF room-area note (was 7eea3c86).
   // RM9.526: the text plan writes a name where the drawing does; RM9.536: DXF covers, extents and view (was fe66f4b2).
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was ee51e3e5)
-  ["605f8bd9d2ba4dc4839b303900418abe72da84ccd5df4598b7ea38b2ede5bdf2", "inline:every-window-kind-straight"], // RM1.5b: a printed negative half rounds away from zero (was 8e1fcdba). net room stamps and basis note (was 2738c0e8)
+  // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 605f8bd9).
+  ["4a54cb4257e8976d74ee5e0d2a131216ce6b9efd3d6742a67464cde7947d6bae", "inline:every-window-kind-straight"], // RM1.5b: a printed negative half rounds away from zero (was 8e1fcdba). net room stamps and basis note (was 2738c0e8)
   // RM9.45: net stamps and updated note (was a20604d7); one DXF room-area note (was dd3c62b2).
   // RM8.8d: three openings off their slanted walls' lines now cut them right through (was ee2f9b15; with the cut back at the opening's own point it returns).
   // RM9.526: the text plan writes a name where the drawing does; RM9.536: DXF covers, extents and view (was ffc68175).
   // RM4.2 (J18): a cased opening is a block, at the point RM9.520 moves onto the wall's line; with its blocks taken off it is the previous digest (was c1cef25f).
-  ["e7c7263b8dcc890170a649b8e30f3f5d43038d333e6f1b17254558a770d24112", "inline:oblique-wall"], // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was ffc68175). net room stamps and basis note (was a20604d7)
+  // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was e7c7263b).
+  ["5636d32df5706442df209f33f2fb43cda6598ff0640a0edc903689065b8fc6cd", "inline:oblique-wall"], // RM9.520: three openings on slanted walls move up to 24 mm onto their lines (was ffc68175). net room stamps and basis note (was a20604d7)
   // RM9.45: net stamps and updated note (was 6d7adf50); one DXF room-area note (was d5065369).
   // RM9.526: the text plan writes a name where the drawing does; RM9.536: DXF covers, extents and view (was f99c1f28).
-  ["ed57002be3c1f3d08d8a5156b26a21d447e3f38104d5b24ccce7aad8de6cb019", "inline:corner-window"], // net room stamps and basis note (was 6d7adf50)
+  // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was ed57002b).
+  ["b902a91416a00160ad7fd9b9e8872efb58d655895147da9caf1bd2fcf90c0682", "inline:corner-window"], // net room stamps and basis note (was 6d7adf50)
   // Re-taken by card ARC3 (#1020): this plan's living room is a rectangle on the chord of the shell's
   // `arc … radius 1900 cw`, so the 1.13 m² bay is standable floor in no room and `lint()` now carries one
   // W_FLOOR_UNASSIGNED for it. Its SVG, describe(), diagnostics and scene are unchanged; was 3129dce9….
   // RM9.45: net stamps and updated note (was 3d5461ed); one DXF room-area note (was 3ed1c9ef).
   // RM9.526: the text plan writes a name where the drawing does; RM9.536: DXF covers, extents and view (was 422cb988).
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was c8a7c428)
-  ["eee91eb4aa57affc096fa59af0d4afcd512e343dbcf44cac2101e0b2665cf6c8", "inline:straight-runs-of-a-curved-wall"], // net room stamps and basis note (was 3d5461ed)
+  // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was eee91eb4).
+  ["cb450ff36db91adfac16b18da7b77f4ab8563a44ff8f6eb066c08cc3d0f5b913", "inline:straight-runs-of-a-curved-wall"], // net room stamps and basis note (was 3d5461ed)
 ];
 
 type Hosted = RDoor | RWindow | ROpening;
@@ -364,9 +372,11 @@ suite("a door on a curve hangs on the cut's jambs, drawn and measured alike (car
     expect(out.errors).toEqual([]);
     // RM9.641 omits the window mask and keeps precise ARC angles. Check the
     // live writer against INT-3 (69f8900c3) as well as the historical pair.
-    expect(sha256(toDxf(out.scene!))).toBe("7d4fbb6940ee7fe8081ad01861fed690d8c8781f118a3bf34e25b63b05a159f7");
+    // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 7d4fbb69).
+    expect(sha256(toDxf(out.scene!))).toBe("54b975822efb38a2e08083f28268de592cd784c618d366e49836ce7ee2e66a3a");
     expect(sha256(out.svg + beforeWindowCovers(out.scene!, toDxf))).toBe(
-      "d96037487844aa947a62320bff00abb6dc03c50098147dab2125e14a69fc6afb",
+      // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was d9603748).
+      "80532c37a00f651ba668725bec19bf45ba73185d8bffd2b49cdfea62b538e6dd",
     );
   });
 
