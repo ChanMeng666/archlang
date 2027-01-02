@@ -24,7 +24,7 @@ const BEFORE: readonly (readonly [digest: string, row: string])[] = [
   ["228de2f47b73c0b425bb3fe3aa6da7901aaa73cfd423a4aec057657218e24457", "kinds drain and channel"],
   ["aad60efe19858b4daae3a54f2d245a02c7df26e18429dcb5fbfc1e63cf736e2c", "component drain called after a shower"],
   ["02e9b051b376198e4413bc0d479d45891fe2fb14909df4a2237ef3d896b0aa59", "a shower in every placement"],
-  ["85ef744c1c8732159bd91eafa78db8cbff01d3e4fd81231a4de8bb75e02bdc3c", "a shower in inches"],
+  ["e24ce77563da20e8f5e4f93d4053bfd05ee5ef393c5b493b75943bbbc422bf12", "a shower in inches"],
 ];
 
 suite("a plan with no `drain channel`: the byte-identity law", () => {

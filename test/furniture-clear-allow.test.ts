@@ -55,7 +55,9 @@ const SIDES = "clear sides 750 allow bedside_table within 600";
 const SEATING_KINDS = ["behind", "bottom", "edge", "from", "overhang", "seating", "stools", "to", "top"];
 /** A tall cabinet's `sections` and the words of its block, kinds after `allow` before it and after it. */
 const SECTION_WORDS = ["cabinet", "drawer", "height", "microwave", "oven", "sections"];
-const KEPT_KINDS = [...SEATING_KINDS, ...SECTION_WORDS].sort();
+/** The words of a shower's `drain channel … length`, kinds after `allow` as before the clause existed. */
+const DRAIN_WORDS = ["channel", "drain", "length"];
+const KEPT_KINDS = [...SEATING_KINDS, ...SECTION_WORDS, ...DRAIN_WORDS].sort();
 
 const errors = (src: string) => compile(src, { noCache: true }).diagnostics.filter((d) => d.severity === "error");
 const clearCodes = (src: string) =>

@@ -3922,13 +3922,16 @@ function placementChecks(
   const setInAt = (ord: number, r: BBox, o: Occupant, view: OriginView): boolean => {
     const [f, g] = [standing[ord]!, standing[o.ord]!];
     if (!f._back && !g._back) return false;
+    // Most stand apart: the two boxes say so first.
+    const seen = view.rect(rectOfOccupant(o));
+    if (!rectsOverlap(r, seen)) return false;
     const at = (q: RFurniture, { x, y, w, h }: BBox): RFurniture => ({
       ...q,
       at: { x, y },
       size: { w, h },
       ...(q.poly ? { poly: q.poly.map(view.point) } : {}),
     });
-    return setTogether(at(f, r), at(g, view.rect(rectOfOccupant(o))));
+    return setTogether(at(f, r), at(g, seen));
   };
   /** Everything placed before `ord` that a piece of `category` can collide with
    *  ({@link collidesInPlan}, the predicate `W_FURNITURE_OVERLAP` reads), at its live position —

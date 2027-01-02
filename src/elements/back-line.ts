@@ -152,6 +152,9 @@ export function setInto(top: SetIn, piece: SetIn): BBox | undefined {
   if (!SET_IN.has(FAMILY_OF.get(piece.category) ?? "")) return undefined;
   const { x, y } = piece.at;
   const { w, h } = piece.size;
+  // Most stand elsewhere: the box round the worktop says so before its segments are worked out.
+  const { at: from, size: box } = top;
+  if (x + w <= from.x || y + h <= from.y || x >= from.x + box.w || y >= from.y + box.h) return undefined;
   const turn = (((piece.rotate ?? 0) % 360) + 360) % 360;
   const line = top.poly && standing(top);
   const arms = line ? armsOfBack(line) : [{ ...top.at, ...top.size }];

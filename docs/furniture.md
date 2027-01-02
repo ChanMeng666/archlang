@@ -364,11 +364,11 @@ wall. Write `drain channel` and the side it runs along:
 
 ```arch
 plan "Bathroom" {
-  room id=bath at (0,0) size 2600x2400 label "Bathroom" uses bath
+  room id=bath at (0,0) size 2600x2800 label "Bathroom" uses bath
   walls from rooms exterior 200 partition 100
-  door on bath.bottom at 1700 from start width 800
+  door on bath.bottom at 1600 from start width 800
   furniture shower in bath anchor top-left flush size 1000x1400 drain channel top offset 100
-  furniture wc in bath anchor top flush
+  furniture wc against bath.right offset 1150
   furniture basin in bath anchor top-right flush
 }
 ```

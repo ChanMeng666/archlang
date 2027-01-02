@@ -51,6 +51,7 @@ for (const where of [
   "worktop back (100,2500) (100,100) (3700,100) (3700,2500) depth 600 clear front 1000",
   "worktop back(700,2700) (700,700) (3700,700) depth 600 side right",
   "hutch back # the line\n (0,0) (900,0) depth 600",
+  "kitchen_sink at (1500,100) size 800x600 clear front 900\n  furniture worktop back (100,100) (3700,100) depth 600",
 ])
   plans.push({
     name: `back line ${where}`,
@@ -96,7 +97,7 @@ it("draws, describes and lints every plan with no roof without the reader, and a
   }
   expect(cold.length).toBeGreaterThan(30);
   expect(cold.filter((p) => p.name.startsWith("seated island"))).toHaveLength(2);
-  expect(cold.filter((p) => p.name.startsWith("back line"))).toHaveLength(3);
+  expect(cold.filter((p) => p.name.startsWith("back line"))).toHaveLength(4);
   expect(cold.filter((p) => p.name.startsWith("drained shower"))).toHaveLength(2);
   expect(cold.filter((p) => p.name.startsWith("sectioned cabinet"))).toHaveLength(2);
   expect(plans.length - cold.length).toBeGreaterThan(200);

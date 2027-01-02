@@ -196,7 +196,7 @@ export function drawDrain(f: RFurniture, theme: Theme, sizes: RenderSizes, width
   const line = (from: Point, to: Point, start: number, end: number): void =>
     g.seg(lerp(from, to, start), lerp(from, to, end), "extraThin");
   line(lerp(a, d, 0.5), lerp(b, c, 0.5), 0.03, 0.97);
-  const fall = (from: Point, to: Point): void => line(from, to, 0.06, 0.96);
+  const fall = (from: Point, to: Point): void => line(from, to, 0, 1);
   fall(corners[2], c);
   fall(corners[3], d);
   if (f._drain!.offset > 0) {
