@@ -74,7 +74,7 @@ The leader:
 - **What it may cross.** The walls between the two floors, and a door swing (ranked last). A wall band is between them when each floor overlaps the band's box, grown by a millimetre, by more than the band's thickness squared; a wall that meets one of them only at a corner is not. Off the two floors the line runs only inside such a wall: each piece of it off the floors has both ends, and its middle, in the same wall's box.
 - **What it never crosses.** A third room's floor, any other wall (so never out of the building), a text or another leader.
 
-Card RM9.950 adds one case, in `src/sheet-edge.ts` and only for a name the page's edge would cut: the name of a room inside another room, or on a lawn, may go to open paper or onto the lawn. Its leader then leaves the building, through one wall of its own room and one of each room round it, and still crosses no other floor, text, line or leader.
+One case was added later, in `src/sheet-edge.ts`, and only for a name the page's edge would cut: the name of a room inside another room, or on a lawn, may go to open paper or onto the lawn. Its leader then leaves the building, through one wall of its own room and one of each room round it, and still crosses no other floor, text, line or leader.
 
 **No place, no change.** A label with no acceptable place keeps the form and place `fitLabels` gave it, and the rule reports it as before.
 

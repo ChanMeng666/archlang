@@ -603,8 +603,8 @@ const labelAndSymbolOverlap = {
     // The labels led off their floors (card AL3b): which floor each stands on, and the lines.
     const leaders = drawn.leaders.flatMap((l) => {
       const room = roomById.get(l.room);
-      const host = l.host === undefined ? undefined : roomById.get(l.host);
-      return room && (host || l.host === undefined) ? [{ ...l, ledRoom: room, host }] : [];
+      const host = roomById.get(l.host);
+      return room && (host || l.host === "") ? [{ ...l, ledRoom: room, host }] : [];
     });
     /** The floor the room's label stands on: none for one led out of every room, whose leader says whose it is (RM9.950). */
     const floorOf = (room: RRoom): RRoom | undefined => {

@@ -4,7 +4,6 @@
  * text all fits draws as before. The oracle reads each drawn line at the width Roboto's own file gives its glyphs
  * (a full-width character is one em), turned with its text, and tests boxes by their separating axes.
  */
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -23,7 +22,9 @@ import { placedLines } from "../src/export/text-lines.js";
 import { drawnDigest } from "./byte-identity-baseline.js";
 import { exampleNames, walkFiles } from "./helpers/corpus.js";
 import { allStoreysDigestWith } from "./helpers/byte-identity-digest.js";
+import { sha256 } from "./helpers/digest.js";
 import { dxfEntities, type DxfEntity } from "./helpers/dxf.js";
+import { readPdf } from "./helpers/pdf-content.js";
 import { robotoWidth } from "./helpers/roboto.js";
 import { worldFor } from "./helpers/world.js";
 
@@ -311,7 +312,7 @@ describe("a dimension's text moved", () => {
     const t = text(scene, SAID);
     const near = boxes(t).reduce((m, { at }) => Math.min(m, Math.abs(at.x - own)), Infinity);
     // Where no such place is found it stays on its line, and is quoted.
-    if (warned.length)
+    if (warned.some((d) => d.message.includes(SAID.slice(0, 40))))
       expect(t.at.x).toBe(text(draw(two(own, other).replace("paper A4", "paper A1")).scene, SAID).at.x);
     else
       for (const { at } of boxes(t)) {
@@ -467,9 +468,11 @@ describe("a plan whose text all fits", () => {
   // Measured on `main` before this card.
   it("writes the PDF and the DXF it wrote", { timeout: 60_000 }, async () => {
     const { scene } = compile(readFileSync("examples/studio.arch", "utf8"), { noCache: true, world });
-    const sha = (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex");
-    expect(sha(toDxf(scene!))).toBe("1a9afa7ce95197ec6f9497fb1be3a311dd816d36021b908c851078acb80a5ef9");
-    expect(sha(await toPdf(scene!))).toBe("1c0461d96935f1ea87dc60784b9b5224cd2a4d5a90cec029f8440905734be851");
+    expect(sha256(toDxf(scene!))).toBe("1a9afa7ce95197ec6f9497fb1be3a311dd816d36021b908c851078acb80a5ef9");
+    // The PDF by what its streams say, not their compressed bytes, which are the machine's zlib's.
+    expect(sha256(JSON.stringify(readPdf(await toPdf(scene!)).streams))).toBe(
+      "b1cfa465e615433b87d5a8bb4acbd81aa81c923fe08cd7370fb13f56e45a892e",
+    );
   });
   // Rows measured before this card. `test/iso-byte-identity.test.ts` holds every example's drawing, describe() and
   // lint() to its own; these five print much text.

@@ -51,6 +51,7 @@ import {
   shapesOf,
 } from "./label-fit.js";
 import { wallQuads } from "./label-placement.js";
+import { pushAll } from "./many.js";
 import type { SceneNode, ScenePrim } from "./scene.js";
 import {
   balancedLines,
@@ -511,8 +512,8 @@ export function keepOnPage<T extends Laid>(input: EdgeInput<T>): { laid: T; text
     laid = lay();
   }
   for (const [i, { from, dot, r, room }] of led) {
-    nodes.push(...leaderNodes(nodes[i]!, from, dot, r, thin));
-    leaders.push({ room, a: from, b: dot });
+    pushAll(nodes, leaderNodes(nodes[i]!, from, dot, r, thin));
+    leaders.push({ room, host: "", a: from, b: dot });
   }
   if (stuck.size === 0) return { laid, texts: texts() };
   const quoted = [...stuck.values()].slice(0, NAMED).map((t) => `"${echoName(t, 60)}"`);

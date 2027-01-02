@@ -241,9 +241,9 @@ const DOT_SLACK = 1e-9;
 export interface DrawnLeader {
   /** The id of the room whose label was led. */
   room: string;
-  /** The id of the room whose floor the label now stands on; none when it stands outside every room
+  /** The id of the room whose floor the label now stands on; empty when it stands outside every room
    *  (`src/sheet-edge.ts`, card RM9.950). */
-  host?: string;
+  host: string;
   /** The line: from the edge of the label's box (`a`) to the dot on the room's own floor (`b`). */
   a: Point;
   b: Point;
@@ -1147,7 +1147,7 @@ export function fitLabels(
       if (best.host.gi === gi) continue;
       const hostRoom = roomOf.get(groups[best.host.gi]!.from);
       if (!hostRoom) continue;
-      nodes.push(...leaderNodes(nameNode, best.a, dot, r, sizes.thin));
+      pushAll(nodes, leaderNodes(nameNode, best.a, dot, r, sizes.thin));
       drawnLines.push({ a: best.a, b: dot });
       leaders?.push({ room: room.id, host: hostRoom.id, a: best.a, b: dot });
     }
