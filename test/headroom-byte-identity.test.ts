@@ -79,7 +79,8 @@ const BASELINE: [string, string][] = [
 
   // RM9.630: parallel jambs on curved doorways (was 5a455658).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was cd0be840).
-  ["1a88d93f44f2bf35c502ec96a154b43043cf46cf988fbbb360393258b4258f68", "examples/hexagon-pavilion.arch"], // RM9.949 (was cd0be840); RM9.789: `clearances` measures a curved door at the door, or says it cannot (was 41d5546c). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 9d45efcd). RM9.510: a free wall end stops on its last point (was 07ab7d29). RM9.367: remove duplicate φ6000 (was 9c421fb0)
+  // RM9.1103: this example's sliding door writes `slide right` (was 1a88d93f).
+  ["8c6f0aadf905bc5a704bcae2347c7d3459a59c30a47370d4f4a7a6981badbc47", "examples/hexagon-pavilion.arch"], // RM9.949 (was cd0be840); RM9.789: `clearances` measures a curved door at the door, or says it cannot (was 41d5546c). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 9d45efcd). RM9.510: a free wall end stops on its last point (was 07ab7d29). RM9.367: remove duplicate φ6000 (was 9c421fb0)
 
   // RM9.1013: a `sofa_l` is checked by the L it draws (was eedadfa6). RM9.621: the wall-thickness figures leave the floor for one line of words (was 87c812dd). RM9.299: dishwasher, dryer, fridge redrawn (was 11d02fc0)
   // RM9.936 (RM-D487, was 5853b8e1): hillside-villa's garage is 200 mm short of two bays and says `expect`.
@@ -88,7 +89,8 @@ const BASELINE: [string, string][] = [
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 97260fac).
   // RM9.1069: the opening over a stair is drawn over it (was 3417f927).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 5853b8e1).
-  ["6d15808c556fc1f31abcc1894330660adcbf1644436e42c9ec6aff07fd4960b2", "examples/hillside-villa.arch"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face, on the tree joined with the third batch's paint order (RM9.1069) (was 6d15808c).
+  ["1f85ce7ffa3d62369e846415691cfafed47f2b7ce02e8435070c260f4b05700b", "examples/hillside-villa.arch"],
 
   ["b5f12eb41bdf007abfdcf33bf3348d67d0eb381d8760e5a4adb1553745716572", "examples/imports.arch"],
 

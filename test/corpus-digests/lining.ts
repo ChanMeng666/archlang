@@ -74,7 +74,8 @@ export const LINING = digestTable("LINING", [
   // RM9.630: parallel jambs on curved doorways (was f9914556).
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was fcdc103e).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was fcdc103e).
-  ["9226e68dfdf973bb1738399ebba1b742bce48f0a454c9c842f4929cebc8c81ad", "examples/hexagon-pavilion.arch"],
+  // RM9.1103: this example's sliding door writes `slide right` (was 9226e68d).
+  ["6d7953330775d19f208b956549134de210e9b50b038a505336f28e084ffcc06f", "examples/hexagon-pavilion.arch"],
 
   // RM9.1013: a `sofa_l` is checked by the L it draws (was cff371e0). RM9.621: the wall-thickness figures leave the floor for one line of words (was 6a32c0df). RM9.299: dishwasher, dryer, fridge redrawn (was 7852702a)
   // RM9.936 (RM-D487, was be43ad72): hillside-villa's garage is 200 mm short of two bays and says `expect`.
@@ -83,7 +84,8 @@ export const LINING = digestTable("LINING", [
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 7902b083).
   // RM9.1069: the opening over a stair is drawn over it (was a07a235a).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was be43ad72).
-  ["6be91de867606a54f9b9e441104b48537d98f34eaf0a1e701bdd90b0f7f00c2b", "examples/hillside-villa.arch"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face, on the tree joined with the third batch's paint order (RM9.1069) (was 6be91de8).
+  ["02170732c6a6f17c61ad28f8c3489fad5ebe4899e79a6fafb58026ba09a0cae0", "examples/hillside-villa.arch"],
 
   ["482f8a845cc6d397ae64ea2dab999e03d0e9719eccfe4146bac65f71fc1524ce", "examples/imports.arch"],
 

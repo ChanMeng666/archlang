@@ -10,7 +10,11 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.984 joined with f0f2b2a58 (integration/batch-0103b): its findings and the walls and columns of a passage
+ * Taken: INT-19, the fifth batch joined (RM9.984, RM9.1046, RM9.1103) on main d171459ab, same inputs. 24 rows move.
+ * Twenty-two by the sentence of W_PATH_TOO_NARROW alone, which now says the half that opens of a sliding door: with the old
+ * sentence every one has its digest before RM9.1103. hexagon-pavilion because its sliding door writes `slide right`.
+ * hillside-villa because RM-D488's detourRatio meets the paint order of RM9.1069. No step count moves.
+ * Before that: RM9.984 joined with f0f2b2a58 (integration/batch-0103b): its findings and the walls and columns of a passage
  * Before that: RM9.984 joined with f44b318e7: RM9.1003's findings and RM9.1013's sofa_l beside the walls and columns of a passage
  * Before that: RM9.984 on main 08305a7d9: the walls and columns beside a passage, and RM9.923's rows with it
  * Before that: RM9.1053 on 75a7ccc03 with main eca7b7aa, original 359 inputs. Two move, by lint() and the lint text validate prints. A wall whose end is written on the boundary line and one 10 mm past it are the same wall, so a gap ends at its face. Every step count stays.
@@ -525,7 +529,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   [
     "examples/hexagon-pavilion.arch",
     // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 04a6f432).
-    "940d08b92b2953e7ad3c05c5e1f151b23460d6bd652d5b039ffd343af0076c3a",
+    "4f3ca2049903b05758db8283b4e5e060f7f2fd9a3871a0b2590a6d6306a39e73",
     1010,
   ],
   [
@@ -534,7 +538,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
     // RM9.1013: a `sofa_l` is checked by the L it draws (was 5173e6b3).
     // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was a004c015).
     // RM9.1069: the opening over a stair is drawn over it (was 027dbf93).
-    "c32cfa5a2215e035dcae72fa9e8a2472a7a121a921d52b3a34eb7907c84b238e",
+    "d3783cfafa562ac4a5e48981a2049dbdebbcfbc2407be464ff307dfcea1ef2fa",
     5554,
   ],
   [
@@ -685,7 +689,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/compact-studio.arch",
-    "0baec5e7d3608afb8c0be0632dde6fbdf92c7a362ca27d1254fc379fd06563b2",
+    "88e8dae53b20cd0ef1ce51bc128221c60b5ef4bca0d54d7a27c8701c0e4a154e",
     312,
   ],
   [
@@ -859,12 +863,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/circulation-privacy/bath-door-off-kitchen.arch",
-    "4686ddf5dbd5026192eedacc301dd7f02cb38fcd107873738b4ce28fec52d8e8",
+    "2f21ae5dc67feafaaa3e372f96c10a516db998862d279fb706038c2fd144573d",
     170,
   ],
   [
     "test/defect-corpus/circulation-privacy/bath-door-off-kitchen.clean.arch",
-    "0d3227b18b89ac629eb6166fa6b95438fd4fa65db11e28f13bfb9fc056050b81",
+    "05eebfa8cb680f4ff43a248634deaab10c98c14966335386b464f781d0864506",
     170,
   ],
   [
@@ -1009,7 +1013,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/clearances/bed-before-door-face.arch",
-    "2417cec009e8987df495f37462b62d15c2b03c346a7bfc65fd2df3a27f290612",
+    "2af31c2c5e0c429873c934b961cb154ef8ae9dcf5b4596ebc65c76261cbf26df",
     149,
   ],
   [
@@ -1019,7 +1023,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/clearances/bed-blocks-alcove.arch",
-    "8e2607963528905281b1396154d988c0a38578b4d264932e587585684e103fa2",
+    "0d2e561f4e01a785f0c3109da405ef322f15e744bfaa820abfe739fd0be0c52b",
     151,
   ],
   [
@@ -1049,7 +1053,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/clearances/bench-across-opening.arch",
-    "e70a8374be590859eac05e27d72ab7df5aa30adcd12452634e3ea5ea73c92f17",
+    "fb3bf0019a9760a6fc212e6cdc5d1dd5f54b87de9212293adf83e3d2efcb0818",
     129,
   ],
   [
@@ -1179,7 +1183,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/clearances/masked-route-balcony-door.arch",
-    "63db4ee85d6797777de164da7b5be77de582e9fd3e9fbb551ca1b4b4f7d26f87",
+    "56858796f3ac393ad64c3565e960a917d11819965b55733c8ca2c2c33e0edc84",
     239,
   ],
   [
@@ -1300,12 +1304,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/clearances/wc-side-clearance.arch",
-    "721ad6c00a81725e09030ca6410ce6e3f32f01704f782ed8054f0753218bb3f2",
+    "26df88c753e16996f562e577a34f14e2e0ac6a70578f4d69ae7e2fa639e0f3ce",
     152,
   ],
   [
     "test/defect-corpus/clearances/wc-side-clearance.clean.arch",
-    "337a8851f9515fee6d01d865db7186ae32eae74c3eec1ace1f37cd4fc7a4c6a1",
+    "c0ea3061d0724f0901f66cd6fb27b924913fa97d824de546f922ae1d27f75fcf",
     152,
   ],
   [
@@ -1515,7 +1519,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/openings-ignore-walls/fa-door-across-tee.clean.arch",
-    "ed333244414d6cf885185806a5e5ed94431ec409666aef52d91a75306956cf09",
+    "f6913fe5b324a2f65b6aedffa049bd0926423b172c4c123c5c70287bda82c8a3",
     159,
   ],
   [
@@ -1595,7 +1599,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/space-not-enclosed/bath-open-side.clean.arch",
-    "d132fc4aec7e133e63271e7ddb37b6ff2432813028276b74be0692f0055c2021",
+    "ae4d4dfb219765cc155448cbed724c86cdebe143fa76709e4b650631d8ccde99",
     191,
   ],
   [
@@ -1790,7 +1794,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/stair-safety/swing-over-stair.arch",
-    "33950b3fa5d5b0f7a0028a367ee32176ed6e13ce33fcd9180bf626eaed4e4e80",
+    "5f4abfd1dd456c4d22621c52419ced17790d0f009a0f2e04003ad87f48cd6697",
     186,
   ],
   [
@@ -1970,12 +1974,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/1-apartment.arch",
-    "2a52ae8f1d38ca04668c60df47adf310af589c08157997386a639c09f393dc2f",
+    "beccf90460730f21a2b3b1906ea24ca8b5aabb94c340974e3eba508a0517fb77",
     849,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2-house.arch",
-    "279b0fdcd8481d79545b9be4b8c0b1f4363844869392ebeed1c157d2260403c9",
+    "7ba06da6438790aa14fed8cefc328c57acab28d1845361137599f7b146290777",
     1189,
   ],
   [
@@ -1990,7 +1994,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-24-rerun/3-studio.arch",
-    "f7df0cad2259a218615a4621ccc612f279026aa414c10ce2a1685b65e8159dc5",
+    "db44883e9c729da1d9ebf1bae09425d4cb5149d252d92ddc4b23c61a939b22dc",
     726,
   ],
   [
@@ -2111,12 +2115,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/2-house.arch",
-    "d647968da253c63ba6bb3fe0aa295a35c359eacaea249371cd5c21dd48ab61b9",
+    "1e8870d62fd6a1030c74a8a56edee3a9dc267861dea63c1bbcc8e9d25d559a88",
     4049,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/3-studio.arch",
-    "cb847f603186acc9a37347c77d388ef8af177f7efb5a9b7420531766c4d57e1c",
+    "f64459c0c5a7433e633ec9ee8ed8cd558d76288d5656b8da5b9762ad64547407",
     813,
   ],
   [
@@ -2176,7 +2180,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/2-house.arch",
     // RM9.1013: a `sofa_l` is checked by the L it draws (was be3ec8e8).
-    "50772c2f7d829722023eca427b9f4f8b42732b73078de2510000d23e56cafeae",
+    "fa2b2decd42377256d5aa99fe3cdccc266cf7293f59326c95014ae1a82b5665b",
     4837,
   ],
   [
@@ -2235,12 +2239,12 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/3-studio.arch",
-    "ffbe00bb557563df5a29b58a942b9a0fb1ee10d329f1f6a652d3a04e8c010af1",
+    "b3ec7c19b0d7d4d1a7f4400d4a8e0a8b3eca7200fa096151cdccc5ab95d27c84",
     500,
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/4-cafe.arch",
-    "26a30448e9ce97a213140532a2876be70f99dde2758872f20269c1f98bdba2a6",
+    "57eaa39dd5caa94460b80b15ae07a025ef37d78afa6ad53bbfed47d89b6db5e8",
     1813,
   ],
   [
@@ -2250,7 +2254,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/6-clinic.arch",
-    "ef066999e6e90e461da0437353f2f00cd0dca47ef6b4762e31016978b49f2e33",
+    "a2be1ed917191c8643f531ab03a399ba07d1323978f8fe19f509651c75ac0c10",
     1388,
   ],
   [
@@ -2270,7 +2274,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/repro/gallery-bench-pinch.arch",
-    "df7d213908018fbcc0bfbdee0b8ac5ee89567f89692922130cceb36e78807400",
+    "adad2ab071e5a110b0ee318d810505c23317deab5b46b7310039a0414727c54f",
     2039,
   ],
   [

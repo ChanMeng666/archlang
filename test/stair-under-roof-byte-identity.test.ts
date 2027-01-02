@@ -105,7 +105,8 @@ const BASELINE: [string, string][] = [
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 577 to 662, for the index's columns (was cacc16da)
   // RM9.630: parallel jambs on curved doorways (was 35d9fc4b).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 5e915de2).
-  ["examples/hexagon-pavilion.arch", "5b4c24596263e886c49933cfa20181379cc21a013d2cfeecaabd89b2ff0493e8"], // RM9.949 (was 5e915de2); RM9.789: skip oblique approaches (was c164eaee). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2efefa7a). RM9.510: a free wall end stops on its last point (was d77b9df2). RM9.367: remove duplicate φ6000 (was 848edfc6)
+  // RM9.1103: this example's sliding door writes `slide right` (was 5b4c2459).
+  ["examples/hexagon-pavilion.arch", "c54c0ac9732a804d6e60639489c75996a965c5e281105a916d6c089d111bda72"], // RM9.949 (was 5e915de2); RM9.789: skip oblique approaches (was c164eaee). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2efefa7a). RM9.510: a free wall end stops on its last point (was d77b9df2). RM9.367: remove duplicate φ6000 (was 848edfc6)
 
   // RM9.1013: a `sofa_l` is checked by the L it draws (was fb08b04e). RM9.299: dishwasher, dryer, fridge redrawn (was a1c3842c) — lint work on the new marks 14239 → 14231
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0eec775a). RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 14231 to 17480, for the index's columns (was 742778c4)
@@ -115,7 +116,8 @@ const BASELINE: [string, string][] = [
   // RM9.820 (was 97211582): overall size rounded to 0.01 mm.
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was f519be66).
   // RM9.1069: the opening over a stair is drawn over it (was 5423685d).
-  ["examples/hillside-villa.arch", "16ad8dd2c63f53e0ec3ed1362ab57288ec1b369e95b1b494c14bde0ddbf03f9e"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face, on the tree joined with the third batch's paint order (RM9.1069) (was 16ad8dd2).
+  ["examples/hillside-villa.arch", "1453c5139f4bdbf7a70c50c53bd5a403f645f89796cea71e4611cfe4a66fee8d"],
 
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 926 to 1157, for the index's columns (was 0d6e470b)
   ["examples/imports.arch", "0d2a0c75325dbcf30a42a0cacb581e5cdb46d2f8021687dec643a13bc86d5ebf"],

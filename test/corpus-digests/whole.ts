@@ -80,7 +80,8 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.630: parallel jambs on curved doorways (was 9bbaecfa).
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 7d5f2ea3).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 7d5f2ea3).
-  ["894d973896693c6ef2f8777b50e27de880aad6675280a84362ab0d6b45c6d1f0", "examples/hexagon-pavilion.arch"],
+  // RM9.1103: this example's sliding door writes `slide right` (was 894d9738).
+  ["c9b1f298c59fe521e61364d18578e5b62d3c5d6573d78dd92f3434917486400e", "examples/hexagon-pavilion.arch"],
 
   // RM9.1013: a `sofa_l` is checked by the L it draws (was 130588f9). RM9.621: the wall-thickness figures leave the floor for one line of words (was 96602d89). RM9.299: dishwasher, dryer, fridge redrawn (was bc081e81). net room stamps and basis note (was 90afea4a); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 84ce07e0); SR7.73: lounger drawn along its length (was 55ff1b97); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6f3c8e38); SR7.1 (was afc3780b; chains stand off the building, not the ground); SR7.37 (was 9cc9775a; label mask); re-measured, see the header of test/import-module-lets.test.ts; PS2.11e, see the header of test/import-module-lets.test.ts; RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 123f2af2); CV11-examples (was 846971b8): example source edited (hob landings added); Re-measured for the facade-probe fix (level 2's `dims auto` chains only), and again because the EXAMPLE changed (backlog D.2, its piano turned and moved): the same row, with the same digest body, as `test/while-byte-identity-baseline.ts`, whose header has the reasons.; re-measured, see the header of test/while-byte-identity-baseline.ts; PS2.11e, see the header of test/while-byte-identity-baseline.ts; RM1.4: 17 values on the grid
   // RM9.936 (RM-D487, was 3779f8e0): hillside-villa's garage is 200 mm short of two bays and says `expect`.
@@ -89,7 +90,8 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 59752d6b).
   // RM9.1069: the opening over a stair is drawn over it (was 7e9c174d).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 3779f8e0).
-  ["bad5c7d32a6da71c9bae456a51954e28ee8b9422143727041ea615f5a1b89e68", "examples/hillside-villa.arch"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face, on the tree joined with the third batch's paint order (RM9.1069) (was bad5c7d3).
+  ["fb13bef5ea33c79375a8c4d21cef8670222ff052a230519ffe50be63e2a151e4", "examples/hillside-villa.arch"],
 
   // net room stamps and basis note (was 5a91a382); CV11-examples (was 3aa7b2d5): example source edited (hob landings added)
   ["949341c0b02b21c01e40ff3974bc5209daeb71fb31802ffd63dec43f74ed9dfa", "examples/imports.arch"],
@@ -305,7 +307,8 @@ export const WHOLE = digestTable("WHOLE", [
 
   // RM9.516: a default sill is marked `sill_default` (was f071aba6); RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 835da8c9). net room stamps and basis note (was cc477f1c); SR7.1a: `dims auto rooms`, with the overall dims and the garden jamb chain kept by hand; terrace set, lounger and motorcycle moved (was 66e25b3e); SR7.73: lounger drawn along its length (was 32856312); SR7.37 (was 1b205086; label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): the fridge-side counter 400 mm (was 600), the stove 200 mm along, a 400 mm counter before an 800 mm sink (was 1000) (was 7161e5ea); writes `slide`: measured at `1e80c1e6b` for test/slide-both-byte-identity.test.ts
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 6daa41ed).
-  ["042ae1b2eaf91f527941f64834350da5daf3345248dc8bb546a65fa74ec07f1a", "examples/showcase/garden-cottage.arch"],
+  // RM9.1103: this example's sliding door writes `slide right` (was 042ae1b2).
+  ["e445db151f27ac13b36c8402ebba4f3691fbba5b98161b4c8e6cb1d22b0900bd", "examples/showcase/garden-cottage.arch"],
 
   // RM9.299: fridge redrawn (was 8a2d4f86). net room stamps and basis note (was 1907b70b); SR7.74a: garden-courtyard's raised bed and slide moved off the overall chain (slide turned) (was 4877f365); SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 8598636c); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 9a0362f3); SR7.1 (was 2d2ec221; chains stand off the building, not the ground); SR7.37 (was f71aacc2; label mask); CV13 (was 54adc1b8): example source edited (chairs added)
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 5845f0d3).
@@ -355,7 +358,8 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.1069 (was 5ca58b98): the opening over a stair is drawn over it.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 5ca58b98).
   // RM9.984: the walk from the lending hall to the children's library is held to the 555 mm between the drum and a door jamb, so its widest way is the cafe's and reads 840 (was 940); describe() only (was 5ca58b98).
-  ["a002e12ed147fe2003931c7e8f73d4d4cc6507e3bf9f26c8ca9952fc7f7e03a7", "examples/showcase/library-pavilion.arch"],
+  // RM9.984: the walk to the children's library reads 840 mm, held by the drum and a door jamb; RM-D488: `detourRatio` counts from the door's inner wall face, on the tree joined with the third batch's paint order (RM9.1069) (was a002e12e).
+  ["9184b4b50149848052db92a34f7a139fab8b2b7b278da6b3798b4e72de883846", "examples/showcase/library-pavilion.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2e17a312). RM9.516: a default sill is marked `sill_default` (was 848a7c7d); RM9.438: example source edited (was bb22ad57); RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was df63aca9). net room stamps and basis note (was a907341f); SR7.1a: `dims auto all` replaces the hand dims (was 77bcc192); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 2021a6aa); SR7.32 (was ef2b5e8a; re-taken in review: the in-line infill drawn its own length); SR7.37 (was 536fdcf6; label mask); SR2: new showcase file, measured on this tree; CV11 examples step 2 (hob landings): a 600 mm fridge and sink (were 700), a 400 mm counter either side of the stove (was 1c774ce9)
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was f7c74932).

@@ -76,7 +76,8 @@ export const FAMILIES = digestTable("FAMILIES", [
   // RM9.630: parallel jambs on curved doorways (was 91ef1a92).
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 7c0d35ee).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 7c0d35ee).
-  ["690ce391fd36596cd7e670bd9e66aa897e6d6b1acae28d488915eaf846b9a3e9", "examples/hexagon-pavilion.arch"],
+  // RM9.1103: this example's sliding door writes `slide right` (was 690ce391).
+  ["f0bdd43df77a908edf25c81020286fc1138da1190937abd961b80a6797d74fb0", "examples/hexagon-pavilion.arch"],
 
   // RM9.1013: a `sofa_l` is checked by the L it draws (was 2982a1d1). RM9.621: the wall-thickness figures leave the floor for one line of words (was dd250c54). RM9.299: dishwasher, dryer, fridge redrawn (was e06f4a10). net room stamps and basis note (was e8ebc133); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 3b2840c1); SR7.73: lounger drawn along its length (was af9a8542); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 61f4a6be); SR7.1 (was 41e2159a; chains stand off the building, not the ground); SR7.37 (was 4494e993; label mask); RM1.3a, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was a7f940b3); CV11-examples (was 24c97182): example source edited (hob landings added)
   // RM9.936 (RM-D487, was a62b8b0e): hillside-villa's garage is 200 mm short of two bays and says `expect`.
@@ -85,7 +86,8 @@ export const FAMILIES = digestTable("FAMILIES", [
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 962b53c6).
   // RM9.1069: the opening over a stair is drawn over it (was 4be82ae1).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was a62b8b0e).
-  ["b985b2238c87bbc854b4b75fa1c291f7ec6162106243d7701b16d52824910254", "examples/hillside-villa.arch"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face, on the tree joined with the third batch's paint order (RM9.1069) (was b985b223).
+  ["6887cd9e7ebb8dcbe756842a87a10355f7c468b0ce6f74dde5b84eab80c57b06", "examples/hillside-villa.arch"],
 
   // net room stamps and basis note (was 23e22d18); CV11-examples (was b3ed32c9): example source edited (hob landings added)
   ["df8fa2a6703d5e6ae27282ba1c4d350049b14f44848d97f70eb1adde03e5a68a", "examples/imports.arch"],

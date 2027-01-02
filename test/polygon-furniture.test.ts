@@ -492,7 +492,8 @@ describe("polygonal furniture", () => {
     // RM9.1069: the opening over a stair is drawn over it (was 99578d38).
     // RM9.936 (RM-D487, was 5ec43720): hillside-villa's garage is 200 mm short of two bays and says `expect`.
     // RM-D488: `detourRatio` counts from the door's inner wall face (was 5ec43720).
-    [12, "a59e012cd7e29be91209e6f76ee4aad10b60633e7fb61ac9009c06d31f7c8911"],
+    // RM9.1103: hexagon-pavilion's sliding door writes `slide right`; RM-D488: `detourRatio` counts from the door's inner wall face (hillside-villa) (was a59e012c).
+    [12, "71dfdcc286bb79fbd916da1aabfe919a415d3f27b32ae9dc297d29f94fff2ad2"],
     // RM9.949 (was c4d4112c): a sliding door is read by its one moving panel, or the example door changed.
     // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 7ace9037).
     // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was c4d4112c).

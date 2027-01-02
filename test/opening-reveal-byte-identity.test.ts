@@ -50,7 +50,8 @@ const INLINE: readonly (readonly [surface: string, texts: string, row: string])[
     "component reveal called on the line of a window that writes every clause",
   ],
   [
-    "88e6018bb05185adc8b2f3b2a86b4e8ffc584c85c45d00b86355d20b4dce42d8",
+    // RM-D488: `detourRatio` counts from the door's inner wall face (was 88e6018b).
+    "0ed5accb8993057a28591210bc7b124a627783940c99091e30e21c416f8413bf",
     // RM9.995: Plan JSON marks what the plan did not write, and keeps `on` and `circle` (was 307e2894).
     "6abcf19ae849ea3846d5013262c08fa01d573fed367aa7fcbb21cfeecf3b2a46",
     "component reveal called after a door",
@@ -116,7 +117,8 @@ const INLINE: readonly (readonly [surface: string, texts: string, row: string])[
     "component frame called on the line of a window that writes every clause",
   ],
   [
-    "03d61c64f8148750eaa41afae54ee675b5b1f0a19e3ff4bf28e0f5ca4e0aa687",
+    // RM-D488: `detourRatio` counts from the door's inner wall face (was 03d61c64).
+    "18c4b8859eaaf0eb5cfa74af1730a5092d0dd40cad7c4888e04822d1d1a900b9",
     // RM9.995: Plan JSON marks what the plan did not write, and keeps `on` and `circle` (was e1ab0f37).
     "a480cb89edfb9750300e1ed482a60081386d98a3d868d99edbe145d2a066e445",
     "component frame called after a door",

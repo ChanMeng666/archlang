@@ -453,7 +453,8 @@ const BASELINE: [string, string][] = [
   // RM9.630: parallel jambs on curved doorways (was c3d47284).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 245ea89e).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 061a1c19).
-  ["examples/hexagon-pavilion.arch", "fda4d3a605041dc5558f69040157f032e99f36a8143a03ee93ec05ac02de2817"], // RM9.949 (was 061a1c19); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2906b26d). RM9.510: a free wall end stops on its last point (was 55678959).
+  // RM9.1103: this example's sliding door writes `slide right` (was fda4d3a6).
+  ["examples/hexagon-pavilion.arch", "c6c28c1076e9ecf1114153ef8b7b493caa00de106dbc19faf79a783185df2568"], // RM9.949 (was 061a1c19); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2906b26d). RM9.510: a free wall end stops on its last point (was 55678959).
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was b00f94c8).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 5be35231).
@@ -462,7 +463,8 @@ const BASELINE: [string, string][] = [
   // RM9.820 (was 58a66527): overall size rounded to 0.01 mm.
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 0e7e0bf8).
   // RM9.1069: the opening over a stair is drawn over it (was 321709ec).
-  ["examples/hillside-villa.arch", "888c052a9982b736d9270234241d2acb115f46fc5dbc9543b74891ce3e59a70c"], // RM9.1013: a `sofa_l` is checked by the L it draws (was fc470eae). RM9.621: the wall-thickness figures leave the floor for one line of words (was 96124579)
+  // RM-D488: `detourRatio` counts from the door's inner wall face, on the tree joined with the third batch's paint order (RM9.1069) (was 888c052a).
+  ["examples/hillside-villa.arch", "db0f2678132b746a23721cd6457903d684f64678b26f004443407754f908d1c9"], // RM9.1013: a `sofa_l` is checked by the L it draws (was fc470eae). RM9.621: the wall-thickness figures leave the floor for one line of words (was 96124579)
 
   ["examples/imports.arch", "606a46ebbf5997dbedf7745a2961556348755e6c6154d2f192d83e8b0cdf9fdb"],
 
@@ -624,7 +626,8 @@ const BASELINE: [string, string][] = [
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 4a516596).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 70278c2f).
-  ["examples/showcase/garden-cottage.arch", "8c112c66dbf150cbd35bddd26042507126f3232caad91797ecb18873b241866d"], // RM9.516: a default sill is marked `sill_default` (was 220eaad3)
+  // RM9.1103: this example's sliding door writes `slide right` (was 8c112c66).
+  ["examples/showcase/garden-cottage.arch", "2abfa2c7d769356168ffc96406cbe39f9046e8660512317db5300f5ef8c28205"], // RM9.516: a default sill is marked `sill_default` (was 220eaad3)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 14354da9).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was b9c4d741).
@@ -659,7 +662,8 @@ const BASELINE: [string, string][] = [
   // RM9.1069 (was 84073b81): the opening over a stair is drawn over it.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 84073b81).
   // RM9.984: the walk from the lending hall to the children's library is held to the 555 mm between the drum and a door jamb, so its widest way is the cafe's and reads 840 (was 940); describe() only (was 84073b81).
-  ["examples/showcase/library-pavilion.arch", "fb00f13efccbe959036064b42bb74832c2cf3b2d51ef914ec82032be42699b08"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 59239215). RM9.516: a default sill is marked `sill_default` (was 06277223)
+  // RM9.984: the walk to the children's library reads 840 mm, held by the drum and a door jamb; RM-D488: `detourRatio` counts from the door's inner wall face, on the tree joined with the third batch's paint order (RM9.1069) (was fb00f13e).
+  ["examples/showcase/library-pavilion.arch", "9d3510d0856bb90974ee18463acaa4e95664c3a15c4672eed270cd4fb3851688"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 59239215). RM9.516: a default sill is marked `sill_default` (was 06277223)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 9e21738e).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 3920942b).

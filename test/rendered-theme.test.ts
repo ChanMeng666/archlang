@@ -114,7 +114,8 @@ const BASELINE: [string, string][] = [
 
   // RM9.630: parallel jambs on curved doorways (was b57f6aa7).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 9abf0ce6).
-  ["1190f77145525bc621883736c92025c3485687fc036b96730a5ecbe762489338", "examples/hexagon-pavilion.arch"], // RM9.949 (was 9abf0ce6); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was cc3ef65b). RM9.510: a free wall end stops on its last point (was 061b3c59). RM9.367: remove duplicate φ6000 (was 8ab0f685). net room stamps and basis note (was ae8ee0fe); CV13 (was 2184afc6): example source edited (chairs added)
+  // RM9.1103: this example's sliding door writes `slide right` (was 1190f771).
+  ["baa2c895e3d97b6c0b4147670827a7a6b8badedcdd4bd5e931b849b209bf40f1", "examples/hexagon-pavilion.arch"], // RM9.949 (was 9abf0ce6); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was cc3ef65b). RM9.510: a free wall end stops on its last point (was 061b3c59). RM9.367: remove duplicate φ6000 (was 8ab0f685). net room stamps and basis note (was ae8ee0fe); CV13 (was 2184afc6): example source edited (chairs added)
 
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 64b796c1).
   // RM9.936 (RM-D487, was 64b796c1): hillside-villa's garage is 200 mm short of two bays and says `expect`.
@@ -122,7 +123,8 @@ const BASELINE: [string, string][] = [
   // RM9.820 (was ffaea272): overall size rounded to 0.01 mm.
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was eb5d60eb).
   // RM9.1069: the opening over a stair is drawn over it (was 0ce7d6cc).
-  ["40ec06dab6cdb78887a6cbeb8d235d306db8c4a77e64b500a9ddcb4c16429f2f", "examples/hillside-villa.arch"], // RM9.1013: a `sofa_l` is checked by the L it draws (was 60071f9e). RM9.621: the wall-thickness figures leave the floor for one line of words (was 1f4f6c00). RM9.299: dishwasher, dryer, fridge redrawn (was 2baa07d4). net room stamps and basis note (was 8a050d75); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 0c80acc9); SR7.73: lounger drawn along its length (was 4bb92d13); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 212b1b7b); SR7.1 (was dab9cf9d; chains stand off the building, not the ground); SR7.37 (was 1789ffcc; label mask); RM1.3a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was c4da52d8); CV11-examples (was a4e589c2): example source edited (hob landings added)
+  // RM-D488: `detourRatio` counts from the door's inner wall face, on the tree joined with the third batch's paint order (RM9.1069) (was 40ec06da).
+  ["a7bf06deb813ae3056623481e01f1bd4f71cc705bcfd227f55ff1a4c0613795b", "examples/hillside-villa.arch"], // RM9.1013: a `sofa_l` is checked by the L it draws (was 60071f9e). RM9.621: the wall-thickness figures leave the floor for one line of words (was 1f4f6c00). RM9.299: dishwasher, dryer, fridge redrawn (was 2baa07d4). net room stamps and basis note (was 8a050d75); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 0c80acc9); SR7.73: lounger drawn along its length (was 4bb92d13); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 212b1b7b); SR7.1 (was dab9cf9d; chains stand off the building, not the ground); SR7.37 (was 1789ffcc; label mask); RM1.3a, see ./byte-identity-baseline.ts; RM9.2, see ./byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was c4da52d8); CV11-examples (was a4e589c2): example source edited (hob landings added)
 
   ["4fdacb6490a3391f4cbb3f5092c65356c812113df6116802fe7b30612099df59", "examples/imports.arch"], // net room stamps and basis note (was ef1de107); CV11-examples (was dcc2b467): example source edited (hob landings added)
 

@@ -70,7 +70,8 @@ export const SCENE_AND_STEPS = digestTable("SCENE_AND_STEPS", [
   // RM9.630: parallel jambs on curved doorways (was f6b2d69c).
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was bfae11de).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was bfae11de).
-  ["14a97829e42c5e4fb676f6b2b58fcda82c112be4bd24b8accdb28c63e8171c58", "examples/hexagon-pavilion.arch"],
+  // RM9.1103: this example's sliding door writes `slide right` (was 14a97829).
+  ["68f2b7cac78ea2cc9d0714e1271900ef6093af67c199df5ec389a38a3686b992", "examples/hexagon-pavilion.arch"],
 
   // RM9.1013: a `sofa_l` is checked by the L it draws (was 45a1afa0). RM9.621: the wall-thickness figures leave the floor for one line of words (was 76523b52). RM9.520: window_10 moves 28.3 mm onto its arc (was 62c24c44); RM9.299: dishwasher, dryer, fridge redrawn (was 976c30d8). net room stamps and basis note (was 806c5aa4); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was d6162020); SR7.73: lounger drawn along its length (was 1970f822); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 03c7cfac); SR7.1 (was a15ad11d; chains stand off the building, not the ground); SR7.37 (was e9cdb539; label mask); H10: +32 ring scan, +0 overlap; RM1.3a, see test/byte-identity-baseline.ts; CO.1: the example writes its 3 snapped `against` sizes out (+40 bytes), so only spans and the steps of the written clauses (+12) moved; see the header of test/rectilinear-rooms-byte-identity.test.ts (was c0385530); RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was 5522225a); CV11-examples (was 7dce772e): example source edited (hob landings added)
   // RM9.936 (RM-D487, was a7b354a2): hillside-villa's garage is 200 mm short of two bays and says `expect`.
@@ -79,7 +80,8 @@ export const SCENE_AND_STEPS = digestTable("SCENE_AND_STEPS", [
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 32eddc19).
   // RM9.1069: the opening over a stair is drawn over it (was 3c80bc87).
   // RM-D488: `detourRatio` counts from the door's inner wall face (was a7b354a2).
-  ["cff78cb955ba7ab8b022db0eed2219a8abb90534a8f24691478d9f753692a3fb", "examples/hillside-villa.arch"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face, on the tree joined with the third batch's paint order (RM9.1069) (was cff78cb9).
+  ["e0aca7d5b85feca0b91a5f2c62842c7e35477b54a4e98b7beb285b0ca399b34f", "examples/hillside-villa.arch"],
 
   // net room stamps and basis note (was 761a8a8a); CV11-examples (was 7d331b65): example source edited (hob landings added)
   ["ed45afe8bd1db7f96b216b3cb7fd17808b5b8b6b9d8b10ba4f09c7a813a67eb0", "examples/imports.arch"],

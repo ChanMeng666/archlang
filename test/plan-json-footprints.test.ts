@@ -186,7 +186,8 @@ const STRIPPED: readonly (readonly [name: string, docs: number, sha: string])[] 
   ["gallery-l.arch", 1, "a48ae40a655a33b7006e471c79134727d4a6ef4a0cb0da59c3ec3a22ac542281"],
   ["garden-house.arch", 3, "60e194ba02da6d8d87f59a46a027937becb2affc65a1eb0e8b958880ba865ed7"],
   ["garden-loft.arch", 1, "ad904bb7e11f51f26553861a7943514a18c9fc8b932de8d5928aaf1d223ce6d5"],
-  ["hexagon-pavilion.arch", 1, "99313b75c9f025eaa49b7932af2df1f4f2e311b1fbf1a98a56401a77cc60fc49"], // RM9.949 (was 28be45cf); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 352b2dab).
+  // RM9.1103: this example's sliding door writes `slide right` (was 99313b75).
+  ["hexagon-pavilion.arch", 1, "84a2839d46bc28f6c769447e5bef00f76049e96bbcede956413b81a4d4f9818b"], // RM9.949 (was 28be45cf); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 352b2dab).
   ["hillside-villa.arch", 3, "41023aa47197b57ef80fa0a1166e20b4ce1def8488b10b43172fecc5a16ecf4a"],
   ["imports.arch", 1, "a56fe9d3e618f23c45f2f1f9a5bbbd0434059b2ec610e24053263feadb13aa1a"],
   // RM9.347: knob-flat bedroom window moved to the right wall (was d648e541).

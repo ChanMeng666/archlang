@@ -20,7 +20,8 @@ export const DXF_BEFORE_RM9_536: ReadonlyArray<readonly [row: string, digest: st
   ["examples/garden-house.arch", "983c190e11dc8d67adaecc0d843e4b27596dce4d8ecd4d5b5660778ee9600e5a"], // RM1.5b: -12395.01675 prints -12395.0168, away from zero (was ad9ad0a7)
   ["examples/garden-loft.arch", "0202405e4fd3256130cc18c76537c8962690275246f8786b19f3a1e8f888473f"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 3741f49d)
   // RM9.630: parallel jambs on curved doorways (was 35ab3267).
-  ["examples/hexagon-pavilion.arch", "7f51ece80ee3c6b532af2c6572ed7e23fb9574bffd092a3eb89f9cb6260f4912"], // RM9.949 (was f2637ca9); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 0a46c758). RM9.510: a free wall end stops on its last point (was 62e33d1d).
+  // RM9.1103: this example's sliding door writes `slide right` (was 7f51ece8).
+  ["examples/hexagon-pavilion.arch", "57132451f82d1420c72e268f7f21ecad8f0779afcd5197fbbe7f8b6aba69ca17"], // RM9.949 (was f2637ca9); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 0a46c758). RM9.510: a free wall end stops on its last point (was 62e33d1d).
   // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 7ae608d0).
   ["examples/hillside-villa.arch", "e849655645e0c874fa784a7cb12b0faf7a18c13d4713df8a7c1e0b4d39b4e8b9"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 9e3ee8b3). RM9.520: window_10 moves 28.3 mm onto its arc (was e738f4c9)
   ["examples/imports.arch", "e37d05c493d28710f71d5ceda0f3ff0415555c310f495461398e787eb081de96"],
