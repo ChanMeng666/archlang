@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A door's side is now read from the drawn faces of its wall beside a room drawn with `polygon` or `circle`.
+  A room that went less than half the wall's thickness past the face was missed in a wall under 400 mm:
+  `swing into <room>` warned `W_SWING_ROOM_NOT_ADJACENT` and drew the default swing, and `swing inward` and
+  `swing outward` stopped with `E_SWING_SIDE`. In a thicker wall the same happened to a shallow room drawn a little
+  off the face. Beside such a room, floor at one face now wins over floor that starts off the other face in a
+  thin wall, as it did in a thick one, so a door there can change sides. In a thin wall this reads the plan as
+  drawn, in millimetres or in feet and inches alike. A `garage` door's open panel follows the same side.
+  Doors with only rectangular rooms beside them draw as before.
+
 ## [1.92.0] - 2027-01-02
 
 ### Added
@@ -42,13 +53,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- A door's side is now read from the drawn faces of its wall beside a room drawn with `polygon` or `circle`.
-  A room that went less than half the wall's thickness past the face was missed in a wall under 400 mm:
-  `swing into <room>` warned `W_SWING_ROOM_NOT_ADJACENT` and drew the default swing, and `swing inward` and
-  `swing outward` stopped with `E_SWING_SIDE`. In a thicker wall the same happened to a shallow room drawn a little
-  off the face. Beside such a room, floor at one face now wins over floor that starts off the other face in a
-  thin wall, as it did in a thick one, so a door there can change sides. A `garage` door's open panel follows the same side.
-  Doors with only rectangular rooms beside them draw as before.
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
   wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's
   approach, 300 mm short. It now reads 200 mm and 100 mm short. The hint gives the distance that clears the

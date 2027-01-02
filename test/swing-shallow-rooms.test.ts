@@ -7,7 +7,12 @@
  * on the page, and the room's side is authored, so the frame's handedness alone decides it.
  */
 import { expect, it } from "vitest";
-import { resolvePlan } from "../src/resolve-full.js";
+import { clearResolveCache } from "../src/ir.js";
+import { evaluationSteps } from "../src/ir/side-table-reads.js";
+import { parse } from "../src/parser.js";
+import { BUILTIN_REGISTRY } from "../src/registry.js";
+import { resolveAll, resolvePlan } from "../src/resolve-full.js";
+import { NULL_WORLD } from "../src/world.js";
 
 type XY = readonly [number, number];
 type Frame = { i: number; flip: boolean; at: (u: number, v: number) => string };
@@ -141,11 +146,45 @@ it("a shallow room in a component placed under every frame, and two rooms of one
   }
 });
 
-it("a partition in feet and inches keeps floor on both faces where a sum of rounded lengths draws one off it", () => {
-  // Sixteen times half an inch rounds up by 4.8 mm (203.2 to 208), so room `a` is drawn off the face.
-  const src = (half: string) => `  wall id=w partition thickness 4in { (0,98in) (4000,98in) }
-  room id=a polygon (0,92in+16*${half}) (4000,92in+16*${half}) (4000,5000) (0,5000)
-  room id=b polygon (0,0) (4000,0) (4000,96in) (0,96in)
-  door id=d on w at 50% width 800 swing inward`;
-  for (const half of ["0.5in", "12.7"]) expect(read(src(half)).codes, half).toContain("E_SWING_SIDE");
+it("a round room behind a thin curved wall, with the door half way along a chord of its ring", () => {
+  // A 7.5 degree chord of a 4994 mm circle falls 10.7 mm short of it at its middle: nearly the whole wall.
+  for (const f of frames(false))
+    for (const t of [12, 60, 300, 400])
+      for (const mid of [-93.75, -86.25, -48.75]) {
+        const p = (deg: number): XY => [5000 * Math.cos((deg * Math.PI) / 180), 5000 * Math.sin((deg * Math.PI) / 180)];
+        const wall = `wall id=w partition thickness ${t} { ${f.at(...p(mid - 20))} arc ${f.at(...p(mid + 20))} radius 5000 ${f.flip ? "ccw" : "cw"} }`;
+        check(wall, `room id=r circle at (0,0) radius ${5000 - t / 2}`, "on w at 50%", !f.flip, `${f.i} ${t} ${mid}`);
+      }
+});
+
+it("a thin wall is read as drawn in feet and inches too", () => {
+  // Room `a` is drawn 5 mm off the face. A literal in inches elsewhere must not bring it nearer.
+  const src = (height: string) =>
+    `  wall id=w partition thickness 102 { (0,2489) (4000,2489) }\n` +
+    `  room id=a polygon (0,2545) (4000,2545) (4000,5000) (0,5000)\n` +
+    `  room id=b polygon (0,0) (4000,0) (4000,2438) (0,2438)\n  room id=c at (9000,0) size 3000x${height}\n` +
+    `  door id=d on w at 50% width 800 swing inward`;
+  expect(read(src("2540"))).toEqual({ swing: "out", codes: [] });
+  expect(read(src("100in"))).toEqual({ swing: "out", codes: [] });
+});
+
+it("every door's look at the rooms is charged, past a fixed amount for the group", () => {
+  const steps = (doors: number, ring: boolean) => {
+    const rooms = Array.from({ length: 100 }, (_, i) => {
+      const x = i * 50;
+      return ring && i > 0
+        ? `  room polygon (${x},9000) (${x + 50},9000) (${x + 50},9050) (${x},9050)`
+        : `  room at (${x},9000) size 50x50`;
+    });
+    const on = Array.from({ length: doors }, (_, i) => `  door on w at ${500 + i * 900} width 800 swing inward`);
+    const { plan } = parse(
+      `plan "P" {\n  units mm\n  wall id=w partition thickness 100 { (0,0) (60000,0) }\n  room at (0,0) size 60000x3000\n${[...rooms, ...on].join("\n")}\n}`,
+      BUILTIN_REGISTRY,
+    );
+    clearResolveCache();
+    return evaluationSteps(resolveAll(plan!, BUILTIN_REGISTRY, NULL_WORLD));
+  };
+  const perDoors = (ring: boolean) => steps(60, ring) - steps(20, ring);
+  // 101 rooms looked at by each of 40 more doors, at 14 reads a step.
+  expect(perDoors(true) - perDoors(false)).toBeGreaterThanOrEqual(Math.floor((40 * 101) / 14));
 });
