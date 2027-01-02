@@ -32,6 +32,8 @@ import type { UseKind } from "../../ast.js";
 import type { RDoor, RRoom } from "../../ir.js";
 import { wallRoomSource } from "../../ir/side-tables.js";
 import type { LintContext, LintRule } from "../context.js";
+import { pairReads } from "../pair-steps.js";
+import { stepFaces } from "../walls-in-line.js";
 import { capFirst } from "../../naming.js";
 import { DEFAULT_RULESET, DOUBLE_BED_MIN_WIDTH_MM, type LintRuleset } from "../ruleset.js";
 import { cite, type RuleKey } from "../rule-ref.js";
@@ -586,6 +588,10 @@ export const perRoomRules: LintRule = {
     let segs = wallSegs;
     if (ctx.openRuns.length && rooms.some(isWetRoom) && perimeter.take(wallSegs.length + 2 * ctx.openRuns.length)) {
       segs = [...wallSegs, ...openRunSegs(ctx)];
+    }
+    if (rooms.some(isWetRoom)) {
+      const steps = stepFaces(wallSegs, (reads) => perimeter.take(pairReads(reads)));
+      if (steps.length) segs = [...segs, ...steps];
     }
 
     for (const r of rooms) {

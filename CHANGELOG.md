@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** Where an outside wall changes thickness and keeps one face straight, `W_BOUNDARY_NO_WALL` and `W_ROOM_NOT_ENCLOSED` measure a
+  partition that stops short of it to the thicker wall's face, also where the change is up to 200 mm off the line between
+  the rooms. A gap of 240 mm was reported as 940 mm. Plans can lose these warnings, or get a smaller number.
+  See [`W_BOUNDARY_NO_WALL`](https://archlang.uk/error-codes#w_boundary_no_wall).
 - `fix --unsafe`, and the `fix` tool of the MCP server, move a door or window to the nearer of two places that fit. They took
   the one written with fewer digits: with 950 and 2050 offered for a door at 1525, it went to 950. Of two places as near,
   the shorter edit is taken. See [`E_OPENING_NIB`](https://archlang.uk/error-codes#e_opening_nib).

@@ -138,7 +138,8 @@ import {
   ringByRoof,
 } from "../ring-by-roof.js";
 import { cite } from "../rule-ref.js";
-import { maxOf, minOf } from "../../many.js";
+import { maxOf, minOf, pushAll } from "../../many.js";
+import { isStepFace, stepFaces } from "../walls-in-line.js";
 
 /** Uses that make an open-plan pair: two rooms each with one of these need no wall between them. */
 const OPEN_PLAN: ReadonlySet<string> = new Set(["kitchen", "dining", "living"]);
@@ -318,6 +319,7 @@ export function runCandidates(ctx: LintContext, pad: number = RUN_BOX_PAD_MM): R
     curves.push(s);
     return false;
   });
+  pushAll(straight, stepFaces(ctx.wallSegs, chargeBoundaryReads));
   const links = [...ctx.connectors, ...ctx.openRuns];
   const grow = (minX: number, minY: number, maxX: number, maxY: number, by: number): GridBox => ({
     minX: minX - by,
@@ -331,7 +333,7 @@ export function runCandidates(ctx: LintContext, pad: number = RUN_BOX_PAD_MM): R
       Math.min(s.a.y, s.b.y),
       Math.max(s.a.x, s.b.x),
       Math.max(s.a.y, s.b.y),
-      s.thickness / 2 + WALL_BODY_SLACK_MM + pad,
+      (isStepFace(s) ? ctx.rules.tolMm : s.thickness / 2 + WALL_BODY_SLACK_MM) + pad,
     ),
   );
   const linkBoxes = links.map((c) =>
@@ -497,8 +499,13 @@ export function openStretches(ctx: LintContext, run: SharedRun, near: RunCandida
   // If every candidate is parallel there is no return to index.
   const curves = near.curves ?? [];
   let canTurn = curves.length > 0;
-  const segments = hit.segs.map((i) => {
+  const steps: PerimeterSegment[] = [];
+  const segments = hit.segs.flatMap((i) => {
     const s = near.straight[i]!;
+    if (isStepFace(s)) {
+      steps.push(s);
+      return [];
+    }
     if (u.x * (s.b.y - s.a.y) !== u.y * (s.b.x - s.a.x)) canTurn = true;
     return s;
   });
@@ -520,6 +527,11 @@ export function openStretches(ctx: LintContext, run: SharedRun, near: RunCandida
     endCover,
     ...(canTurn ? { returns } : {}),
   });
+  // The step in a wall at the end of the run bounds its clear length as that wall does (RM9.1057), as far
+  // off the line as `W_ROOM_NOT_ENCLOSED` lets a wall stand off a room's edge.
+  const parallel = { halfGap: sep / 2, slack: ctx.rules.tolMm };
+  for (const [lo, hi] of edgeWallCover(p, q, steps, ctx.rules.tolMm, parallel))
+    if (!endCover(lo, hi)) covered.push([lo, hi]);
   // For separated rooms a crossing wall stands on the run where its body spans the gap
   // between the room edges, or comes in from one side as far as the line midway between them, where
   // the partition's centreline runs: its body is clipped to that strip and its extent along the run
