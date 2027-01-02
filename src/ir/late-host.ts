@@ -6,7 +6,8 @@
  * point: the nearest standing wall, where it reaches the point. Two different walls equally near are a
  * tie, which is reported and never guessed, whatever order they were written in. A curved segment
  * never hosts here (its jambs and width limit are resolved with the statement), and neither does a
- * wall being demolished. The opening's heights are then read again against its new wall.
+ * wall being demolished. The opening's heights are then read again against its new wall, and so is
+ * the inside of the building, for the two doors that read it unasked ({@link unwrittenSide}).
  *
  * Whether an opening is off its component's walls is read in the component's own frame, where it
  * was resolved, so a `place` at a fractional point cannot make one a candidate by rounding.
@@ -25,6 +26,7 @@ import { type DoorNode, type OpeningNode, type Point, ROOM_FACE_CLASSES, type Wi
 import { DOOR_HEAD, hostWallHeight, resolveOpeningHeights, WINDOW_HEAD, WINDOW_SILL } from "../datum.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { distPointToWallSegment, onWallReach, segmentsOfWall, type WallSegment } from "../geometry.js";
+import { unwrittenSide } from "../elements/door.js";
 import { fmtMessage } from "../num-format.js";
 import { wallPhraseOf } from "../wall-phrase.js";
 import type { ResolveCtx } from "../registry.js";
@@ -183,7 +185,7 @@ function unnamedDiagnostic(el: Hosted, name: string): Diagnostic {
  * Put `el` on `host`, a wall of the plan, and read its heights again against that wall, as the
  * statement reads them of its own host: a default that follows the wall, a head above it
  * (`E_OPENING_ABOVE_WALL`). What it kept of a curved or named host it has left goes. `ctx` is set
- * to the statement (its id, bindings and defaults) and to the plan's walls by the caller.
+ * to the statement (its id, bindings and defaults) and to the plan's walls and rooms by the caller.
  */
 export function standOn(ctx: ResolveCtx, el: Hosted, node: OpeningStatement, host: WallSegment): void {
   el.host = host;
@@ -200,6 +202,7 @@ export function standOn(ctx: ResolveCtx, el: Hosted, node: OpeningStatement, hos
       node.span,
     );
     Object.assign(el, heads);
+    if (node.swing === undefined) el.swing = unwrittenSide(el, host, ctx.rooms, ctx) ?? el.swing;
   } else if (el.kind === "window" && node.kind === "window") {
     const defaults = { sill: WINDOW_SILL, head: WINDOW_HEAD };
     Object.assign(el, resolveOpeningHeights(ctx, `Window "${ctx.id}"`, node, defaults, host, node.span));

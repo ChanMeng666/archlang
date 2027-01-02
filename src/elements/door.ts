@@ -396,6 +396,22 @@ function swingBuilding(
   return undefined;
 }
 
+/**
+ * The side a door whose panel reads the building without a word (a `garage`'s, a `glazed_sliding`
+ * pair's inner track) turns to on `host`, the wall found for it after its component was placed
+ * (`src/ir/late-host.ts`). Its component had no wall to read one from. `undefined` for every other
+ * door, and where the wall has floor on both faces or neither: the door then keeps what it has.
+ */
+export function unwrittenSide(
+  door: RDoor,
+  host: WallSegment,
+  rooms: readonly RRoom[],
+  ctx: ResolveCtx,
+): "in" | "out" | undefined {
+  if (door.doorKind !== "garage" && !(door.doorKind === "glazed_sliding" && door.slide === "both")) return undefined;
+  return swingBuilding(undefined, settledPoint(door.at, host, false) ?? door.at, host, rooms, ctx, door.id, undefined);
+}
+
 /** `open` when the author writes none — the drawn rest position of a sliding-family panel. */
 const DEFAULT_OPEN = 0.5;
 

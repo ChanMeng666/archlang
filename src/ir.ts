@@ -2681,13 +2681,14 @@ function resolveBody(
         const d = diagnostics[i]!;
         if (d.code !== undefined && OLD_HOST_CODES.has(d.code) && ownerOf.get(d) === e) diagnostics.splice(i, 1);
       }
-      const before = { walls: ctx.walls, id: ctx.id, defaults: ctx.defaults };
+      const before = { walls: ctx.walls, rooms: ctx.rooms, id: ctx.id, defaults: ctx.defaults };
       activeEnv = e.env;
       activeEntry = e;
       stepSite(e.node.span, e.file, e.frame);
       ctx.id = e.id;
       ctx.defaults = e.defaults;
       ctx.walls = walls;
+      ctx.rooms = rooms2;
       try {
         standOn(ctx, el, e.node as Parameters<typeof standOn>[2], seg);
       } finally {

@@ -137,7 +137,9 @@ where a finished element stands, never about what a component's statements can n
    does not gain `E_OPENING_ON_DEMOLISHED_WALL`, and a new wall on a demolished wall's line hosts
    alone. A curved segment never hosts here: its jambs and width limit are resolved with the
    statement. The opening then has its `hinge` and `swing` as the frame carried them (a mirrored
-   instance flips `swing`, as it does for a door on the component's own wall). Its wall is cut,
+   instance flips `swing`, as it does for a door on the component's own wall). Two doors read
+   the inside of the building without a word, a `garage` door and a `glazed_sliding` pair: they read
+   it again from the plan's rooms, as the same door written in the plan does. Its wall is cut,
    `between` names both sides, and the entrance checks read it.
 4. **What it leaves behind.** Everything the opening had from the host its component gave it
    goes: the `W_*_OFF_WALL` warning, a curved host's jambs and its refusals, and the heights. The

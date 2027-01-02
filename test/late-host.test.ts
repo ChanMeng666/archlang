@@ -118,6 +118,57 @@ suite("a component's door on a wall outside it", () => {
   });
 });
 
+/** A `garage` door's panel and the moving panels of a `glazed_sliding` pair stand on the side of the building,
+ *  read without a word of the author's. The oracle is the same door written in the plan. */
+suite("a component's door that reads the inside of the building", () => {
+  const ROOM = `room id=r at (0,0) size 4000x4000 label "Living"`;
+  const WAYS = {
+    clockwise: "(0,0) (4000,0) (4000,4000) (0,4000) close",
+    anticlockwise: "(0,0) (0,4000) (4000,4000) (4000,0) close",
+  };
+  const SIDES = { top: "2000,0", right: "4000,2000", bottom: "2000,4000", left: "0,2000" };
+  const twins = (door: string, way: keyof typeof WAYS, side: keyof typeof SIDES, frame = "") => {
+    const shell = `wall id=shell exterior thickness 200 { ${WAYS[way]} }\n  ${ROOM}`;
+    const at = SIDES[side];
+    return {
+      mine: placed(`door ${door.replace("AT", "at (0,0)")}`, shell, `place kit() as e at (${at}) ${frame}`),
+      direct: plan(`${shell}\n  door ${door.replace("AT", `at (${at})`)}`),
+    };
+  };
+  const facts = (src: string) => {
+    const { doors, ...rest } = describePlan(src) as unknown as { doors: Any[] };
+    return {
+      svg: compile(src, { noCache: true }).svg!.replaceAll("e.door_1", "door_1"),
+      swing: opening(src, src.includes("component") ? "e.door_1" : "door_1").swing,
+      doors: doors.map(({ instance: _, ...d }) => ({ ...d, id: "door_1" })),
+      rooms: (rest as Any).rooms,
+      compile: compileCodes(src),
+      lint: lintCodes(src),
+    };
+  };
+  const KINDS = ["glazed_sliding AT width 2400 slide both", "garage AT width 2400"];
+  const cases = KINDS.flatMap((k) =>
+    (["clockwise", "anticlockwise"] as const).flatMap((w) =>
+      (["top", "right", "bottom", "left"] as const).map((s) => [k, w, s] as const),
+    ),
+  );
+
+  it.each(cases)("%s, walls drawn %s, %s side: as the plan's own door", (door, way, side) => {
+    const turn = side === "right" || side === "left" ? "rotate 90" : "";
+    for (const frame of [turn, `${turn} mirror x`, `${turn} mirror y`]) {
+      const { mine, direct } = twins(door, way, side, frame);
+      expect(facts(mine), frame).toEqual(facts(direct));
+      expect(facts(mine).swing, frame).toBe(way === "clockwise" ? "in" : "out");
+    }
+  });
+
+  it.each(["clockwise", "anticlockwise"] as const)("a hinged door with no `swing` keeps `in`, walls %s", (way) => {
+    const { mine, direct } = twins("AT width 900", way, "top");
+    expect(facts(mine)).toEqual(facts(direct));
+    expect(facts(mine).swing).toBe("in");
+  });
+});
+
 suite("the frame carries a late-hosted opening as it carries one on the component's own wall", () => {
   const KIT = `door at (1400, 0) width 900 hinge right swing out
   window at (4000, 1000) width 1200
