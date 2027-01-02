@@ -34,7 +34,8 @@ const BASELINE: [digest: string, row: string][] = WHOLE.digestFirst([
   ],
   [
     "two sideboards with no id, a narrow way between them",
-    "aadd2f8e95a55d799432ce4450db6d5570ded957c7b2f3aa510bab1e26562e06",
+    // RM9.905 (was aadd2f8e). W_HABITABLE_NO_WINDOW hint only.
+    "014c9e77595ee6bd98f1502847ee103fa6b8e1447c9bd02ad1f893000ddf5292",
   ],
   ["the kind seating after `allow`", "70dfcb8238656c57a22f45ca624385395d501e4fee8adf5b539fb7f21fb8e59e"],
   [

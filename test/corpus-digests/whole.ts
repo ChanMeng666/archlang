@@ -990,8 +990,9 @@ export const WHOLE = digestTable("WHOLE", [
   // RM9.552: door hints offer only what fits (was eb8270d5)
   // RM9.718 (was 4b213c7d). W_HABITABLE_NO_WINDOW hint only.
   // RM9.952 (was 19cc1f49): `W_OPENING_OVERLAP` also points at the other opening.
+  // RM9.905 (was d77acb32). W_HABITABLE_NO_WINDOW hint only.
   [
-    "d77acb3266070a615fa22fa8ce7b650b5e41d14e41aee9c39a316d5f570cf67e",
+    "a3d2838aefb9c5ec3ea1d289ecdfb33b1c2479c53441a29db230d1fbb67f7589",
     "table:helpers/rectilinear-rooms-law#INLINE_ROWS[inline:door-positions]",
   ],
 
@@ -1218,8 +1219,9 @@ export const WHOLE = digestTable("WHOLE", [
   // net room stamps and basis note (was ed32136b)
   // RM9.718 (was 41c48aa4). W_HABITABLE_NO_WINDOW hint only.
   // RM9.952 (was a6488b2a): `W_OPENING_OVERLAP` also points at the other opening.
+  // RM9.905 (was af57f3e7). W_HABITABLE_NO_WINDOW hint only.
   [
-    "af57f3e7b098b6e85a4063bdaa2d97e54292de6d9d54c0677801ecdef4e3787a",
+    "15e603950cbaaf61950ae9c23fe504f3c065dea2ab56524a5b6ec79ddd7d549d",
     "table:openings-between-plans#OPENINGS_BETWEEN_PLANS[1][1]",
   ],
 

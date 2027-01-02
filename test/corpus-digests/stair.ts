@@ -375,7 +375,8 @@ export const STAIR = digestTable("STAIR", [
   // RM9.552: door hints offer only what fits (was 661c63e7). net room stamps and basis note (was 9a461091); `centreline_at`, see test/byte-identity-baseline.ts; `W_SWING_OBSTRUCTED`'s hints name no `<wall>` on a derived wall (#401 residue): both lints' text alone, same steps
   // RM9.718 (was adc92e08). W_HABITABLE_NO_WINDOW hint only.
   // RM9.952 (was 1ee601aa): `W_OPENING_OVERLAP` also points at the other opening.
-  ["85d0926df43367fa78cad3e1dc2c509c59ac4821a36c0ac78c3203d60249cfaa", "inline:door-positions"],
+  // RM9.905 (was 85d0926d). W_HABITABLE_NO_WINDOW hint only.
+  ["a70527c807f7da6443faa1ea56d384f3b88d2347f624f7e30a25805c75153c14", "inline:door-positions"],
 
   // refused as it was, in the same steps: `E_UNKNOWN_REF` and `E_DATUM_UNPLACED` now name the room the line wrote, not `.top` (#401 residue); AF2 (was b699986d): `E_LAYOUT_REF` on room e is spanned on its unknown id `nowhere`, not the statement, and the search for a near room id charges 8 steps (1027 -> 1035); SVG, lint() and every other diagnostic are unchanged, and main's span and steps put back give b699986d; AF9 (was 49ed81b6): `E_OPENING_DATUM` on d4 (no position) and d5 (`at 800`, no datum) gains a has-placeholders fix and `E_OPENING_NIB` on d7 a maybe-incorrect move to `at 600 from start`, in `compile().diagnostics` and `describe().diagnostics`, and the refusal paths' search charges 49 steps (1035 -> 1084); SVG, lint(), every message and hint are unchanged, and with those fixes taken out and main's steps put back the old digest returns
   // RM9.657 (was b5fc44cd): d5's bare offset gets two checked ends in compile and describe.
