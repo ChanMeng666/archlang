@@ -154,7 +154,7 @@ suite("expected at each kind of failure", () => {
   it("the branches a statement tried before the one it failed in (the red team's twelve sites)", () => {
     const at = ["at", "id", "hinged", "sliding", "barn", "bifold", "pocket", "garage", "double", "glazed_sliding"];
     expect(expectedOf(plan(WALL, "door width 900"))).toEqual([...at, "on", "between"]);
-    expect(expectedOf(plan("furniture sofa size 10x10"))).toEqual(["at", "id", "polygon", "against", "in"]);
+    expect(expectedOf(plan("furniture sofa size 10x10"))).toEqual(["at", "id", "polygon", "back", "against", "in"]);
     expect(expectedOf(plan("stair id=s size 10x10"))).toEqual(["at", "dir"]);
     expect(expectedOf(plan("stair id=s dir up 1000 {"))).toEqual(["{", "width", "rail"]);
     expect(expectedOf(plan("scale x"))).toEqual(["<number>", "hidden"]);

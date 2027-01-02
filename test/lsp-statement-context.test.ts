@@ -407,8 +407,13 @@ describe("the texts say what the compiler does", () => {
       expect(errors(`${shell()}furniture bed ${rest}\n}`)).toEqual([]);
     const signature = hover('plan "P" {\nfurniture ', 12)!.contents.split("\n")[1];
     expect(signature).toBe(
-      "furniture category <name> [at (x, y)] [size WxH] [label <string>] [seating <top|right|bottom|left|edge from (x,y) to (x,y)>] [sections <height>]",
+      "furniture category <name> [at (x, y)] [size WxH] [back <(x,y) (x,y) … depth <mm> [side left|right], instead of at and size>] [label <string>] [seating <top|right|bottom|left|edge from (x,y) to (x,y)>] [sections <height>]",
     );
+    // What it says of `back`: `depth` is needed, `side` is not, and neither `at` nor `size` stands beside it.
+    const back = (rest: string) => errors(`${shell()}furniture worktop back (100,100) (2000,100)${rest}\n}`).length;
+    expect([" depth 600", " depth 600 side left"].map(back)).toEqual([0, 0]);
+    for (const rest of ["", " side left", " depth 600 size 1900x600", " depth 600 at (100,100)"])
+      expect(back(rest), rest).toBeGreaterThan(0);
     // The line under it says what the clause goes on with.
     expect(line("furniture", "seating")).toContain("`stools <n> overhang <mm> [clear behind <mm>]`");
     expect(line("furniture", "sections")).toContain("`sections height <mm> { oven height <mm> … }`");
