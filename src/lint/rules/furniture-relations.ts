@@ -30,7 +30,14 @@ import {
   obstacleOf,
 } from "../../furniture-corners.js";
 import type { WallSegment } from "../../geometry.js";
-import { cross3, pointInPolygon, polygonSignedArea2, polygonsOverlap, rectRing, VERTEX_EPS } from "../../geometry/polygon.js";
+import {
+  cross3,
+  pointInPolygon,
+  polygonSignedArea2,
+  polygonsOverlap,
+  rectRing,
+  VERTEX_EPS,
+} from "../../geometry/polygon.js";
 import { polygonsOverlapCost } from "../../geometry/polygon-extra.js";
 import { type BBox, mergedLength, overlap1d } from "../../geometry/rect.js";
 import {
