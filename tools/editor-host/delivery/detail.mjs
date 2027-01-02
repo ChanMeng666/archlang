@@ -627,7 +627,7 @@ export function doorDetail(revision, evidence = [], options = {}) {
 function readSheet(svg) {
   if (typeof svg !== "string" || svg.length > MAX_SVG) fail(`The sheet is over ${MAX_SVG} characters`);
   const source = svg.replaceAll("\r\n", "\n").trim();
-  const token = /<(\/?)([a-z]+)((?: [\w:-]+="[^"<]*")*)(\/?)>([^<]*)/y;
+  const token = /<(\/?)(svg|line|rect|circle|polygon|polyline|text)((?: [\w:-]+="[^"<]*")*)(\/?)>([^<]*)/y;
   const items = new Map();
   let root;
   let open;
