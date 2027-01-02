@@ -71,8 +71,8 @@ const PLAN_JSON: [digest: string, row: string][] = [
     "f73e3acd02e51bff7e3e3cddfaba99870f89396ba077ce107277e35664bda9de",
     "ids sections, drawer, oven, microwave and cabinet",
   ],
+  // RM9.995, RM9.1024: Plan JSON names what the plan did not write in `defaults`, and `dropped` lists no unwritten id (was bfd838ca).
   [
-    // RM9.995, RM9.1024: Plan JSON names what the plan did not write in `defaults`, and `dropped` lists no unwritten id (was bfd838ca).
     "8f1f83b3b08e9ee2e525a70f3f8af4662f9db71603c77ea3949dfbaeca46ca98",
     "component sections called after a tall cabinet",
   ],
