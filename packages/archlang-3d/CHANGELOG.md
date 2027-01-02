@@ -8,6 +8,8 @@
   (`edges eave verge verge verge`). Only `rise` had it. Scene3D and the 3D preview do not change.
 - A ridge's level on the roof plan moves to the other side of the ridge when a roof window takes the first. It was
   left out "for lack of space".
+- The top of a parapet that runs up the sheet is written on the roof plan, past the wall where the figure has no
+  place beside it. At 1:50 a wall 200 mm thick or more had none.
 
 ## [0.23.0] - 2027-01-01
 

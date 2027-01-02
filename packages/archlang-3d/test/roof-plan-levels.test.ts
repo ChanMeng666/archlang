@@ -75,3 +75,26 @@ describe("the ridge's level beside a roof window", () => {
     expect(at(LEFT)).toBeGreaterThan(at(RIGHT));
   });
 });
+
+describe("the top of a parapet that runs up the sheet", () => {
+  const plan = (side: "left" | "right", thickness: number) => `plan "P" {
+  units mm
+  wall id=s exterior thickness 300 { (0,0) (5000,0) (5000,6000) (0,6000) close }
+  wall id=par exterior thickness ${thickness} height 1000 { ${
+    side === "right" ? "(5000,0) (10000,0) (10000,6000) (5000,6000)" : "(0,0) (-5000,0) (-5000,6000) (0,6000)"
+  } }
+  room id=a at (0,0) size 5000x6000 label "S"
+  roof polygon (-400,-400) (5400,-400) (5400,6400) (-400,6400) ridge y pitch 30
+}`;
+  // The wall is 1000 high on ±0.000. The ridge is 2900 mm in: 3000 + 2900 × tan 30° = 4674.3; eaves at the storey's 3000.
+  it.each([
+    ["right", 100],
+    ["right", 200],
+    ["right", 300],
+    ["left", 200],
+    ["left", 300],
+  ] as const)("on the %s, %i mm thick: written", (side, thickness) => {
+    expect(levels(plan(side, thickness))).toEqual(["+3.000", "+3.000", "+4.674", "par +1.000"]);
+    expect(omitted(plan(side, thickness))).toEqual([]);
+  });
+});

@@ -199,6 +199,8 @@ class Placer {
     size: number,
     plane?: { contains: (x: number, y: number) => boolean; blank: (x: number, y: number) => boolean },
     ok: (x: number, y: number) => boolean = () => true,
+    /** Offsets to try after {@link OFFSETS}. */
+    further: readonly number[] = [],
   ): Mark | undefined {
     const [w, h] = [widthOf(text, size), size];
     // One way along the line, so that "first" is the same on every line: rightwards, or up the sheet.
@@ -211,7 +213,7 @@ class Placer {
     // Any whole fit beats both. A neighbouring slope is never a fallback.
     let best: ReturnType<Placer["at"]>;
     let blank: ReturnType<Placer["at"]>;
-    search: for (const off of OFFSETS)
+    search: for (const off of [...OFFSETS, ...further])
       for (const s of slides)
         for (const [nx, ny] of [
           [vy, -vx],
@@ -591,6 +593,10 @@ function placeLabels(
       },
     };
   };
+  const thicknessOf = (m: LevelMark): Um => {
+    const level = budget.find(scene.levels, (l) => l.level === m.wall?.level);
+    return budget.find(level?.walls ?? [], (w) => w.id === m.wall?.id)?.thickness ?? 0;
+  };
   /** The plane that meets the mark's own along its ridge: another of the same roof with an edge through the mark. */
   const acrossRidge = (m: LevelMark): number | undefined => {
     const level = budget.find(scene.levels, (l) => l.level === m.roof?.level);
@@ -759,8 +765,12 @@ function placeLabels(
       m.kind === "eaves" && m.roof
         ? (x: number, y: number): boolean => !covered(laid.back(x, y), m.z, m.roof as RoofRef)
         : undefined;
+    // The mark stands on one face of the wall. Up the sheet its figure is often wider than the band kept outside the
+    // plan, and every near place inside lies on the wall's other face: then the figure is tried past that face.
+    const across = m.kind === "wall-top" ? thicknessOf(m) : 0;
+    const further = across > 0 ? OFFSETS.map((off) => laid.x(across) - laid.x(0) + off) : [];
     const beside = (plane?: number): Mark | undefined =>
-      placer.beside(ax, ay, v, slide, text, TEXT.dim, onPlane(m.roof, plane), ok);
+      placer.beside(ax, ay, v, slide, text, TEXT.dim, onPlane(m.roof, plane), ok, further);
     let placed = beside(m.plane);
     // A ridge is as much its other plane's: with no place on the first, the level stands on the far side of the line.
     const other = placed || m.kind !== "ridge" ? undefined : acrossRidge(m);
