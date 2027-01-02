@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- When no position fits a `sliding` or `glazed_sliding` door, `E_OPENING_NIB` no longer suggests a width under 1520 mm.
+  Only half of such a door opens, so a narrower one brought `W_PATH_TOO_NARROW` next. Where the wall has no room for 1520 mm,
+  no width is suggested. See [`E_OPENING_NIB`](https://archlang.uk/error-codes#e_opening_nib).
+- `swing inward` and `swing outward` work beside a rectangular room shallower than its wall is thick. They stopped
+  with `E_SWING_SIDE`, although `swing into <room>` worked. A `garage` door's open panel follows the same side there.
+  Doors beside deeper rooms draw as before. See [`E_SWING_SIDE`](https://archlang.uk/error-codes#e_swing_side).
 - The hob or sink drawn on a kitchen island with `seating` stays on the cabinets. It could be drawn over the overhang,
   above the sitters' knees. It keeps its size, and where the cabinets are too small for it the plan doesn't draw it
   and `W_ROOM_MISSING_DEFINING` no longer counts it. The kitchen rules measure the hob where it is now drawn. An island

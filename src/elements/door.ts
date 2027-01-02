@@ -313,6 +313,40 @@ function shapedFloorSides(at: Point, host: WallSegment, rooms: readonly RRoom[])
 }
 
 /**
+ * The sides of `host` where a rectangle too shallow for any probe past the wall has its floor: its depth
+ * on the normal through the door, from the side the door is on, as `swing into` judges one. Read only
+ * where no floor was found on either side (RM9.1066).
+ */
+function shallowSides(at: Point, host: WallSegment, rooms: readonly RRoom[]): { plus: boolean; minus: boolean } {
+  const sides = { plus: false, minus: false };
+  const reach = onWallReach(host.thickness);
+  const n = normal(segmentDirAt(host, at));
+  const { near, boxes } = groupFloor(rooms);
+  for (const i of near({ minX: at.x - reach, minY: at.y - reach, maxX: at.x + reach, maxY: at.y + reach })) {
+    const box = boxes[i]!;
+    if (rooms[i]!.poly || !pointOnRoomEdge(at, box, reach)) continue;
+    let [lo, hi] = [-Infinity, Infinity];
+    for (const [p, d, from, size] of [
+      [at.x, n.x, box.x, box.w],
+      [at.y, n.y, box.y, box.h],
+    ] as const) {
+      // Along the wall the door must stand before the room itself, not beside its end.
+      if (Math.abs(d) < VERTEX_EPS) {
+        if (p < from || p > from + size) hi = -Infinity;
+        continue;
+      }
+      const [a, b] = [(from - p) / d, (from + size - p) / d];
+      lo = Math.max(lo, Math.min(a, b));
+      hi = Math.min(hi, Math.max(a, b));
+    }
+    if (hi - lo <= VERTEX_EPS || Math.abs(lo + hi) <= VERTEX_EPS) continue;
+    if (lo + hi > 0) sides.plus = true;
+    else sides.minus = true;
+  }
+  return sides;
+}
+
+/**
  * Floor on +normal is "in", on -normal "out". Ask every room's own
  * shape, including a concave ring. A garage panel needs the same
  * answer as a building swing, but only an explicit swing needs to
@@ -343,7 +377,8 @@ function floorSides(
     metFloor(host, rooms, rooms),
   );
   const shaped = shareOf(rooms).ring && unsettled(host, at, far, rooms, rooms);
-  const { plus, minus } = (shaped && shapedFloorSides(at, host, rooms)) || far;
+  let { plus, minus } = (shaped && shapedFloorSides(at, host, rooms)) || far;
+  if (!plus && !minus) ({ plus, minus } = shallowSides(at, host, rooms));
   return plus ? (minus ? "both" : "in") : minus ? "out" : "none";
 }
 
