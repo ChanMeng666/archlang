@@ -393,9 +393,10 @@ in such a polygon room can stand on the wall's face, a millimetre outside the fl
 This needs feet and inches in the source. A plan written in millimetres, or
 converted to them by `fmt` or Plan JSON, is read as drawn, so the same 1 mm is a
 gap. These also use the rounded lengths: the sizes in the opening schedule, where a door's
-swing is drawn, the face a window's sill is drawn on, the language server's diagnostics,
-the 3D model and the `--overlay circulation` drawing. The overlay can therefore
-leave out part of a walk that `describe().circulation` reports for the same plan.
+swing is drawn, the face a window's sill is drawn on, the 3D model and the
+`--overlay circulation` drawing. The overlay can therefore leave out part of a walk
+that `describe().circulation` reports for the same plan. The language server's diagnostics are
+those of `compile` and `lint`, so they go by the lengths as written.
 
 **After demolition.** Even for a thick `status demolish` wall, the access graph
 samples one former wall thickness from its centreline on both sides. Two different

@@ -308,6 +308,28 @@ ${heavy}
       expect(got.steps, heavy).toBeLessThanOrEqual(MAX_EVAL_STEPS + 1000);
     }
   });
+
+  it("repair's trials share the budget too, and accept the move the plan as drawn allows", () => {
+    // As drawn the door has floor on one face. By the lengths written it has floor on both: `E_SWING_SIDE`.
+    const plan = (turns: string, at: string) => `plan "p" {
+${wall(inch)}
+room id=r at (0,8ft+16*0.5in) size 8000x3000
+room id=q at (0,0) size 8000x88in
+door id=d on w at 50% width 900 swing inward
+furniture wardrobe id=a at (200,4700) size 2000x900
+furniture wardrobe id=b at ${at} size 2000x900
+${loop(turns)}
+}`;
+    const heavy = plan("80", "(300,4600)");
+    const codes = (s: string) => compile(s).diagnostics.map((d) => d.code);
+    expect(codes(plan("1", "(300,4600)"))).toContain("E_SWING_SIDE");
+    expect(compile(heavy).errors).toEqual([]);
+    const fixed = repair(heavy);
+    expect(fixed.unresolved).toEqual([]);
+    expect(fixed.changes.map((c) => c.kind)).toEqual(["moved"]);
+    expect(fixed.source).not.toBe(heavy);
+    expect(compile(fixed.source).errors).toEqual([]);
+  });
 });
 
 suite("a plugin that throws at lengths it was not drawn with", () => {
