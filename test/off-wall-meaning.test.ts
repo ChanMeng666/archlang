@@ -296,3 +296,50 @@ it("the command line, `repair` and the editor all leave it to the author", async
     expect(readFileSync(file, "utf8")).toContain("door id=d on shell at 12.5% width 900");
   });
 });
+
+describe("beside a statement that does not parse (RM9.992)", () => {
+  /** The opening was written for `w`, whose statement `first` is; `v` across the room is the only other wall. */
+  const room = (kind: Kind, first: string): string =>
+    plan([
+      `${first} exterior id=w thickness 200 { (0,0) (4000,0) }`,
+      "wall exterior id=v thickness 200 { (0,3000) (4000,3000) }",
+      "room id=r at (0,0) size 4000x3000",
+      `${kind} id=d at (2000,300) width 1000 wall exterior`,
+    ]);
+  const fixFile = (src: string, ...args: string[]): Promise<string> =>
+    withTmpDir(async (dir) => {
+      const file = join(dir, "p.arch");
+      writeFileSync(file, src);
+      await runArch(["fix", file, ...args]);
+      return readFileSync(file, "utf8");
+    });
+
+  it.each(KINDS)("`fix` leaves a %s off its wall for the author", async (kind) => {
+    // `wal` may be corrected in the same run or not; the opening stays where it was written either way.
+    for (const first of ["wal", "wall wall"]) {
+      const out = await fixFile(room(kind, first));
+      expect(out).toContain(`${kind} id=d at (2000,300) width 1000 wall exterior`);
+      const fix = offWall(room(kind, first)).fixes![0]!;
+      expect(fix.applicability).toBe("maybe-incorrect");
+      expect(fix.title).toMatch(/^attach the \w+ to wall "v" at 50%, if that is the wall you meant$/);
+    }
+  });
+
+  it.each(KINDS)("a plan that parses still gets a %s attached to the one wall it names", async (kind) => {
+    const src = plan(room(kind, "wal").split("\n").slice(2, 5));
+    expect(await fixFile(src)).toContain(`${kind} id=d on v at 50% width 1000`);
+  });
+
+  it("an imported file that does not parse counts too, and says it once", () => {
+    const lib = 'plan "L" {\n  component c() { wal partition thickness 100 { (0,0) (1,0) } }\n}';
+    const src = plan(['import "lib.arch": c', ...room("window", "wal").split("\n").slice(2, 5)]);
+    const at = (text: string) =>
+      compile(src, {
+        noCache: true,
+        world: { read: (p: string) => (p === "lib.arch" ? text : null) },
+      }).diagnostics.find((d) => d.code === "W_WINDOW_OFF_WALL")!.fixes![0]!;
+    expect(at(lib).applicability).toBe("maybe-incorrect");
+    expect(at(lib).title.match(/if that is the wall you meant/g)).toHaveLength(1);
+    expect(at(lib.replace("wal ", "wall ")).applicability).toBe("machine-applicable");
+  });
+});

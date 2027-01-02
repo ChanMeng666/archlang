@@ -223,6 +223,9 @@ export type PositionFix = ((
     /** The columns in the way of `o`. */
     columns(o: Doorway, host: WallSegment, seen: ColumnsSeen): JunctionSpan[] | null;
   };
+  /** The same for a plan with a statement that does not parse. That statement may be the wall an opening was written
+   *  for, so the walls that were read show nothing and a person confirms (RM9.992). */
+  unread?: PositionFix;
   /** What tells its results apart in a memo key: one that looks for nothing in the way has other edits. */
   key: string;
 };

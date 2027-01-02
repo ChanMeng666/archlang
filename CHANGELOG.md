@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- While a statement does not parse, `fix` no longer moves a door, window or opening that stands off its wall onto
+  another wall. The wall it was written for may be the one that was not read, so the edit now waits for a person
+  (`--unsafe`). A plan that parses gets the same edits as before.
+- `transform --scale` reports more accurately. It refuses two rooms of one depth when rounding makes them share a
+  strip of floor (`new-overlap`). It lists what stands farther off than the tolerance because a size stays, such as
+  the ends of `dim faces`, under `geometry.wider` instead of reporting an error of 0 mm. A comment between `dim` and
+  `faces` no longer makes it refuse. The arguments of a component called in a branch or loop that runs are no longer
+  listed under `unchecked`.
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
   wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's
   approach, 300 mm short. It now reads 200 mm and 100 mm short. The hint gives the distance that clears the
