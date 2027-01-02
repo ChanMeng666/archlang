@@ -1082,10 +1082,13 @@ function validateOpening(
   // wall's category too (RM9.867, RM9.995). Where the point differs from what the clause gives,
   // `unreadEdits` says so.
   const exported = hasRel || hasOn;
-  if (
-    isStr(o.wall) &&
-    (hasRel || (hasOn && o.wall !== onWall && !(exported && hasXY && o.wall === categoryOf(onWall))))
-  )
+  // A dotted `on.wall` names a wall of a placed instance, which this frame has no row for (one derived
+  // by the component's `walls from rooms` has no row at all): nothing here says `wall` disagrees with it.
+  const agrees = (wall: string, host: string): boolean => {
+    const category = categoryOf(host);
+    return category === undefined ? host.includes(".") : wall === category;
+  };
+  if (isStr(o.wall) && (hasRel || (hasOn && o.wall !== onWall && !(exported && hasXY && agrees(o.wall, onWall)))))
     val.ignore(`${path}/wall`, "wall");
   if ((hasOn || hasRel) && !(exported && hasXY)) {
     if (isNum(o.x)) val.ignore(`${path}/x`, "x");
@@ -1354,6 +1357,9 @@ function validateDim(d: unknown, path: string, val: Validator): void {
   refuseMirror(d.mirror, path, "a dimension reflected by a `place` frame", "per-dimension", val);
   if (d.statement !== undefined && !(Number.isSafeInteger(d.statement) && (d.statement as number) >= 1))
     val.err(`${path}/statement`, "expected a whole number of 1 or more");
+  // Written into the source as a name, so one undotted word.
+  if (d.diameter !== undefined && !isName(d.diameter))
+    val.err(`${path}/diameter`, "expected the id of a circular room: one undotted word");
   const m = d.measure;
   if (m === undefined) return;
   if (!isObj(m)) {

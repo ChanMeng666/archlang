@@ -197,6 +197,37 @@ suite("reading a `circle`", () => {
     expect(polygon.source).toContain("room id=drum polygon ");
   });
 
+  it("a `diameter` is the room's call-out, and says so when its points were changed instead", () => {
+    const { json: doc } = exported(plan(`${DRUM}\n  dim diameter drum`));
+    expect(doc.dims![0]!.diameter).toBe("drum");
+    const with_ = (change: (d: PlanJson) => void) => {
+      const copy: PlanJson = JSON.parse(JSON.stringify(doc));
+      change(copy);
+      return read(copy);
+    };
+    expect(with_(() => {}).said).toEqual([]);
+    const moved = with_((d) => Object.assign(d.dims![0]!.from, { x: 0 }));
+    expect(moved.said).toHaveLength(1);
+    expect(moved.said[0]).toContain("ignored because `diameter` names the circular room they measure");
+    expect(moved.source).toContain("dim diameter drum");
+    // Following the hint: without `diameter` the points are drawn as they are.
+    const points = with_((d) => {
+      Object.assign(d.dims![0]!.from, { x: 0 });
+      delete d.dims![0]!.diameter;
+    });
+    expect(points.said).toEqual([]);
+    expect(points.source).toContain("dim (0,3000)->(5000,3000)");
+    // A room that is no circle here: the points, as an old reader would draw them.
+    const gone = with_((d) => delete room(d, "drum").circle);
+    expect(gone.said).toEqual([]);
+    expect(gone.source).not.toContain("dim diameter");
+    const { source, diagnostics } = planFromJson(
+      JSON.parse(JSON.stringify({ ...doc, dims: [{ ...doc.dims![0]!, diameter: "a b { }" }] })),
+    );
+    expect(source).toBeUndefined();
+    expect(diagnostics[0]!.message).toContain("/dims/0/diameter");
+  });
+
   it("reads a `circle` alone, as a hand would write it", () => {
     const { source, said } = read({
       version: 1,

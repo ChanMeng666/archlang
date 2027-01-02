@@ -83,7 +83,7 @@ const reports: Partial<Record<RowKey, (row: never) => boolean>> = {
   walls: defaultHeight,
   furniture: (f: FurnitureJson) =>
     ((pieceClause(f) ?? f.facing) !== undefined && isNum(f.x) && isNum(f.y)) || selected(f),
-  dims: (d: DimJson) => d.measure !== undefined,
+  dims: (d: DimJson) => d.measure !== undefined || d.diameter !== undefined,
   rooms: (r: RoomJson) => curved(r) || r.circle !== undefined,
 };
 
@@ -111,8 +111,13 @@ class Found {
   readonly measure: Differs[] = [];
   readonly unwritten: Differs[] = [];
   readonly round: Differs[] = [];
+  readonly across: Differs[] = [];
 
-  /** A height `defaults` names, against the default the way back came to (absent where it reports none). */
+  /**
+   * A height `defaults` names, against what the way back came to (absent where it reports none): the
+   * default, since the field was not written. A `storey_height` that was written all the same, because
+   * the document writes no other height, comes back as the number said and is not reported.
+   */
   height(path: string, row: { id?: string }, field: string, said: number, back: number | undefined): void {
     if (back === undefined || near(said, back)) return;
     this.unwritten.push({
@@ -204,6 +209,16 @@ class Found {
     pairs("dims", (d: DimJson, back: DimJson, path) => {
       const ends = (p: { from: PointJson; to: PointJson }): string =>
         `${at(p.from.x, p.from.y)}->${at(p.to.x, p.to.y)}`;
+      if (d.diameter !== undefined && back.diameter === d.diameter) {
+        if (moved(d.from, back.from) || moved(d.to, back.to) || (d.text !== undefined && d.text !== back.text))
+          this.across.push({
+            path,
+            says: `${path} says ${ends(d)}${d.text === undefined ? "" : ` "${d.text}"`}, and the diameter of \`${d.diameter}\` comes to ${ends(back)} "${back.text ?? ""}"`,
+            keeps: ends(back),
+          });
+        return;
+      }
+      if (d.measure === undefined) return;
       if (moved(d.from, back.from) || moved(d.to, back.to))
         this.measure.push({
           path,
@@ -316,6 +331,13 @@ export function unreadEdits(model: PlanJson, source: string): Diagnostic[] {
     "`polygon`, `x`, `y`, `width` and `height` ignored because `circle` sets the room",
     "them to move or reshape the room: edit `circle`, or remove `circle` to read the `polygon`",
     "the four numbers, and `polygon` to the ring the circle gives,",
+  );
+  say(
+    found.across,
+    "from",
+    "`from`, `to` and `text` ignored because `diameter` names the circular room they measure",
+    "them: move or resize the room's `circle`, or remove `diameter` to draw the points and the text as they are",
+    "`from`, `to` and `text`",
   );
   say(
     found.measure,

@@ -138,6 +138,66 @@ suite("a document whose rows no longer give those ids", () => {
     expect(idsIn(source)).toEqual(["mid", "k", "front", "tbl", "extra"]);
   });
 
+  // Three ordinary edits that once raised the warning and wrote every id (review of RM9.1024).
+  it("a row added with no `id` leaves the others unwritten", () => {
+    const { source, said } = edited((doc) => {
+      doc.furniture.push({ category: "chair", x: 3000, y: 2000, width: 450, height: 450 });
+    });
+    expect(said).toEqual([]);
+    expect(idsIn(source)).toEqual(["mid", "k", "front", "tbl"]);
+    expect(compile(source).errors).toEqual([]);
+  });
+
+  const PLACED = plan(
+    [
+      "  component pod() {",
+      "    room at (0,0) size 3000x3000",
+      "    furniture bed at (500,500) size 1400x2000",
+      "  }",
+      "  component shed() {",
+      "    room at (0,0) size 2000x2000",
+      "  }",
+      "  room at (0,6000) size 4000x3000",
+      "  place pod() as a at (0,0)",
+      "  place shed() as s at (9000,0)",
+    ].join("\n"),
+  );
+  const placed = (change: (doc: PlanJson) => void) => {
+    const doc: PlanJson = JSON.parse(JSON.stringify(planToJson(PLACED).json));
+    change(doc);
+    return read(doc);
+  };
+
+  it("an instance added to `instances` leaves them unwritten", () => {
+    expect(placed(() => {}).said).toEqual([]);
+    const { source, said } = placed((doc) => {
+      doc.instances!.push({ name: "b", component: "pod", at: { x: 5000, y: 0 } });
+    });
+    expect(said).toEqual([]);
+    expect(idsIn(source)).toEqual([]);
+    expect(source).toContain("place pod() as b at (5000,0)");
+    expect(compile(source).errors).toEqual([]);
+  });
+
+  it("a component whose every instance was removed leaves them unwritten", () => {
+    const { source, said } = placed((doc) => {
+      doc.instances = doc.instances!.filter((i) => i.component !== "shed");
+      for (const key of ["rooms", "walls", "openings", "furniture"] as const)
+        doc[key] = doc[key].filter((r) => r.instance !== "s") as never;
+    });
+    expect(said).toEqual([]);
+    expect(idsIn(source)).toEqual([]);
+    expect(compile(source).errors).toEqual([]);
+  });
+
+  it("a source that does not compile is left to the compile to report", () => {
+    const { source, said } = edited((doc) => {
+      doc.openings.push({ kind: "door", id: "lost", on: { wall: "nowhere", at: "50%" }, width: 900 });
+    });
+    expect(said.filter((s) => s.includes("names `id`"))).toEqual([]);
+    expect(compile(source).diagnostics.some((d) => d.severity === "error")).toBe(true);
+  });
+
   it("refuses a `defaults` that names another field", () => {
     const doc: PlanJson = JSON.parse(JSON.stringify(planToJson(src).json));
     (doc.furniture[0] as { defaults?: string[] }).defaults = ["width"];
@@ -181,19 +241,43 @@ suite("wherever the statement stands", () => {
     }
   });
 
-  it("over the corpus, no export's own document is told its ids were written", () => {
+  // An export read back as it was written says nothing at all: not this warning, and no other.
+  it("a door on the derived wall of a placed component reads back with no note", () => {
+    const src = plan(
+      [
+        "  component u() {",
+        "    room id=r at (0,0) size 8000x5000",
+        "    walls from rooms exterior 200 partition 100",
+        "  }",
+        "  place u() as p at (0,0)",
+        "  door on p.exterior at 6000 width 800",
+      ].join("\n"),
+    );
+    expect(compile(src).diagnostics).toEqual([]);
+    const { source, said } = read(planToJson(src).json!);
+    expect(said).toEqual([]);
+    expect(source).toContain("door on p.exterior at 6000 width 800");
+    expect(compile(source).svg).toBe(compile(src).svg);
+  });
+
+  it("over the corpus, no export's own document raises a diagnostic on the way back", () => {
     let named = 0;
     for (const file of corpusFiles()) {
       const out = planToJson(readFileSync(file, "utf8"));
       for (const page of out.pages ?? (out.json ? [{ json: out.json }] : [])) {
         const text = JSON.stringify(page.json);
-        if (!text.includes('"id"]')) continue;
-        named++;
+        if (text.includes('"id"]')) named++;
         const { diagnostics } = planFromJson(JSON.parse(text));
-        expect(
-          diagnostics.filter((d) => d.message.includes("names `id`")).map((d) => d.message),
-          file,
-        ).toEqual([]);
+        const said = diagnostics.map((d) => `${d.code} ${d.message}`);
+        // A document the way back refuses says why, and is a reported gap (`place`): nothing to read.
+        if (diagnostics.some((d) => d.severity === "error")) {
+          expect(
+            (out.dropped ?? []).map((d) => d.clause),
+            file,
+          ).toContain("place");
+          continue;
+        }
+        expect(said, file).toEqual([]);
       }
     }
     expect(named).toBeGreaterThan(50);

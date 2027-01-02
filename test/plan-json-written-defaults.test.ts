@@ -196,6 +196,37 @@ suite("a default is not written back as the author's", () => {
   });
 });
 
+suite("a height the document changed is not a default", () => {
+  // A door on a landing stands on the floor in the document, its height cut to its wall's. Named as a
+  // default and left unwritten, it came back 2100 under a 2000 wall: `E_OPENING_ABOVE_WALL`.
+  it("a landing door's height cut to its wall is written, and the export reads back", () => {
+    const src = `plan "F" {
+  units mm
+  height 2000
+  wall id=n exterior thickness 300 { (3850,150) (11150,150) }
+  wall id=e exterior thickness 300 { (11000,0) (11000,8000) }
+  wall id=s exterior thickness 300 { (11150,8000) (3850,8000) }
+  wall id=w exterior thickness 300 { (4000,8000) (4000,0) }
+  room id=kg at (4150,300) size 6700x7550
+  stair id=st6 dir up width 1000 {
+    flight at (8300,2000) size 1000x1300
+    landing at (8300,300) size 2260x1700
+    flight at (9560,2000) size 1000x1560
+  }
+  door id=front at (9430,150) width 1010 wall n on st6.landing
+}`;
+    expect(compile(src).errors).toEqual([]);
+    const { json } = planToJson(src);
+    const door = json!.openings.find((o) => o.id === "front")!;
+    expect(door.head).toBe(2000);
+    expect(door.defaults).toBeUndefined();
+    const { source, diagnostics } = planFromJson(JSON.parse(JSON.stringify(json)));
+    expect(diagnostics).toEqual([]);
+    expect(source).toContain("head 2000");
+    expect(compile(source!).diagnostics.filter((d) => d.severity === "error")).toEqual([]);
+  });
+});
+
 suite("`on <wall> at <pos>` is written back", () => {
   it("keeps each form of the position, and the drawing", () => {
     const { json, dropped } = exported(CARD);

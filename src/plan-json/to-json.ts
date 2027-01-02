@@ -571,8 +571,10 @@ function frameJson(
             : e.head;
         // A `lift vertical` that writes no `head` stays so: written back, the default would come home as the author's.
         if (e.kind === "door" && e.lift && e._head === undefined) delete base.head;
-        // Any other default is reported, and named as not written (RM9.995).
-        else if (e._head === undefined) base.defaults = ["head"];
+        // Any other default is reported, and named as not written (RM9.995). Not one this document
+        // changed: a landing door's height cut to its wall is no longer the default, and left unwritten
+        // it would come back as the default, above the wall.
+        else if (e._head === undefined && base.head === e.head) base.defaults = ["head"];
       }
       // Always beside its `head`, which `lift` needs. A door on a landing whose own height was cut to the wall's
       // just above would come home with another depth, so it goes without: `on` is in `dropped` there already.
@@ -656,11 +658,19 @@ function frameJson(
       ...(m && open.has(key) ? { measure: { kind: m.kind, from: { ...m.from }, to: { ...m.to } } } : {}),
     };
   };
+  // A `dim diameter` of a room that travels as its `circle` names it (RM9.989): the room comes back a
+  // circle, which `dims auto` letters itself unless the call-out is known to measure it.
+  const round = new Map(roomEls.filter((r) => circleTravels(r, ir.grid)).map((r) => [r.id, r]));
+  const diameterOf = (d: RDim): string | undefined => {
+    const room = d._curve && d._curve.segment === undefined ? round.get(d._curve.target) : undefined;
+    return room && room._instance === d._instance ? room.id : undefined;
+  };
   const dims: DimJson[] = dimEls.map((d) => ({
     from: { x: d.from.x, y: d.from.y },
     to: { x: d.to.x, y: d.to.y },
     offset: d.offset,
     ...(d.text !== undefined ? { text: d.text } : {}),
+    ...(diameterOf(d) !== undefined ? { diameter: diameterOf(d) } : {}),
     // The reflecting `place` frame this dimension crossed (`_mirror`); `offset` above is
     // already the reflected one.
     ...(d._mirror ? { mirror: true } : {}),
@@ -954,7 +964,8 @@ function droppedFromStorey(
   add("opening on", byPoint.length, byPoint);
   // `dims auto` draws one leader for an arc a `dim radius` already measures. The document writes the
   // call-out as two points and a text, with no arc to match, so both leaders come back. A `dim
-  // diameter` is not one of these: its circle comes back a polygon, which `dims auto` gives no `φ`.
+  // diameter` is not one of these: its circle comes back a polygon, which `dims auto` gives no `φ`,
+  // or a circle beside the call-out that names it (`DimJson.diameter`, RM9.989).
   if (storey.autoDims && storey.autoDims !== "walls") {
     const auto: RDim[] = [];
     synthCurveDims({ ...storey, walls, elements }, auto, true);
@@ -1473,12 +1484,15 @@ function carryInstances(ir: ResolvedPlan, registry: Registry): CarriedInstances 
 }
 
 /**
- * What two instances' bodies must agree on to be one component: everything but a relational
- * position's text. That may now be a number read off the instance's own arguments, and two numbers
+ * What two instances' bodies must agree on to be one component: everything but the text of a relational
+ * position or of an `on` position (RM9.995). That may now be a number read off the instance's own arguments, and two numbers
  * can snap to one place on the `grid`; the resolved `x`/`y` beside it say whether they did (RM9.563).
  */
 function placedKey(body: PlanBodyJson): string {
-  const openings = body.openings.map((o) => (o.relation ? { ...o, relation: { ...o.relation, at: undefined } } : o));
+  const openings = body.openings.map((o) => {
+    if (o.relation) return { ...o, relation: { ...o.relation, at: undefined } };
+    return o.on ? { ...o, on: { ...o.on, at: undefined } } : o;
+  });
   return JSON.stringify({ ...body, openings });
 }
 

@@ -225,7 +225,7 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
   {
     form: "dim diameter",
     status: "by-result",
-    note: "its resolved two ends and text, drawn once with or without `dims auto`; the room it measures is a `circle`, reported as such",
+    note: "its resolved two ends and text, drawn once with or without `dims auto`. Where the room it measures comes back a polygon that room is reported as `circle`; where the room carries its `circle` (under a `grid` that would move the polygon) the row names it (`diameter`) and the statement is written back, so `dims auto` does not letter the circle a second time",
   },
   {
     form: "column",

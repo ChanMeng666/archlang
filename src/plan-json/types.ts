@@ -416,6 +416,13 @@ export interface DimJson extends InstanceMark {
    * and `from`/`to` are then not read (RM9.953).
    */
   measure?: DimMeasureJson;
+  /**
+   * `dim diameter <room>` (RM9.989): the id of the circular room this call-out measures, where that room
+   * carries its `circle`. `from`, `to` and `text` are what it came to. On input the statement is written
+   * back where a room of this frame has that id and a `circle`, so `dims auto` letters the circle once;
+   * `from`, `to`, `offset` and `text` are then not read.
+   */
+  diameter?: string;
 }
 
 /** {@link DimJson.measure}. */

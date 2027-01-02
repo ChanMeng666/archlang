@@ -189,7 +189,7 @@ export const DROPPED_WORDS: Record<Exclude<PlanJsonDroppedClause, "keep" | Carri
   "opening host": ["wall ids on openings", "opening's own wall", "openings' own walls"],
   // The point is carried: what is lost is that the opening stands where its wall puts it.
   "opening on": [
-    "positions along a wall read off an axis, measured to a jamb on a wall with no id, or below 0",
+    "positions along a wall read off an axis, measured to a jamb on a wall with no id, below 0, or on a wall whose name is over 80 characters",
     "opening's `on <wall> at <pos>`",
     "openings' `on <wall> at <pos>`",
   ],

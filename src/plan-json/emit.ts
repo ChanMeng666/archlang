@@ -26,6 +26,7 @@ import type {
   OpeningJson,
   FurnitureJson,
   PlanBodyJson,
+  ComponentJson,
   WallsFromRoomsJson,
   PlanJson,
 } from "./types.js";
@@ -51,40 +52,69 @@ const idAttr = (row: { id?: string; defaults?: readonly string[] }): string =>
 
 /** The lists whose rows may name `id` in `defaults`. */
 const ID_LISTS = ["rooms", "walls", "openings", "furniture", "outdoor"] as const;
-const frames = (p: PlanJson): PlanBodyJson[] => [
-  p,
-  ...(p.components ?? []).flatMap((c) => [c.body, ...(c.variants ?? [])]),
-];
+const bodiesOf = (c: ComponentJson): PlanBodyJson[] => [c.body, ...(c.variants ?? [])];
 const namesIdDefault = (p: PlanJson): boolean =>
-  frames(p).some((f) => ID_LISTS.some((k) => (f[k] ?? []).some((r) => r.defaults?.includes("id"))));
-/** Every id of those lists, frame by frame, in order. */
-const idsOf = (p: PlanJson): string =>
-  JSON.stringify(frames(p).map((f) => ID_LISTS.map((k) => (f[k] ?? []).map((r) => r.id ?? null))));
+  [p, ...(p.components ?? []).flatMap(bodiesOf)].some((f) =>
+    ID_LISTS.some((k) => (f[k] ?? []).some((r) => r.defaults?.includes("id"))),
+  );
 
 /**
- * The source of a document, its unwritten ids left unwritten where that gives every element the id
- * its row has (RM9.1024). The plan numbers a statement with no id by its place among its kind, so a
- * document whose rows were added to, removed or reordered could come back with other ids, and a
- * reference would then name another element. So the bare source is resolved once and its ids are
- * compared with the document's; on any difference every id is written, as before, and a warning says
- * so. One more resolve of a source the step budget bounds, only for a document that names an `id`.
+ * Does each row of `frame` that names `id` in `defaults` get that id in `back`, the same frame of the
+ * bare source resolved? Row for row among the frame's own rows of a list, which the way back keeps in
+ * order. Only those rows are held: a row with no `id` at all, one a `place` made and any other change
+ * to the document are not this check's to speak of.
+ */
+function sameIds(frame: PlanBodyJson, back: PlanBodyJson): boolean {
+  return ID_LISTS.every((k) => {
+    const own = (rows: ReadonlyArray<{ id?: string; instance?: string; defaults?: readonly string[] }>) =>
+      rows.filter((r) => r.instance === undefined);
+    const got = own(back[k] ?? []);
+    return own(frame[k] ?? []).every((r, i) => !r.defaults?.includes("id") || got[i]?.id === r.id);
+  });
+}
+
+/**
+ * The source of a document, its unwritten ids left unwritten where that gives each such row the id it
+ * has (RM9.1024). The plan numbers a statement with no id by its place among its kind, so a document
+ * whose rows were removed or reordered could come back with other ids, and a reference would then
+ * name another element. So the bare source is resolved once and the ids of those rows are compared,
+ * in the root and in the body of each component the document places (a body is read where its first
+ * instance resolved it, as `unreadEdits` reads it; one that is placed nowhere has no statement
+ * resolved, and nothing to compare). On a difference every id is written, as before, and a warning
+ * says so. A bare source that does not resolve is left to the compile to report, unless writing the
+ * ids is what makes it resolve. One more resolve of a source the step budget bounds, only for a
+ * document that names an `id`.
  */
 function emitChecked(p: PlanJson): { source: string; note?: Diagnostic } {
   const written = emitArch(p, false);
   if (!namesIdDefault(p)) return { source: written };
   const source = emitArch(p, true);
   const back = planToJson(source).json;
-  if (back && idsOf(back) === idsOf(p)) return { source };
-  return {
-    source: written,
-    note: {
-      severity: "warning",
-      code: "W_JSON_IGNORED_FIELD",
-      message:
-        "plan JSON: a `defaults` that names `id` ignored, because the statements left without an id would not get the ids these rows have. Every id is written, as if the plan had written it. To leave an id unwritten, keep the rows of its list as the export wrote them; to keep the ids as they are and end this warning, remove `id` from each `defaults`.",
-    },
-  };
+  if (!back) return planToJson(written).json ? { source: written, note: ID_NOTE } : { source };
+  const backOf = new Map((back.instances ?? []).map((i) => [i.name, i]));
+  const backBody = new Map((back.components ?? []).map((c) => [c.name, bodiesOf(c)]));
+  const first = new Map<string, PlanBodyJson | undefined>();
+  for (const i of p.instances ?? []) {
+    const key = `${i.variant ?? 0} ${i.component}`;
+    if (!first.has(key)) first.set(key, backBody.get(i.component)?.[backOf.get(i.name)?.variant ?? 0]);
+  }
+  const same =
+    sameIds(p, back) &&
+    (p.components ?? []).every((c) =>
+      bodiesOf(c).every((body, n) => {
+        const got = first.get(`${n} ${c.name}`);
+        return got === undefined || sameIds(body, got);
+      }),
+    );
+  return same ? { source } : { source: written, note: ID_NOTE };
 }
+
+const ID_NOTE: Diagnostic = {
+  severity: "warning",
+  code: "W_JSON_IGNORED_FIELD",
+  message:
+    "plan JSON: a `defaults` that names `id` ignored, because the statements left without an id would not get the ids these rows have. Every id is written, as if the plan had written it. To leave an id unwritten, keep the rows of its list in the order the export wrote them, with none before it removed; to keep the ids as they are and end this warning, remove `id` from each `defaults`.",
+};
 
 /** Emit canonical `.arch` source for a validated {@link PlanJson}. */
 function emitArch(p: PlanJson, unwritten = false): string {
@@ -114,6 +144,8 @@ function emitArch(p: PlanJson, unwritten = false): string {
   // a 3000 one with no diagnostic — the `dims auto` failure above, one layer down.
   // A default (`defaults`, RM9.995) is written only where nothing else in the document writes a
   // height: the plan then still reads as one that states heights, which is what its rows report.
+  // There the number itself is written, so a changed one takes effect; elsewhere it is left out and
+  // `unreadEdits` reports a changed one.
   if (p.storey_height !== undefined && (!p.defaults?.includes("storey_height") || !writesHeight(p)))
     L.push(`  height ${num(p.storey_height)}`);
 
@@ -186,9 +218,10 @@ function emitArch(p: PlanJson, unwritten = false): string {
 }
 
 /**
- * Does a statement the document comes back as write a height: a wall's own, an opening's `sill` or
- * its own `head`, in the root or in a component's body (placed or not, as the plan is read)? One
- * pass over the rows.
+ * Does a statement the document comes back as write a height: a wall's own, a window's `sill` or an
+ * opening's own `head`, in the root or in a component's body (placed or not, as the plan is read)?
+ * Where none does, the document's `storey_height` is written even if `defaults` names it. One pass
+ * over the rows.
  */
 function writesHeight(p: PlanJson): boolean {
   const frames: PlanBodyJson[] = [p, ...(p.components ?? []).flatMap((c) => [c.body, ...(c.variants ?? [])])];
@@ -323,7 +356,15 @@ function emitRows(
     L.push(`  fence ${idAttr(f)}${f.style ?? "picket"} { ${pts}${f.closed ? " close" : ""} }`);
   }
 
-  dimLines((p.dims ?? []).filter(own), L, before, left, placed);
+  // A `dim diameter` is written back where this frame has the circular room it names (RM9.989); any
+  // other row with the key is its two points, as before.
+  const round = new Set((p.rooms ?? []).filter((r) => own(r) && r.circle).map((r) => r.id));
+  const dimRows = (p.dims ?? []).filter(own).map((d) => {
+    if (d.diameter === undefined || round.has(d.diameter)) return d;
+    const { diameter: _d, ...points } = d;
+    return points;
+  });
+  dimLines(dimRows, L, before, left, placed);
   // Last: a keep draws nothing and reads the frame it is written in once everything stands.
   for (const k of p.keeps ?? []) L.push(`  ${keepSource(k)}`);
 }

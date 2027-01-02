@@ -451,6 +451,34 @@ describe("what does not come back is reported, never silent", () => {
     }
   });
 
+  // RM9.989. Under a `grid` that would move its polygon the room comes back a circle, which `dims auto`
+  // letters itself. The call-out names its room, so it is the same statement again and drawn once.
+  it("a `dim diameter` of a room that comes back a circle is the same call-out, drawn once", () => {
+    const room = `  room id=c circle at (3000,3000) radius 2500 label "Hall"\n`;
+    const figures = (svg: string): number => svg.split(">φ5000<").length - 1;
+    for (const head of ["", "  dims auto overall\n", "  dims auto all\n"]) {
+      const src = `plan "law" {\n  units mm\n  grid 50\n${head}${room}  dim diameter c\n}\n`;
+      const out = planToJson(src);
+      expect(out.dropped, head).toBeUndefined();
+      expect(out.json!.rooms[0]!.circle).toEqual({ x: 3000, y: 3000, radius: 2500 });
+      expect(out.json!.dims).toEqual([
+        { from: { x: 500, y: 3000 }, to: { x: 5500, y: 3000 }, offset: 0, text: "φ5000", diameter: "c" },
+      ]);
+      const conv = sourceFromJson(JSON.stringify(out.json));
+      if ("error" in conv) throw new Error("refused");
+      expect(conv.source).toContain("\n  dim diameter c\n");
+      expect([figures(compile(src).svg), figures(compile(conv.source).svg)], head).toEqual([1, 1]);
+      expect(compile(conv.source).svg, head).toBe(compile(src).svg);
+      expect(lintText(lint(conv.source)), head).toBe(lintText(lint(src)));
+      // Without the link the circle would be lettered twice under `dims auto`: the defect this pins.
+      const bare = JSON.parse(JSON.stringify(out.json));
+      delete bare.dims[0].diameter;
+      const twice = sourceFromJson(JSON.stringify(bare));
+      if ("error" in twice) throw new Error("refused");
+      expect(figures(compile(twice.source).svg), head).toBe(head === "" ? 1 : 2);
+    }
+  });
+
   // A `dim radius` and the leader `dims auto` draws for its arc are one drawing until the export.
   it("a `dim radius` that shares the leader `dims auto` draws is reported, and only then", () => {
     const figures = (svg: string): number => svg.split(">R3000<").length - 1;

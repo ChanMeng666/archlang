@@ -233,7 +233,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
       type: "array",
       items: { enum: ["storey_height"] },
       description:
-        "The fields of this document whose value the plan did not write: `storey_height` here is the default that applied, reported for a reader. On input a field named here is not written back, so it stays the default; to set it, remove its name from `defaults`.",
+        "The fields of this document whose value the plan did not write: `storey_height` here is the default that applied, reported for a reader. On input it is written back only where nothing else in the document writes a height (a wall's own `height`, a window's `sill`, an opening's own `head`), so the plan still states heights; elsewhere it is not written and stays the default. To set it, remove its name from `defaults`.",
     },
     room_count: { type: "integer", description: "Output-only: number of rooms." },
     total_area: { type: "number", description: "Output-only: total floor area in square metres." },
@@ -517,7 +517,11 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             description:
               "Wall-attached placement (alternative to x/y): walk `wall` to position `at`. An export writes it, beside `x`, `y` and the host's category in `wall`, for an opening its plan places `on <wall> at <pos>`, so the opening follows its wall, and one measured `to jamb` keeps the measured jamb when `width` changes. On input it sets the position: to move the opening, edit `at`, or remove `on` and edit `x` and `y`.",
             properties: {
-              wall: { type: "string", description: "Host wall id or category to walk." },
+              wall: {
+                type: "string",
+                description:
+                  "Host wall id or category to walk. It names the wall by its `id`: to rename a wall, change the wall's `id` and every `on.wall` that names it together.",
+              },
               at: {
                 type: "string",
                 description:
@@ -784,6 +788,11 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
             type: "boolean",
             description:
               "True on a dimension inside a reflecting `place` frame: it records the frame's reflection (the side a zero-offset call-out's number reads on). Absent otherwise. Output-only: `planFromJson` refuses `true` with E_JSON_MIRROR.",
+          },
+          diameter: {
+            type: "string",
+            description:
+              "`dim diameter <room>`: the id of the circular room this call-out measures, written where that room carries its `circle`. `from`, `to` and `text` are what it came to. On input the statement is written back where a room beside it has that id and a `circle`, and `from`, `to`, `offset` and `text` are then not read; remove `diameter` to draw them as they are. To rename the room, change its `id` and this together.",
           },
           statement: {
             type: "integer",
