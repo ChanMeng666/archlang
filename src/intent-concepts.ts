@@ -38,7 +38,7 @@ export { normalizeLabel } from "./vocabulary.js";
 
 /** Bump when the concept table or matching semantics change (pinned by a test). Never compare eval
  *  rates across a bump.
- *  2: the `dining-room` key, and Spanish and Portuguese `phrases` for the six concepts only a label
+ *  2: the `dining-room` key, `uses dining` for it and for `dining`, and Spanish and Portuguese `phrases` for the six concepts only a label
  *  reaches and for `master-bedroom`. */
 export const SYNONYMS_VERSION = 2;
 
@@ -112,10 +112,12 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = Object.freeze({
   dining: {
     labels: ["dining", "dining room", "dining area"],
     roomTypes: ["DiningRoom"],
+    uses: ["dining"],
   },
   "dining-room": {
     labels: ["dining", "dining room", "dining area"],
     roomTypes: ["DiningRoom"],
+    uses: ["dining"],
   },
   hall: {
     labels: [
@@ -175,7 +177,26 @@ export const CONCEPTS: Readonly<Record<string, Concept>> = Object.freeze({
       "suíte principal",
       "suíte master",
     ],
-    notNext: ["de", "baño", "banho", "banheiro", "aseo", "lavabo", "closet", "vestidor", "terraza", "varanda"],
+    notNext: [
+      "de",
+      "baño",
+      "cuarto de baño",
+      "banho",
+      "banheiro",
+      "casa de banho",
+      "quarto de banho",
+      "aseo",
+      "lavabo",
+      "wc",
+      "closet",
+      "vestidor",
+      "armario",
+      "roupeiro",
+      "terraza",
+      "terraço",
+      "balcón",
+      "varanda",
+    ],
     roomTypes: ["MasterRoom"],
   },
   "meeting-room": {

@@ -175,7 +175,7 @@ describe("NR.16: accents are folded in the use classifier, and only there", () =
     expect(usesOf("Ｃｏｃｉｎａ")).toEqual([]); // full-width: a compatibility form, not canonical
   });
 
-  it("the concept matcher and the other readers compare exactly, as before", () => {
+  it("a concept's English words and the other readers compare exactly, as before", () => {
     expect(synonymMatchesLabel("baño", "Bano")).toBe(false);
     expect(synonymMatchesLabel("bathroom", "Bathroom")).toBe(true);
     expect(synonymMatchesLabel("cafe", "Café")).toBe(false);
@@ -322,6 +322,7 @@ describe("NR.16: brief concepts are reached through uses", () => {
     ["kitchen", "Cocina", "Cozinha"],
     ["living-room", "Sala de estar", "Sala de estar"],
     ["tea-point", "Cocina", "Cozinha"],
+    ["dining", "Comedor", "Sala de jantar"],
   ];
   for (const [concept, es, pt] of BY_USES)
     it(`${concept}: "${es}" and "${pt}" match by uses alone, and by label not at all`, () => {
@@ -333,7 +334,6 @@ describe("NR.16: brief concepts are reached through uses", () => {
 
   /** [concept, es label, pt label]: concepts without `uses`, reached by the `room_type` uses imply. */
   const BY_TYPE: readonly (readonly [string, string, string])[] = [
-    ["dining", "Comedor", "Sala de jantar"],
     ["wc", "Aseo", "Lavabo"],
     ["main-bathroom", "Baño", "Banheiro"],
     ["wet-room", "Baño", "Casa de banho"],

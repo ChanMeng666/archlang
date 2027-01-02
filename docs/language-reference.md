@@ -2179,7 +2179,7 @@ The fallback never adds to a label that already classified: "Kitchen Store" is a
 them with `uses`; `lint --json` lists rooms left unclassified in its `coverage` block.
 
 Besides English, a small closed list of Spanish and Portuguese room words classifies, compared
-whole-word and, in this classification alone, without accents ("Baño" and "Bano" are one word):
+whole-word and without accents ("Baño" and "Bano" are one word):
 "Dormitorio", "Quarto", "Baño", "Banheiro", "Cocina", "Cozinha", "Comedor", "Sala de estar",
 "Pasillo", "Corredor", "Garaje", "Despensa", "Lavandería" and others like them; "Habitación",
 "Aseo" and "Lavabo" through an alias. A bare "Sala", "Salón", "Suíte", "Estudio", "Oficina" and

@@ -90,10 +90,20 @@ describe("M.20a: the false friends, through the table", () => {
     expect(met("Suíte principal")).toEqual(["master-bedroom"]);
   });
 
+  it("an unaccented 'Suite' is the commercial suite, as it was before the Spanish and Portuguese names", () => {
+    expect(met("Suite")).toEqual(["suite"]);
+  });
+
   /** [label, the concept it must not satisfy]. Each room is tagged `uses storage`, so only its label can answer. */
   const FRIENDS: readonly (readonly [string, string])[] = [
     ["Banheiro da suíte principal", "master-bedroom"],
     ["Suíte master - closet", "master-bedroom"],
+    ["Suíte principal - casa de banho", "master-bedroom"],
+    ["Suíte master - WC", "master-bedroom"],
+    ["Suíte principal – banheiro", "master-bedroom"],
+    ["Suíte principal–banheiro", "master-bedroom"],
+    ["Suíte principal (banheiro)", "master-bedroom"],
+    ["Suíte principal 2 - quarto de banho", "master-bedroom"],
     ["Dormitorio principal - Baño", "master-bedroom"],
     ["Quarto principal de arrumos", "master-bedroom"],
     ["Recepción de mercancías", "reception"],
@@ -171,6 +181,12 @@ describe("M.20: `dining-room` is `dining` by its other name", () => {
       for (const c of ["dining", "dining-room"]) expect(score(l, c), `${l} / ${c}`).toEqual([]);
     for (const l of ["Kitchen", "Diningroomette", "Sala"])
       expect(score(l, "dining-room"), l).toEqual(["E_INTENT_ROOM_MISSING"]);
+  });
+
+  it("a kitchen and dining room in one meets it in Spanish and Portuguese, as 'Kitchen / Dining' does", () => {
+    for (const l of ["Kitchen / Dining", "Cocina-comedor", "Cozinha / sala de jantar"])
+      for (const c of ["kitchen", "dining", "dining-room"]) expect(score(l, c), `${l} / ${c}`).toEqual([]);
+    expect(met("Comedor")).toEqual(["dining", "dining-room"]);
   });
 
   it("the two entries hold the same words", () => expect(CONCEPTS["dining-room"]).toEqual(CONCEPTS.dining));

@@ -287,7 +287,8 @@ maps common concept keys (`bathroom`, `bedroom`, `living-room`, `hall`, …) to 
 literal match — the plan's room `id` → `label` → `uses` → `room_type` — so a niche concept
 still works, it just matches by name.
 
-`dining-room` and `dining` are one concept, so a room labelled just "Dining" meets either.
+`dining-room` and `dining` are one concept, so a room labelled just "Dining" meets either, and so
+does a room that is a kitchen and a dining room in one.
 
 Label words are a convenience. A concept's English words are compared whole-word and exactly
 (an accent counts). **`uses` is the language-neutral channel**: a room's `uses`, and
@@ -303,7 +304,11 @@ Six concepts carry neither a room kind nor a `room_type` and match by label alon
 accents: a room labelled "Recepción" satisfies `reception`. The name has to come first in the
 label, or first after a `/`, `+` or `&`, so "Quarto de banho principal" is a bathroom and not the
 main bedroom. A word that can mean another room is not read: "Suíte" alone satisfies nothing, and
-neither does "Oficina", a workshop in Portuguese. A room labelled in any other language never
+neither does "Oficina", a workshop in Portuguese. "Suite" without the accent is the English word
+and still satisfies the commercial `suite`. A "de" straight after the name of an office, a
+reception or the main bedroom can lead to another room ("Recepción de mercancías" is a goods entrance), so the
+label is then not read. That also leaves out "Despacho de dirección", "Escritório de advocacia"
+and "Recepção de clientes": label such a room with the name alone. A room labelled in any other language never
 satisfies one of the six; name such a requirement with a concept that has a room kind, or label
 the room in English. With labels in another language, write `uses` on every room.
 
