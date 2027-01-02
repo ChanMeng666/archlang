@@ -2285,6 +2285,10 @@ function noteDependentPlacements(result: RepairResult, { book, world, proposals,
     const movedIds = new Set(pieces.filter((f) => moved.has(key(st.level, original(f)))).map((f) => f.id));
     let checks: ReturnType<typeof placementChecks> | undefined;
     let blockers: ReturnType<typeof finalBlockers> | undefined;
+    const faultAt = (f: RFurniture) => {
+      blockers ??= finalBlockers(st.ir, pieces, take);
+      return blockers(f);
+    };
     for (const [ord, f] of pieces.entries()) {
       const span = original(f);
       if (f.poly) {
@@ -2314,8 +2318,7 @@ function noteDependentPlacements(result: RepairResult, { book, world, proposals,
       }
       const neighbour = neighbours.get(`${st.level ?? ""}|${f.id}`);
       if (neighbour) {
-        blockers ??= finalBlockers(st.ir, pieces, take);
-        const fault = blockers(f);
+        const fault = faultAt(f);
         if (fault) {
           const reason = `${fault} — ${neighbour.blocked ?? "adjust manually"}`;
           result.unresolved.push({ ...neighbour.note, reason });
@@ -2327,7 +2330,7 @@ function noteDependentPlacements(result: RepairResult, { book, world, proposals,
       const removed = recheck.get(at);
       const kept = held.get(`${st.level ?? ""}|${f.id}`);
       // A surviving refusal explains the trial. A withdrawn one must leave only the final fault.
-      const actual = removed || kept ? (blockers ??= finalBlockers(st.ir, pieces, take))(f) : null;
+      const actual = removed || kept ? faultAt(f) : null;
       if (kept && actual) kept.reason = `${actual} — ${kept.reason}`;
       if (removed) {
         // Only affected storeys need a second reading. Populate all the occupants

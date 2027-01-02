@@ -79,7 +79,8 @@ export function finalBlockers(ir: ResolvedPlan, pieces: RFurniture[], take: Take
   return (f: RFurniture): string | null => {
     try {
       pay(1);
-      const { segs, openings, cuts, most } = (floor ??= prepare());
+      floor ??= prepare();
+      const { segs, openings, cuts, most } = floor;
       const name = (s: { wallId: string }) => {
         pay(ir.walls.length);
         return echoName(wallRef(ir.walls, s));
