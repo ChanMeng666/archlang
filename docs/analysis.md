@@ -3776,6 +3776,9 @@ usage (exit `3`: an unknown profile, or `--taste` together with `--brief`) fails
 
 A courtyard or light well can be a gap between rooms or a room drawn on the plan.
 A window or a `door glazed_sliding` facing it admits daylight even on a `partition`.
+A window or a glazed door between two rooms indoors admits none, to either room, whichever
+check asks: `lint`, a design brief, `suggest` or taste. `describe` still lists the window
+with its room. Where part of its clear width faces ground no room is drawn on, such as an undrawn court, it still does.
 A plain `door sliding` has a solid panel. The daylight check does not turn a door into
 an entrance.
 
@@ -3826,7 +3829,7 @@ ramp anchor.
 |---|---|---|---|---|
 | R3 intimacy gradient | zoning | the share of (living/dining/kitchen, bedroom) pairs where the public room is no deeper from the entrance | 0 → 1 | Alexander, *A Pattern Language*, 127 [V] |
 | R6 furniture–use match | furnishing | the share of plumbing fixtures, kitchen fittings and beds standing in a room of their use (a counter or worktop is not judged; homes only) | 0 → 1 | the fixture catalogue's zones and a bedroom's defining piece |
-| R7 daylight ratio | light | glazing (width × (head − sill); a roof window's width × length) over net floor area, per habitable room, a glazed door to the outside and a roof window over the room included; target 8 % (`generic`, `uk-` and `us-residential-advisory`), 1/7 (`cn-residential-advisory`) | 0 → the target | IRC R303.1 [S]; [GB 50096-2011 §7.1.5][gb50096-daylight] [V] for `cn` |
+| R7 daylight ratio | light | glazing (width × (head − sill); a roof window's width × length) over net floor area, per habitable room, a glazed door to the outside and a roof window over the room included, a window into another room indoors left out; target 8 % (`generic`, `uk-` and `us-residential-advisory`), 1/7 (`cn-residential-advisory`) | 0 → the target | IRC R303.1 [S]; [GB 50096-2011 §7.1.5][gb50096-daylight] [V] for `cn` |
 | R9 proportion | geometry | per habitable, bath or WC room, long ÷ short side of the minimum-area rectangle enclosing its floor (from the shape, never the bounding box; a circle reads 1) | habitable 3 → 2, bath or WC 3.5 → 2.5 | Palladio, *I Quattro Libri* I.xxi (preferred room shapes, the longest 2:1), as read in Mitrović, "Andrea Palladio's Villa Cornaro in Piombino Dese", *Nexus Network Journal* 6(2), 2004 [S]; ResPlan aspect p95 [prior] |
 | R11 kitchen–dining link | zoning | the share of kitchens with a living or dining use, or a door or opening to such a room (homes only) | 0 → 1 | Alexander 139 [V]; ResPlan 99 % [prior] |
 | R12 dwelling aspect | light | the number of compass sides that habitable rooms face through windows or glazed doors to the outside. A court counts as outside as described above. A window between two indoor rooms gives no aspect. If the rooms on either side are unclear, the window still counts. A shared pane counts once, taking the first facing in N, E, S, W order among the habitable rooms it serves. Roof windows add no side. Homes score 0 for none, 0.5 for one (0 if it is the pole side of a `site`) and 1 for two or more | — | London Plan D6, LPG C4.1 [S] |

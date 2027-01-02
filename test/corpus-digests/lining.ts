@@ -59,7 +59,8 @@ export const LINING = digestTable("LINING", [
   ["fcdc103ebc5b0a81742aa553a8787b3dbf79f7156cfb6873ab28adef1ec5d214", "examples/hexagon-pavilion.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6a32c0df). RM9.299: dishwasher, dryer, fridge redrawn (was 7852702a)
-  ["be43ad72870c47c10c985109ca25b471ea27dffef8455bbe77552feb1faa542f", "examples/hillside-villa.arch"],
+  // RM9.936 (RM-D487, was be43ad72): hillside-villa's garage is 200 mm short of two bays and says `expect`.
+  ["0a661fe0013aefb85a384dba7da718d86d5e78ee2d9e56f8d55c47973fcf5a45", "examples/hillside-villa.arch"],
 
   ["482f8a845cc6d397ae64ea2dab999e03d0e9719eccfe4146bac65f71fc1524ce", "examples/imports.arch"],
 

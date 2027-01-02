@@ -515,11 +515,13 @@ const EXAMPLE_ADDITIONS: Record<string, string[]> = {
 };
 
 describe("over the shipped examples", () => {
+  // The message too: a profile can judge one garage twice, once for width and once for depth.
   const same = (
-    a: { code?: string; file?: string; level?: number; span?: { start: number; end: number } },
+    a: { code?: string; message: string; file?: string; level?: number; span?: { start: number; end: number } },
     b: typeof a,
   ) =>
     a.code === b.code &&
+    a.message === b.message &&
     a.file === b.file &&
     a.level === b.level &&
     a.span?.start === b.span?.start &&

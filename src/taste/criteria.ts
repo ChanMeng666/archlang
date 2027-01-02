@@ -372,7 +372,8 @@ const windowEntries = (s: TasteStorey): number => s.light.windows.reduce((n, w) 
 
 /**
  * The glazing of each room (`src/analyze/storey-light.ts`), built once per storey, one unit per piece
- * and room: the windows in source order, each in every room it serves, then the glazed doors to the
+ * and room: the windows in source order, each in every room it lights (not one it looks from into another
+ * room indoors), then the glazed doors to the
  * outside and the roof windows over the room. A roof window over the edge rooms share lights each of
  * them, by an even share of its pane.
  */
@@ -383,11 +384,11 @@ function glazingByRoom(s: TasteStorey, work: Work): Map<string, Glazing[]> {
     if (list) list.push(g);
     else out.set(room, [g]);
   };
-  for (const { el, rooms } of s.light.windows) {
+  for (const { el, rooms, dark } of s.light.windows) {
     work.n += Math.max(1, rooms.length);
     const area = lattice(el.width) * (lattice(el.head) - lattice(el.sill));
     const defaults = el.sill === WINDOW_SILL && el.head === WINDOW_HEAD;
-    for (const { room } of rooms) add(room, { id: el.id, area, defaults });
+    for (const { room } of rooms) if (!dark.has(room)) add(room, { id: el.id, area, defaults });
   }
   const shares = new Map<RRoofWindow, bigint>();
   for (const { roof } of s.light.other.values())
