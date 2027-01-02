@@ -40,7 +40,7 @@ import {
 } from "../analyze.js";
 import { rectOf } from "../analyze/size-rect.js";
 import { rectInRoomBox } from "../analyze/room-kind-checks.js";
-import { wallBackedEdges } from "../fixture-backing.js";
+import { drawnAcross, wallBackedEdges } from "../fixture-backing.js";
 import { frontClearanceRect } from "../analyze/fixture-clearance.js";
 import type { Diagnostic } from "../diagnostics.js";
 import { diag } from "../diag.js";
@@ -49,7 +49,7 @@ import { costedOverlapIndex, type GridBox } from "../geometry/grid-index.js";
 import type { FurnitureAnchor, Point } from "../ast.js";
 import { canonicalFixture } from "../elements/fixture-families.js";
 import { isUnderlay, defaultFootprint, orientationMatters } from "../fixtures-catalog.js";
-import { cutPlaneLayer, frontClearanceMm, requiresWall } from "../fixtures-catalog-facts.js";
+import { cutPlaneLayer, frontClearanceMm, requiresWall, servedAtBack, wallSideOf } from "../fixtures-catalog-facts.js";
 import { doorLeaves, segmentsOfWall, type WallSegment } from "../geometry.js";
 import { arcOffset, arcPointAt, arcSteps } from "../geometry/arc.js";
 import { sectorIntersectsRect } from "../geometry/swing-overlap.js";
@@ -61,7 +61,7 @@ import { doorLandingRect } from "../geometry/door-rects.js";
 import { arcIntrusionDepth, wallIntrusionDepth } from "../geometry/wall-intrusion.js";
 import type { RColumn, RDoor, RFurniture, ROpening, RRoom } from "../ir.js";
 import { fmt2, snapToGrid } from "../num-format.js";
-import { backEdgeOfDeg } from "../algebra/d4.js";
+import { backEdgeOfDeg, oppositeSide } from "../algebra/d4.js";
 import { hasColumnBox } from "../plugin-shape.js";
 import {
   clearStrips,
@@ -78,6 +78,8 @@ import {
   curvedNear,
   frontNeedMm,
   isWc,
+  labelSaysAccessible,
+  nearerSideWall,
   roomOf,
   wcWorld,
   windowBehindHead,
@@ -176,6 +178,8 @@ export const outlined = (room: RRoom): boolean => room.poly !== undefined || roo
 /** How {@link pasteFixture} slides a position along its edge: steps of this many mm, this many each way. */
 const SLIDE_MM = 50;
 const SLIDE_STEPS = 8;
+/** Reads one wall or column is charged where a pan's two sides are measured against it. */
+const WALL_SIDE_READS = 4;
 /**
  * The most slid positions one `lint()` run measures, every room and storey together: each is a pass
  * over the storey's walls, doors and furniture. A count, never a time, charged before the pass.
@@ -502,8 +506,12 @@ function misturned(ctx: LintContext, p: FrontOf): boolean {
     const backed = orientationMatters(p.category) ? backedOf(ctx, p) : null; // a shower has no back to turn
     facts.misturned =
       backed !== null &&
-      backed[backEdgeOfDeg(p.rotate)] === null &&
-      Object.values(backed).some((wall) => wall !== null);
+      (servedAtBack(p.category) && drawnAcross(p.size, p.rotate)
+        ? Object.values(backed).some((wall) => wall !== null)
+        : backed[wallSideOf(p.category, p.rotate)] === null &&
+          (servedAtBack(p.category)
+            ? backed[backEdgeOfDeg(p.rotate)] !== null
+            : Object.values(backed).some((wall) => wall !== null)));
   }
   return facts.misturned;
 }
@@ -923,6 +931,8 @@ export type PasteFailure =
   | "no-room"
   | "grid"
   | "grid-offset"
+  /** A WC in a room labelled accessible: no clear position tried is near enough to a side wall. */
+  | "side-wall"
   | "squeeze"
   | "raises"
   | "unverified"
@@ -963,8 +973,17 @@ export function pasteFixture(
   const sizeOn = (edge: RectEdge) => (edge === "top" || edge === "bottom" ? { w: A, h: D } : { w: D, h: A });
   const printed = (edge: RectEdge) =>
     edge === "top" || edge === "bottom" ? `${fmt2(along)}x${fmt2(depth)}` : `${fmt2(depth)}x${fmt2(along)}`;
+  // A reception desk stands with its staff side at the wall: the half turn from any other piece's, which
+  // neither an anchor nor `against` derives, so its statement always writes the `rotate`.
+  const served = servedAtBack(category);
+  const turnOn = (edge: RectEdge) => rotateForBackEdge(served ? oppositeSide(edge) : edge);
   const face = (rect: BBox, edge: RectEdge) =>
     innerFaceOfRoomEdge(rect, edge, ctx.ir.walls, FIXTURE_WALL_TOL_MM, ctx.wallSegs);
+  const quote = (fr: BBox, edge: RectEdge) => {
+    const rotate = turnOn(edge);
+    const stmt = `furniture ${category} at (${fmt2(fr.x)},${fmt2(fr.y)}) size ${printed(edge)}${rotate === 0 ? "" : ` rotate ${rotate}`} in ${room.id}`;
+    return { stmt, rect: fr, rotate };
+  };
   const box = ctx.roomRects.get(room.id);
   // On the room's floor, its back on a wall (what `W_FIXTURE_FLOATING`/`_BACK_TO_ROOM` read),
   // and clear of everything else.
@@ -972,12 +991,29 @@ export function pasteFixture(
     box !== undefined &&
     rectInRoomBox(fr, box) &&
     backingWallForRoomEdge(fr, edge, ctx.ir.walls, ctx.rules.fixtureWallTolMm, ctx.wallSegs) !== null &&
-    placementClear(by, fr, category, rotateForBackEdge(edge)) &&
-    (!zone || zoneClearIn(ctx, room, fr, category, rotateForBackEdge(edge)));
+    placementClear(by, fr, category, turnOn(edge)) &&
+    (by.rules.wcAccessibleSideWallMaxMm === null || besideWall(fr, edge)) &&
+    (!zone || zoneClearIn(ctx, room, fr, category, turnOn(edge)));
+  // A WC in a room labelled accessible also keeps the side wall `W_ACCESSIBLE_WC_SIDE_WALL` asks for (RM9.952).
+  const reach = isWc(category) && labelSaysAccessible(room.label) ? ctx.rules.wcAccessibleSideWallMaxMm : null;
+  const none: PasteFailure = reach === null ? "no-room" : "side-wall";
+  const besideWall = (fr: BBox, edge: RectEdge): boolean => {
+    if (reach === null) return true;
+    // The walls and columns are read once for each side, off the same allowance as a front.
+    if (!takeFront(ctx, readSteps(WALL_SIDE_READS * (ctx.wallSegs.length + ctx.columns.length)))) return false;
+    const pan = { category, at: fr, size: fr, rotate: turnOn(edge) } as unknown as RFurniture;
+    const side = nearerSideWall(ctx, wcWorld([], ctx), pan, reach);
+    return typeof side === "string" || (side.far !== null && side.half + side.far.measured <= reach + VERTEX_EPS);
+  };
   let walled = false;
   let offGrid = false;
   // The anchored positions only a fixed piece refuses ({@link frontBlockers}, RM9.438).
   const loose: LintContext = { ...ctx, rules: { ...ctx.rules, frontBodyDepthMm: null } };
+  // In such a room a corner is too near the side wall and the middle too far: slid from the corner it can fit.
+  const corner: LintContext = {
+    ...loose,
+    rules: { ...loose.rules, wcSideClearanceMm: null, wcAccessibleSideWallMaxMm: null },
+  };
   const refused: { edge: RectEdge; fr: BBox; strip?: BBox }[] = [];
   // Slid positions, nearest first, each side in turn.
   const slides = Array.from({ length: SLIDE_STEPS }, (_, k) => [-(k + 1) * SLIDE_MM, (k + 1) * SLIDE_MM]).flat();
@@ -1003,9 +1039,9 @@ export function pasteFixture(
         // A piece the resolver derives no turn for stands at rotate 0 (back on the top edge), so
         // that turn goes unsaid; any other is written out.
         const turn =
-          (derived.length === 1 && derived[0] === edge) || (derived.length !== 1 && rotateForBackEdge(edge) === 0)
+          !served && ((derived.length === 1 && derived[0] === edge) || (derived.length !== 1 && turnOn(edge) === 0))
             ? ""
-            : ` rotate ${rotateForBackEdge(edge)}`;
+            : ` rotate ${turnOn(edge)}`;
         const f = (e: RectEdge) => (ANCHOR_BACK_EDGES[a].includes(e) ? face(rect, e) : null);
         const x =
           a === "top-left" || a === "left" || a === "bottom-left"
@@ -1023,9 +1059,10 @@ export function pasteFixture(
           return {
             stmt: `furniture ${category} in ${room.id} anchor ${a} flush size ${printed(edge)}${turn}`,
             rect: { x, y, w, h },
-            rotate: rotateForBackEdge(edge),
+            rotate: turnOn(edge),
           };
-        if (fits({ x, y, w, h }, edge, loose)) refused.push({ edge, fr: { x, y, w, h } });
+        if (fits({ x, y, w, h }, edge, reach !== null && a !== edge ? corner : loose))
+          refused.push({ edge, fr: { x, y, w, h } });
       }
     }
     // Such a position is slid along its edge, nearest first, to stand clear of that front.
@@ -1042,15 +1079,19 @@ export function pasteFixture(
         if (back === null || Math.abs(back - stands) > VERTEX_EPS) continue;
         if (!takeSlide(ctx, room, own)) return { failure: "unverified" };
         if (!fits(at, edge)) continue;
+        if (served) {
+          if (snap(at.x) !== at.x || snap(at.y) !== at.y) continue; // `against` takes no turn, and `at` snaps
+          return quote(at, edge);
+        }
         const offset = start + span / 2 - (across ? rect.x : rect.y);
         return {
           stmt: `furniture ${category} against ${room.id}.${edge} offset ${fmt2(offset)} size ${fmt2(along)}x${fmt2(depth)} in ${room.id}`,
           rect: at,
-          rotate: rotateForBackEdge(edge),
+          rotate: turnOn(edge),
         };
       }
     }
-    return { failure: !walled ? "no-wall" : placementsSpent(ctx) ? "unverified" : "no-room" };
+    return { failure: !walled ? "no-wall" : placementsSpent(ctx) ? "unverified" : none };
   }
 
   // A ring of the room's own: its `poly` (a polygon's vertices, a circle's or an arc-edged room's
@@ -1061,11 +1102,6 @@ export function pasteFixture(
   // rounded into the room, and let the checks pick.
   const onGrid = (v: number, mode: "near" | "up" | "down") =>
     mode === "near" ? snap(v) : g > 0 ? (mode === "up" ? Math.ceil(v / g) : Math.floor(v / g)) * g : v;
-  const quote = (fr: BBox, edge: RectEdge) => {
-    const rotate = rotateForBackEdge(edge);
-    const stmt = `furniture ${category} at (${fmt2(fr.x)},${fmt2(fr.y)}) size ${printed(edge)}${rotate === 0 ? "" : ` rotate ${rotate}`} in ${room.id}`;
-    return { stmt, rect: fr, rotate };
-  };
   for (let i = 0; i < ring.length; i++) {
     const p = ring[i]!;
     const q = ring[(i + 1) % ring.length]!;
@@ -1095,13 +1131,15 @@ export function pasteFixture(
     const span = horizontal ? w : h;
     if (hi - lo < span) continue;
     const back = inward > 0 ? fc : fc - (horizontal ? h : w);
-    for (const c of [mid, lo + (hi - lo) / 4, hi - (hi - lo) / 4]) {
+    // An accessible WC is tried beside the walls at the two ends too, as far from them as it may stand.
+    const sides = reach === null ? [] : [lo + reach, hi - reach];
+    for (const c of [mid, lo + (hi - lo) / 4, hi - (hi - lo) / 4, ...sides]) {
       const start = onGrid(c - span / 2, "near");
       for (const mode of ["near", inward > 0 ? "up" : "down"] as const) {
         const b = onGrid(back, mode);
         const fr = horizontal ? { x: start, y: b, w, h } : { x: b, y: start, w, h };
         if (fits(fr, edge)) return quote(fr, edge);
-        if (fits(fr, edge, loose)) refused.push({ edge, fr, strip });
+        if (fits(fr, edge, reach === null ? loose : corner)) refused.push({ edge, fr, strip });
       }
       // The same run at exact coordinates: if it fits there, the grid is what refused it.
       const exact = horizontal ? { x: c - span / 2, y: back, w, h } : { x: back, y: c - span / 2, w, h };
@@ -1111,7 +1149,7 @@ export function pasteFixture(
   // As in a rectangular room, a position only a fixed piece refuses is slid along its edge (RM9.470), but
   // only once no other word for the piece stands without it: a plan keeps the place it was offered.
   if (!slide && refused.length > 0 && !placementsSpent(ctx))
-    return { failure: offGrid ? "grid-offset" : "no-room", slidable: true };
+    return { failure: offGrid ? "grid-offset" : none, slidable: true };
   // Each position once: a face on the grid refuses one twice, a grid coarser than the step rounds two to
   // one, and the runs of neighbouring anchors overlap.
   const key = (at: BBox, edge: RectEdge) => `${edge} ${at.x} ${at.y}`;
@@ -1134,7 +1172,7 @@ export function pasteFixture(
     }
   }
   if (walled && placementsSpent(ctx)) return { failure: "unverified" };
-  return { failure: offGrid ? "grid-offset" : walled ? "no-room" : "no-wall" };
+  return { failure: offGrid ? "grid-offset" : walled ? none : "no-wall" };
 }
 
 /** Does a piece of `category` at `fr` keep the access zone of every WC in `room` clear, both ways? */

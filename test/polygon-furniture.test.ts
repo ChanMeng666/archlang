@@ -414,7 +414,7 @@ describe("polygonal furniture", () => {
       const src = plan(`furniture island polygon (0,0) (1000,0) (1000,1000) ${clause}`);
       const [d] = core.compile(src).diagnostics;
       expect(d?.span?.start).toBe(src.indexOf(clause));
-      expect(d?.message).toContain(clause.startsWith("arc") ? "straight edges" : "only label and in");
+      expect(d?.message).toContain(clause.startsWith("arc") ? "straight edges" : "only label, seating and in");
     },
   );
 

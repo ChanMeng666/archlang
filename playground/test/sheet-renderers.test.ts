@@ -9,6 +9,7 @@ import { worldFor } from "../../test/helpers/world.js";
 import { compile } from "../src/compiler.js";
 import {
   DRAWING_PENDING,
+  drawWhenLoaded,
   keepMeasuresFor,
   keepMeasuresNow,
   needsSheetRenderers,
@@ -33,6 +34,41 @@ it("recognises the plan settings that can draw a table, even against a number", 
     expect(needsSheetRenderers("50" + setting)).toBe(true);
   }
   expect(needsSheetRenderers(plan(""))).toBe(false);
+});
+
+it("draws a long text cut off until the chunk comes, and again once it has, however late", async () => {
+  const words = plan(`room id=b at (4000,0) size 900x900 label "${"Long words ".repeat(30)}"`);
+  const draw = (cut: boolean) =>
+    compile(words, { noCache: true }, undefined, undefined, keepMeasuresNow(), sheetRenderersNow(cut));
+  expect(() => draw(false)).toThrow(DRAWING_PENDING);
+  const first = draw(true);
+  expect(first.errors).toEqual([]);
+  expect(first.svg).toContain("Long words");
+  // Only that text: a drawing short of anything else still stops.
+  expect(() => compile(plan("legend"), {}, undefined, undefined, undefined, sheetRenderersNow(true))).toThrow(
+    DRAWING_PENDING,
+  );
+
+  const run = (load: Promise<unknown>, ms: number) => {
+    const calls: [boolean, boolean][] = [];
+    drawWhenLoaded(load, (cut, again) => calls.push([cut, again]), ms);
+    return calls;
+  };
+  const after = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  let arrive!: (v: unknown) => void;
+  const late = run(new Promise((resolve) => (arrive = resolve)), 1);
+  const prompt = run(Promise.resolve({}), 1000);
+  const failed = run(Promise.reject(new Error("offline")), 1000);
+  await after(30);
+  expect(late).toEqual([[true, false]]);
+  expect(prompt).toEqual([[false, false]]);
+  expect(failed).toEqual([[true, false]]);
+  arrive({});
+  await after(5);
+  expect(late).toEqual([
+    [true, false],
+    [false, true],
+  ]);
 });
 
 it("shares a single load and never caches a sheet missing a table or ground layer", async () => {
@@ -60,7 +96,10 @@ it("shares a single load and never caches a sheet missing a table or ground laye
   window on w at 600 width 200
   window on w at 1000 width 200
 }`;
-  for (const source of [notes, lawn, roofNotes, tags, chain]) {
+  // No word of it asks for the chunk: the drawing finds the text past the page's edge (RM9.950), and the page loads it then.
+  const words = plan(`room id=b at (4000,0) size 900x900 label "${"Long words ".repeat(30)}"`);
+  expect(needsSheetRenderers(words)).toBe(false);
+  for (const source of [notes, lawn, roofNotes, tags, chain, words]) {
     let thrown: unknown;
     try {
       draw(source);
@@ -69,12 +108,15 @@ it("shares a single load and never caches a sheet missing a table or ground laye
     }
     expect(thrown).toBe(DRAWING_PENDING);
   }
-  const load = keepMeasuresFor(lawn);
+  expect(keepMeasuresFor(words)).toBeUndefined();
+  const load = keepMeasuresFor(words, true);
   expect(load).toBeInstanceOf(Promise);
+  expect(keepMeasuresFor(lawn)).toBe(load);
   expect(keepMeasuresFor(notes)).toBe(load);
   expect(keepMeasuresFor(roofNotes)).toBe(load);
   await load;
   expect(keepMeasuresFor(lawn)).toBeUndefined();
+  expect(keepMeasuresFor(words, true)).toBeUndefined();
   const provisional = draw(roofNotes);
   expect(provisional.errors).toEqual([]);
   expect(provisional.svg).toContain("Check the sill");
@@ -82,7 +124,7 @@ it("shares a single load and never caches a sheet missing a table or ground laye
   const crossed = plan(
     "outdoor deck at (9000,0) size 1000x1000\noutdoor lawn at (4000,0) size 4000x3000\nfence { (4500,1000) (6500,1000) }",
   );
-  for (const source of [notes, lawn, plan("schedule rooms"), plan("legend all"), tags, chain, crossed]) {
+  for (const source of [notes, lawn, plan("schedule rooms"), plan("legend all"), tags, chain, crossed, words]) {
     const preview = draw(source);
     expect(preview.errors).toEqual([]);
     expect(preview.svg).toContain("<svg");

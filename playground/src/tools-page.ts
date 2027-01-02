@@ -6,7 +6,7 @@
  */
 import { needsSheetRenderers } from "./opening-preflight.js";
 
-/** keep-measures-core.ts's `TOOLS_KEY`, spelled again: importing it, or drawing-tools.ts, would bring the compiler,
+/** tools-core.ts's `TOOLS_KEY`, spelled again: importing it, or drawing-tools.ts, would bring the compiler,
  *  and the gallery (examples.ts imports this module) does not wait for that. */
 const TOOLS_KEY = "__archlangTools";
 
@@ -18,7 +18,7 @@ export const toolsLeft = (ms: number): number => (loading ? Math.max(0, since + 
 /** Load the chunk, once: its URL, for the worker. */
 export function loadTools(): Promise<string> {
   if (!loading) since = performance.now();
-  loading ??= import("./keep-measures-core.js").then(
+  loading ??= import("./tools-core.js").then(
     (m) => m.TOOLS_URL,
     (err: unknown) => {
       loading = undefined;

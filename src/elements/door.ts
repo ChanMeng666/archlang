@@ -9,6 +9,7 @@
  */
 
 import { onFace, openingSides } from "../analyze/connectors.js";
+import { writtenGapOf } from "../written-faces.js";
 import { pointOnRoomEdge, roomBox, roomRing } from "../analyze/rooms.js";
 import { charge } from "../analyze/ring-charge.js";
 import { translated } from "../algebra/coordinates.js";
@@ -23,7 +24,17 @@ import type { RDoor, RRoom } from "../ir.js";
 import type { Value } from "../expr.js";
 import type { DoorSwing, WallSegment } from "../geometry.js";
 import { cadTurnOf, doorLeafPen, weightWidth } from "../scene.js";
-import { add, doorLeaves, mul, normal, segmentDirAt, sub, tangentDoorLeaves, onWallReach } from "../geometry.js";
+import {
+  add,
+  distPointToWallSegment,
+  doorLeaves,
+  mul,
+  normal,
+  segmentDirAt,
+  sub,
+  tangentDoorLeaves,
+  onWallReach,
+} from "../geometry.js";
 import { settledPoint, standingPoint } from "../geometry/band.js";
 import { pointInPolygon, pointOnPolygonEdge, VERTEX_EPS } from "../geometry/polygon.js";
 import { costedOverlapIndex } from "../geometry/grid-index.js";
@@ -135,7 +146,15 @@ function swingInto(
     // On a curve use the distance to the nearest point on the ring,
     // including a rectangle's corner, as for a polygon.
     if (!pointOnPolygonEdge(at, roomRing(box), tol)) return notAdjacent();
-    const { plus, minus } = openingSides(host, at, (p, exact) => onFace(p, box, exact), true);
+    const { plus, minus } = openingSides(
+      host,
+      at,
+      (p, exact) => onFace(p, box, exact),
+      true,
+      undefined,
+      undefined,
+      metFloor(host, rooms, [room]),
+    );
     if (plus !== minus) return plus ? "in" : "out";
     if (room.poly) return notAdjacent();
   } else if (!pointOnRoomEdge(at, box, tol)) return notAdjacent();
@@ -145,6 +164,20 @@ function swingInto(
   const dot = (box.x + box.w / 2 - at.x) * n.x + (box.y + box.h / 2 - at.y) * n.y;
   if (dot === 0) return notAdjacent();
   return dot > 0 ? "in" : "out";
+}
+
+/** Floor of one of `some` of the group's `rooms` past the gap it is drawn off the host's face, where
+ * the written lengths meet (RM9.945). Absent on a plan in millimetres. */
+function metFloor(host: WallSegment, rooms: readonly RRoom[], some: readonly RRoom[]) {
+  const gapOf = writtenGapOf(rooms);
+  if (!gapOf) return undefined;
+  return (at: (gap: number) => Point): boolean => {
+    charge(some.length);
+    return some.some((r) => {
+      const gap = r._unplaced ? undefined : gapOf(r, host);
+      return gap !== undefined && onFace(at(gap), roomBox(r), true, charge);
+    });
+  };
 }
 
 // Resolution finishes the group's rooms before its doors. Share one index
@@ -196,6 +229,9 @@ function floorSides(
       return floor(p);
     },
     true,
+    undefined,
+    undefined,
+    metFloor(host, rooms, rooms),
   );
   return plus ? (minus ? "both" : "in") : minus ? "out" : "none";
 }
@@ -784,6 +820,13 @@ export const door: ElementDef = {
       hinge,
       swing,
       host,
+      ...(!lead &&
+      n.wall !== undefined &&
+      n.wall !== "partition" &&
+      host &&
+      distPointToWallSegment(at, host) > onWallReach(host.thickness)
+        ? { _hostNamed: true as const }
+        : {}),
       ...heads,
       span: n.span,
       ...(flipText ? { _flipHingeText: flipText } : {}),

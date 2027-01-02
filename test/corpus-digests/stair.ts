@@ -327,11 +327,13 @@ export const STAIR = digestTable("STAIR", [
   ["a6025aba6b8cf060f7c158ce15369c3a46f112cf5ff1ff70ab3b12aa812a64a2", "test/fixtures/storeys-eaves-overflow.arch"],
 
   // RM9.2, see test/byte-identity-baseline.ts; was 3d10dfea. D27: this plan's stair stands in no wall, so `bounds()` reaching its break line widens the drawing 156 mm. Only the SVG, the Scene and the overlay moved: with the old ones put back the old digest returns.; was 3d10dfea. D27, the digest every law on `main` pins: this plan's stair stands in no wall, so `bounds()` reaching its break line widens the drawing 156 mm. No `sheet text` moved it: the form's rows stay as measured.
-  ["5febcfb91b9a3e7bc23705df313a0ac218fb64f35aae5a19b607b313ddca79fb", "test/fixtures/zones-levels.arch"],
+  // RM9.952 (was 5febcfb9): `W_BOUNDARY_NO_WALL` first hint only.
+  ["a0d8c15d654f2475bb85fd0cf89f416c25123eb094033c53877cf8b537b630ce", "test/fixtures/zones-levels.arch"],
 
   // net room stamps and basis note (was ee9f057b)
-  // RM9.909 (was 644b6767). W_BOUNDARY_NO_WALL measures to faces and picks the longer side of two doors.
-  ["3bb8f15960e0b934b0ac91d12c1d444062b8af10fae8b72051a066b286480b23", "test/fixtures/zones-wings.arch"],
+  // RM9.952 (was 644b6767): `W_BOUNDARY_NO_WALL` first hint only.
+  // RM9.909 (was 451137c5). W_BOUNDARY_NO_WALL measures to the wall faces.
+  ["f5e15258fc1374b7a74da0a36fbc68aa25a43f928a97474ad8e7cdb22de5b58e", "test/fixtures/zones-wings.arch"],
 
   // RM9.551: lint hints name a change that was tried (was a2f304e2); RM9.299: fridge redrawn (was 21acf53f). net room stamps and basis note (was f4434d35); AF9 (was edc62a57): under `accessibility-advisory` (a 450 mm landing) `W_DOORWAY_BLOCKED` gains a maybe-incorrect move of the door; SVG, describe(), the diagnostics, the default lint() and the steps are unchanged, and with that fix taken out the old digest returns; CV11-examples (was 61565f38): example source edited (hob landings added)
   ["1ca9cf0446ace1aed8382710b873ae988e806abd546afc0ab3fcbe7821ddb871", "test/walls-from-rooms/relational.arch"],
@@ -368,14 +370,16 @@ export const STAIR = digestTable("STAIR", [
 
   // RM9.552: door hints offer only what fits (was 661c63e7). net room stamps and basis note (was 9a461091); `centreline_at`, see test/byte-identity-baseline.ts; `W_SWING_OBSTRUCTED`'s hints name no `<wall>` on a derived wall (#401 residue): both lints' text alone, same steps
   // RM9.718 (was adc92e08). W_HABITABLE_NO_WINDOW hint only.
-  ["1ee601aacd1778388c0e3a2aedc4fc250f62a5d24087e0a998938f1d555f6402", "inline:door-positions"],
+  // RM9.952 (was 1ee601aa): `W_OPENING_OVERLAP` also points at the other opening.
+  ["85d0926df43367fa78cad3e1dc2c509c59ac4821a36c0ac78c3203d60249cfaa", "inline:door-positions"],
 
   // refused as it was, in the same steps: `E_UNKNOWN_REF` and `E_DATUM_UNPLACED` now name the room the line wrote, not `.top` (#401 residue); AF2 (was b699986d): `E_LAYOUT_REF` on room e is spanned on its unknown id `nowhere`, not the statement, and the search for a near room id charges 8 steps (1027 -> 1035); SVG, lint() and every other diagnostic are unchanged, and main's span and steps put back give b699986d; AF9 (was 49ed81b6): `E_OPENING_DATUM` on d4 (no position) and d5 (`at 800`, no datum) gains a has-placeholders fix and `E_OPENING_NIB` on d7 a maybe-incorrect move to `at 600 from start`, in `compile().diagnostics` and `describe().diagnostics`, and the refusal paths' search charges 49 steps (1035 -> 1084); SVG, lint(), every message and hint are unchanged, and with those fixes taken out and main's steps put back the old digest returns
   // RM9.657 (was b5fc44cd): d5's bare offset gets two checked ends in compile and describe.
   // 1084 -> 1114 steps (+30): 8 for advice, 1 to evaluate 800, 9 to find the host
   // (2 walls + 6 points + 1), then 6 per end to check its junctions (5 segments + 1).
   // Restoring only d5's diagnostic and the step count restores the previous digest.
-  ["fbf8f5d27cca4bb8a721998e474716d5ca8a8481ed0e3bf81d795ccd10a06a43", "inline:door-refusals"],
+  // RM9.952 (was fbf8f5d2): evaluation steps only, 1114 -> 1170 (the search for a near name).
+  ["22b9701a1d2c4370ea0fa678f343ab56eec2ac5e0a04b11e5098c2c454079e77", "inline:door-refusals"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 8c1b7324). RM9.510: no wall moves; the Scene marks an end that keeps its cap (was 3e3d6741); RM1.5b: a printed negative half rounds away from zero (was d1d2a4a8); RM9.528: what lights a room, stair arrivals and slides that fit (was 4b59a1cf). net room stamps and basis note (was e6def61a); SR7.74b (was 082c0a3b): the label placer moves the lawn's label off the 9301 chain's line, so the drawing (SVG, Scene, overlay) and lint() (one W_ANNOTATION_OVERLAP report fewer) move; describe(), the diagnostics and the steps are unchanged, and with the base build's drawing and lint() put back the old digest returns; SR7.74: lint() also reads a `dims auto` chain's dimension line (W_ANNOTATION_OVERLAP); SVG and describe() unchanged (was 09bc7adf); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6a28a319); SR7.1+SR7.38 (was b07b9ac3; chains off the ground; thickness figure outside); SR7.37 (was 3a10016b; tag fill and label mask); RM1.3a, see test/byte-identity-baseline.ts; RM1.3b overlay, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; RM9.6 CV14: W_STAIR_NO_VOID reports this plan (was 9d996ce4)
   ["5745cb653d149e9a25f19ced1b49e1d66e6493232a9e1592d5263c420f8091f9", "inline:every-table"],

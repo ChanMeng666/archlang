@@ -1,17 +1,18 @@
 // One process hands a draft over. A second, with no history, measures it again and makes the next edit.
 // Run with node handoff.mjs. The package goes through a pipe. Nothing is written.
 import { spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual as same } from "node:util";
 import { describe } from "@chanmeng666/archlang";
+import { digest } from "./digest.mjs";
 import { openGrant } from "./grant.mjs";
 import { candidate, check, request, startingPlan } from "./shared-wall.mjs";
 
+export { digest };
+
 const FORMAT = "editor-host-handoff/1";
 const MAX_TRIES = 23;
-export const digest = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
 // What neither process looks at. A package that claims less is refused.
 export const UNCHECKED = Object.freeze([

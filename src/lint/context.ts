@@ -9,6 +9,7 @@
  * inside them.
  */
 
+import { withStools } from "../seating-stools.js";
 import { ownedSpan } from "../diagnostic-owner.js";
 import { prefixedElements } from "../ir/side-tables.js";
 import { type D4, D4_IDENTITY, fromSpelling } from "../algebra/d4.js";
@@ -17,6 +18,7 @@ import type { AccessConnector, AccessGraph, MainEntranceFact, RoomBox } from "..
 import { continuingFrom, type PerimeterSegment } from "../analyze/edge-cover.js";
 import { openRunsRead } from "../analyze/demolished-runs.js";
 import { roomBox } from "../analyze.js";
+import { drawnRoomBox } from "../analyze/rooms.js";
 import { buildDoorAccessGraph } from "../analyze/access-graph.js";
 import { storeyGroundOf } from "../analyze/ground-walk.js";
 import { roomUses } from "../analyze/room-uses.js";
@@ -47,6 +49,7 @@ import type { DwellingReading } from "../analyze/dwelling.js";
 import type { EnclosureBudgetCap, LintFamily, LintSkipReason } from "./coverage.js";
 import type { PlanSteps, StepStop } from "./plan-steps.js";
 import { makeNaming, type NameableRoom, type Naming, nameableOf } from "../naming.js";
+import type { LawnAsker } from "./lawn-ground.js";
 import type { LintRuleset } from "./ruleset.js";
 import type { PassingClimb } from "./passing-climbs.js";
 import type { ShaftNeighbours } from "./shaft-neighbours.js";
@@ -134,11 +137,12 @@ export interface BuildingContext {
   datumLevelMissing?: number;
   /**
    * Does a lawn at `p` on THIS storey hang in the air: over no lower storey's drawn footprint (`onFootprint`), so no
-   * roof garden (RM9.36)? `spend` is asked for each storey's work before it is read; a refusal answers `false`.
+   * roof garden (RM9.36), or over flat roofs all written lower than it, and then `lawn.drop` is told by how much (RM9.947, `./lawn-ground.ts`)?
+   * `spend` is asked for each storey's work before it is read; a refusal answers `false`.
    * Absent where a lawn is the ground: the lowest storey, a storey numbered 0 or below (the garden over a
    * basement), a single-storey plan.
    */
-  lawnInAir?: (p: Point, spend: (n: number) => boolean) => boolean;
+  lawnInAir?: (p: Point, spend: (n: number) => boolean, lawn?: LawnAsker) => boolean;
   /**
    * For each vertical run id on THIS storey, the same-id run on the neighbouring stops of its
    * shaft: the nearest storey below and the nearest above that draw it (plan-soundness PS2.11e,
@@ -268,6 +272,7 @@ export interface LintContext {
   doors: RDoor[];
   windows: RWindow[];
   openings: ROpening[];
+  /** Every piece, then each stool an island's `seating` places (`src/seating-stools.ts`), which carries `_seat`. */
   furniture: RFurniture[];
   /** Every column on this storey, in source order. One a plugin draws may have no `size`
    *  (`hasColumnBox`): a rule that measures columns passes it over and files `unsized-column`. */
@@ -291,6 +296,8 @@ export interface LintContext {
   openRunsStop?: StepStop;
   /** Per-room extent: bbox, plus the floor ring for a `room polygon`. */
   roomRects: Map<string, RoomBox>;
+  /** The same rooms as drawn, for what two of them share (`drawnRoomBox`). Most often the same map. */
+  drawnRects: Map<string, RoomBox>;
   /** Every wall segment, hoisted once (several rules scan them per room/fixture). */
   wallSegs: PerimeterSegment[];
   wallOpenings: Array<{ at: { x: number; y: number }; width: number }>;
@@ -518,7 +525,7 @@ export function buildLintContext(
   const doors = ir.elements.filter((e): e is RDoor => e.kind === "door");
   const windows = ir.elements.filter((e): e is RWindow => e.kind === "window");
   const openings = ir.elements.filter((e): e is ROpening => e.kind === "opening");
-  const furniture = ir.elements.filter((e): e is RFurniture => e.kind === "furniture");
+  const furniture = withStools(ir.elements.filter((e): e is RFurniture => e.kind === "furniture"));
   const columns = ir.elements.filter((e): e is RColumn => e.kind === "column");
   let accessMemo: AccessGraph | null = null;
   let waysMemo: {
@@ -544,6 +551,9 @@ export function buildLintContext(
     return namingMemo;
   };
   const roomRects = new Map<string, RoomBox>(rooms.map((r) => [r.id, roomBox(r)]));
+  const drawnRects = rooms.some((r) => r._contact)
+    ? new Map<string, RoomBox>(rooms.map((r) => [r.id, drawnRoomBox(r)]))
+    : roomRects;
   const { runs: openRuns, stop: openRunsStop } = openRunsRead(ir, rules.tolMm);
   const access = (): AccessGraph =>
     (accessMemo ??= buildDoorAccessGraph(rooms, doors, rules.tolMm, undefined, openings, openRuns, storeyGroundOf(ir)));
@@ -591,6 +601,7 @@ export function buildLintContext(
     openRuns,
     ...(openRunsStop ? { openRunsStop } : {}),
     roomRects,
+    drawnRects,
     wallSegs: ir.walls.flatMap((w) =>
       segmentsOfWall(w).map((s, i, segs) => {
         if (isOpenBoundary(w)) return { ...s, openRun: true };

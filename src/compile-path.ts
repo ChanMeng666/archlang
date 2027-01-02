@@ -36,7 +36,7 @@
  * Annotations, table rendering and outdoor ordering travel alongside the measures. The page and worker supply all three.
  * The embed loads them for tables and outdoor layers. The library passes them synchronously.
  * A read-only embed shows diagnostic messages and the error card, never edits. The main page
- * passes EDIT_ADVICE from the keep-measures entry for the verified suggestions an editor needs.
+ * passes EDIT_ADVICE (`src/edit-advice-path.ts`) for the verified suggestions an editor needs.
  *
  * What only a plan with a `roof` runs is reached from here, but the playground swaps the built file that holds it for
  * forwarders and loads it with the opening reader (`src/elements/roof-body.ts`, `openingFiles` in

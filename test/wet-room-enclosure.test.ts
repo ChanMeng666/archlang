@@ -252,6 +252,64 @@ suite("a partition short of a shared edge's end wall", () => {
     }
   });
 
+  function innerReturn(x: number, thickness: number, reverse: boolean) {
+    const points = ["(0,4000)", `(${x},4000)`, `(${x},5000)`];
+    if (reverse) points.reverse();
+    return `wall exterior thickness 200 { (0,0) (6000,0) (6000,7000) (0,7000) close }
+      wall partition thickness ${thickness} { ${points.join(" ")} }
+      room id=a at (0,0) size 6000x4000 uses office
+      room id=b at (0,4000) size 6000x3000 uses bath`;
+  }
+
+  it.each(transforms)("measures the face of a turn inside the shared run under %s", (transform) => {
+    for (const reverse of [false, true]) {
+      // The opposite face is at 5900. The turn adds half the partition thickness.
+      for (const [x, thickness, width] of [
+        [4900, 400, 800],
+        [4990, 100, 860],
+        [4900, 100, 950],
+      ] as const) {
+        const src = placed(innerReturn(x, thickness, reverse), transform);
+        const ds = warnings(src, width - 1);
+        expect(ds.map((d) => d.code).sort()).toEqual(["W_BOUNDARY_NO_WALL", "W_ROOM_NOT_ENCLOSED"]);
+        for (const d of ds) expect(d.message).toContain(`${width} mm`);
+        expect(warnings(src, width)).toEqual([]);
+      }
+    }
+  });
+
+  it("reports the exposed faces and draws from the corner to the opposite centreline", () => {
+    expect(warnings(plan(innerReturn(4900, 400, false))).map((d) => d.code)).toEqual(["W_ROOM_NOT_ENCLOSED"]);
+    for (const reverse of [false, true]) {
+      const src = plan(innerReturn(4900, 100, reverse));
+      const gap = warnings(src).find((d) => d.code === "W_BOUNDARY_NO_WALL")!;
+      expect(gap.message).toContain("open for 950 mm (y 4000, x 4950–5900)");
+      const stmt = gap.hints![0]!.split("`")[1]!;
+      expect(stmt).toBe("wall partition thickness 100 { (4900,4000) (6000,4000) }");
+      expect(warnings(src.replace("room id=a", stmt + "\nroom id=a"), 0)).toEqual([]);
+    }
+  });
+
+  it("distinguishes a touching cap from a crossing on an offset 45-degree edge", () => {
+    for (const reverse of [false, true]) {
+      const source = (points: string[]) =>
+        plan(`wall partition thickness 100 { ${(reverse ? points.reverse() : points).join(" ")} }
+        room id=a polygon (1000,0) (2200,1200) (6000,1200) (6000,0) uses office
+        room id=b polygon (1000,0) (1000,4000) (2200,4000) (2200,1200) uses office`);
+      const cap = warnings(source(["(1100,1100)", "(1600,600)"]));
+      expect(cap.map((d) => d.code)).toEqual(["W_BOUNDARY_NO_WALL"]);
+      expect(cap[0]!.message).toContain("have no wall between them: they meet along 1697 mm");
+      // A crossing leaves 600 × sqrt(2) - 50 on each side, with or without the vertex.
+      for (const middle of [[], ["(1600,600)"]]) {
+        const crossing = source(["(1100,1100)", ...middle, "(2100,100)"]);
+        expect(warnings(crossing)).toEqual([]);
+        const ds = warnings(crossing, 798);
+        expect(ds.map((d) => d.code)).toEqual(["W_BOUNDARY_NO_WALL"]);
+        expect(ds[0]!.message).toContain("open for 799 mm");
+      }
+    }
+  });
+
   function corner(thickness: number, end: number, reverse: boolean, extra = false) {
     const run = (points: string) => (reverse ? points.split(" ").reverse().join(" ") : points);
     const shell = "(0,0) (8000,0) (8000,4000) (4000,4000) (4000,7000) (0,7000)";
