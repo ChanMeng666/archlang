@@ -33,7 +33,7 @@ export const NEAR_WORK = 1_000_000;
 /**
  * Whether a point is within the classification's reach of a band edge of one of `some`, by the edges' boxes:
  * yes wherever the classification would ask one of them about an edge whose midpoint it is. The cell is the
- * classification's own, from the boxes of `all` the walls, so the index holds no cell that one does not: a
+ * classification's own, from the boxes of `all` the walls, so this index is no finer than that one: a
  * cell from the boxes of `some` alone can be thousands of times finer.
  *
  * Counted before it is done, in the joinery's units (`chargeDraw`), and at most {@link NEAR_WORK}: past that

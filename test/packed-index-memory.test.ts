@@ -2,10 +2,15 @@
  * What the wall joinery's indices hold at their largest (card RM9.1065): counted, in cells, entries and
  * readers, never in bytes or time. The numbers are read off the indices `compile()`'s own drawing makes.
  */
+import { readFileSync } from "node:fs";
 import { afterEach, describe as suite, expect, it, vi } from "vitest";
 import { meterDraw } from "../src/draw-meter.js";
 import { type GridBox, GridIndex } from "../src/geometry/grid-index.js";
+import { type EdgeLoop, loopBBox } from "../src/geometry/band.js";
+import { bandBBox, type JoineryCut, type JoineryWall } from "../src/geometry/joinery.js";
+import { type Classified, classify } from "../src/geometry/joinery-classify.js";
 import { PackedCells } from "../src/geometry/packed-cells.js";
+import { compile } from "../src/index.js";
 import { parse } from "../src/parser.js";
 import { BUILTIN_REGISTRY, BUILTIN_RUNTIME } from "../src/registry.js";
 import { resolveAll } from "../src/resolve-full.js";
@@ -118,6 +123,77 @@ suite("the joinery's indices hold numbers, and only the cells they ask about (ca
   });
 });
 
+/** Every {@link PackedCells} that was asked for a cell while `run` ran. */
+function askedDuring(run: () => void): PackedCells[] {
+  const met = new Set<PackedCells>();
+  const ask = PackedCells.prototype.ask;
+  vi.spyOn(PackedCells.prototype, "ask").mockImplementation(function (this: PackedCells, cx, cy) {
+    met.add(this);
+    ask.call(this, cx, cy);
+  });
+  run();
+  return [...met];
+}
+
+suite("the classification asks for every cell it reads (card RM9.1065)", () => {
+  const ring = (x0: number, y0: number, x1: number, y1: number): EdgeLoop => {
+    const p = [
+      { x: x0, y: y0 },
+      { x: x1, y: y0 },
+      { x: x1, y: y1 },
+      { x: x0, y: y1 },
+    ];
+    return p.map((a, i) => ({ t: "line", a, b: p[(i + 1) % 4]! }));
+  };
+  const cut = (index: number, ...at: [number, number, number, number]): JoineryCut => {
+    const loop = ring(...at);
+    return { index, loop, bbox: loopBBox(loop) };
+  };
+
+  it("a probe that lands in the cut cell beside its midpoint's", () => {
+    const loops = [ring(0, -1000, 1000, 1000)];
+    const wall: JoineryWall = { index: 0, id: "w", thickness: 100, group: "g", loops, bbox: bandBBox(loops) };
+    // Three 100 mm cuts and the one beside the midpoint: the cells are 100 mm. That one ends 0.01 mm short
+    // of the cell line, so the next cell, which the midpoint is in, does not hold it.
+    const far = [0, 1, 2].map((k) => cut(k + 1, 300 + 200 * k, 500, 400 + 200 * k, 600));
+    const sides = [
+      { beside: cut(0, 120, 20, 199.99, 80), from: { x: 200, y: 30 }, to: { x: 200, y: 70 } },
+      { beside: cut(0, 20, 120, 80, 199.99), from: { x: 30, y: 200 }, to: { x: 70, y: 200 } },
+    ];
+    for (const { beside, from, to } of sides) {
+      const mid = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
+      let read: Classified[] = [];
+      const cells = askedDuring(() => {
+        read = classify([{ rep: { t: "line", a: from, b: to }, mid }], [wall], [beside, ...far], undefined, undefined);
+      });
+      // In the opening on one side, in the wall on the other.
+      expect([read[0]!.plus, read[0]!.minus].filter((o) => o === null)).toHaveLength(1);
+      expect(cells).toHaveLength(2);
+      expect(cells.map((c) => c.missed)).toEqual([false, false]);
+    }
+  });
+
+  it("no cell is read that was not asked for, over a few examples and hostile plans", () => {
+    let indices = 0;
+    for (const file of ["courtyard-house", "bungalow", "garden-house", "hillside-villa", "aquarium", "library"]) {
+      const src = readFileSync(new URL(`../examples/${file}.arch`, import.meta.url), "utf8");
+      const cells = askedDuring(() => {
+        compile(src, { noCache: true });
+      });
+      expect(cells.filter((c) => c.missed)).toEqual([]);
+      indices += cells.length;
+      vi.restoreAllMocks();
+    }
+    for (const src of [kinks(5, 3, 300), wideCuts(5)]) {
+      const cells = askedDuring(() => draw(src));
+      expect(cells.filter((c) => c.missed)).toEqual([]);
+      indices += cells.length;
+      vi.restoreAllMocks();
+    }
+    expect(indices).toBeGreaterThan(12);
+  });
+});
+
 suite("a packed index answers what the maps do", () => {
   /** A deterministic stream in [0, 1). */
   const stream = (seed: number) => (): number => {
@@ -148,9 +224,7 @@ suite("a packed index answers what the maps do", () => {
       (i) => items.push(i),
       (n) => pay.push(n),
     );
-    const buckets: number[][] = [];
-    index.forEachBucket(q, (b) => buckets.push([...b]));
-    return { pay, items, buckets, range: index.rangeCells(q), fallback: index.takesFallback(q) };
+    return { pay, items, range: index.rangeCells(q), fallback: index.takesFallback(q) };
   };
 
   it("for every query: the same buckets, order, fallback and reads told to `pay`", () => {
@@ -174,6 +248,8 @@ suite("a packed index answers what the maps do", () => {
         // The later entries, each bucket backwards.
         if (was.fallback) continue;
         const after = Math.floor(boxes.length / 2);
+        const buckets: number[][] = [];
+        maps.forEachBucket(q, (b) => buckets.push([...b]));
         const later: number[] = [];
         let told = 0;
         packed.forEachLater(
@@ -182,9 +258,9 @@ suite("a packed index answers what the maps do", () => {
           (i) => later.push(i),
           () => told++,
         );
-        const back = was.buckets.map((b) => b.filter((i) => i > after).reverse());
+        const back = buckets.map((b) => b.filter((i) => i > after).reverse());
         expect(later).toEqual(back.flat());
-        expect(told).toBe(was.buckets.reduce((n, b) => n + Math.min(b.length, b.filter((i) => i > after).length + 1), 0));
+        expect(told).toBe(buckets.reduce((n, b) => n + Math.min(b.length, b.filter((i) => i > after).length + 1), 0));
       }
       // An insert after a question is met by the next one.
       maps.insert(box(0, 0, 25, 25), 999);
@@ -214,5 +290,28 @@ suite("a packed index answers what the maps do", () => {
     expect(met).toBeGreaterThan(200);
     expect(cells.size).toBeLessThanOrEqual(300);
     expect(heldBy(packed).entries).toBeLessThan(heldBy(maps).entries / 10);
+    expect(cells.missed).toBe(false);
+  });
+
+  it("a question about a cell nobody asked for is answered in full, and says so", () => {
+    const at = (x: number, y: number): GridBox => box(x, y, 0, 0);
+    for (const q of [at(25, 5), box(5, 5, 20, 0), box(5, 5, 0, 20)]) {
+      const cells = new PackedCells();
+      const packed = new GridIndex<number>(10, undefined, cells);
+      cells.ask(0, 0);
+      packed.insert(box(0, 0, 29, 29), 7);
+      expect(packed.queryBox(at(5, 5))).toEqual([7]);
+      expect([cells.held, cells.missed]).toEqual([1, false]);
+      expect(packed.queryBox(q)).toEqual([7]);
+      expect([cells.held, cells.missed]).toEqual([9, true]);
+      cells.ask(0, 0);
+      expect(packed.queryBox(at(15, 15))).toEqual([7]);
+    }
+  });
+
+  it("has no bucket lists to hand over, and says so rather than handing over none", () => {
+    const packed = new GridIndex<number>(10, undefined, new PackedCells());
+    packed.insert(box(0, 0, 5, 5), 0);
+    expect(() => packed.forEachBucket(box(0, 0, 5, 5), () => {})).toThrow("no bucket lists");
   });
 });

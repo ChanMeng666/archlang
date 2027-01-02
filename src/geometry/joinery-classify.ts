@@ -377,18 +377,17 @@ export function classify(
   // a winding walk. Coarsening it to `spanCell` was measured and is 50% slower overall.
   const wallCells = new PackedCells();
   const wallIndex = new GridIndex<number>(pointCell(edgeBoxes), undefined, wallCells);
-  // An edge is bucketed into every cell its box occupies, and the median box sets the cell, so one long
-  // edge among short ones can fill thousands. Its place is charged by its cells, one unit each, with the
-  // {@link GROUP_WORK} charged above as the floor that already prices an ordinary edge's few: before any
-  // cell is filled (card RM9.128).
+  // An edge counts in every cell its box occupies, and the median box sets the cell, so one long edge among
+  // short ones can occupy thousands. Its place is charged by those cells, held or not (only the cells asked
+  // for below are), one unit each, with the {@link GROUP_WORK} charged above as the floor that already
+  // prices an ordinary edge's few: before any cell is filled (card RM9.128).
   let cells = 0;
   for (const b of edgeBoxes) cells += Math.max(cellsSpanned(b, wallIndex.cellSize) - GROUP_WORK, 0);
   chargeDraw(0, cells);
   const cutCellsHeld = new PackedCells();
   const cutIndex = new GridIndex<JoineryCut>(pointCell(cuts.map((c) => c.bbox)), undefined, cutCellsHeld);
-  // A cut is bucketed into every cell its box fills too, and the median cut sets the cell: a wide
-  // opening among many narrow ones can fill thousands (900 of them 14 million, 0.7 s and 700 MB of
-  // cells, measured). Charged as an edge's place is, one unit a cell past a floor, before any cell is
+  // A cut counts in every cell its box occupies too, and the median cut sets the cell: a wide opening
+  // among many narrow ones can occupy thousands (900 of them 14 million). Charged as an edge's place is, one unit a cell past a floor, before any cell is
   // filled. The floor is {@link GROUP_WORK} for each edge of the cut's loop, which is what reading
   // those edges as groups is charged below: it prices an ordinary cut's few cells, and no cut of the
   // corpus fills more than 70, so no plan of it counts more than it did. A cut too large to bucket is
@@ -402,7 +401,8 @@ export function classify(
   for (let gi = 0; gi < groups.length; gi++) chargeDraw(0, GROUP_WORK);
   // The groups are known, so the indices hold only the cells they ask about (card RM9.1065): the walls' at
   // the midpoint; the cuts' there and at both probes, which lie within the offset's ceiling of it. Where a
-  // cut cell is no wider than that, the cells would be many: every cell the cuts fill is held instead.
+  // cut cell is no wider than that, the cells would be many: every cell the cuts fill is held instead. A question
+  // about a cell not listed here is answered in full all the same, and shows in `PackedCells.missed`.
   const size = wallIndex.cellSize;
   const cutSize = cutIndex.cellSize;
   // Twice the ceiling {@link capOf} gives, and the rounding of the sum anywhere in the plan.

@@ -286,24 +286,16 @@ export class GridIndex<T> {
    * order, then the overflow list when it holds any item, each handed whole, so a caller under a
    * counted budget pays for a bucket's entries before it reads them without a charge per entry. The
    * items, read bucket by bucket, are exactly `forEach`'s, in its order. `pay` is told what `forEach`
-   * tells it on the fallback, and nothing otherwise.
+   * tells it on the fallback, and nothing otherwise. A packed index has no such lists to hand over: its
+   * callers use {@link forEachLater}.
    */
   forEachBucket(box: GridBox, visit: (bucket: readonly T[]) => void, pay?: (reads: number) => void): void {
+    if (this.packed) throw new Error("a packed index has no bucket lists");
     const x0 = this.idx(box.minX);
     const x1 = this.idx(box.maxX);
     const y0 = this.idx(box.minY);
     const y1 = this.idx(box.maxY);
-    if (this.packed) {
-      const { items } = this;
-      this.packed.each(
-        x0,
-        x1,
-        y0,
-        y1,
-        (ids, from, to) => visit(Array.from(ids.subarray(from, to), (i) => items[i]!)),
-        this.sparse(x0, x1, y0, y1) ? pay : undefined,
-      );
-    } else if (this.sparse(x0, x1, y0, y1)) {
+    if (this.sparse(x0, x1, y0, y1)) {
       for (const b of this.populated(x0, x1, y0, y1, pay)) visit(b);
     } else if (y0 <= y1) {
       // A range inverted on one axis holds no cell ({@link rangeCells} counts 0): walk no column of it.
