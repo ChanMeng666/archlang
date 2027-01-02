@@ -173,7 +173,7 @@ describe("spec.llm.md is in sync with the token source + examples", () => {
     // `context --section cli` and `archlang://capabilities` (pinned below), freeing room for BW15.
     // RM9.447 (29,998 → 29,252) cut repeats and longer wordings, and the embedded example's opening
     // comment, freeing room for the entrance steps' height facts and 3D treads (RM9.432).
-    // TR64 (29,959 → 29,349) cut repeats and longer wordings again, for the two forms queued behind the cap;
+    // TR64 (29,959 → 29,356) cut repeats and longer wordings again, for the two forms queued behind the cap;
     // the test above pins the sentence each fact was left in.
     //
     // The cap is asserted on the in-memory render, in UTF-16 code units, so neither a CRLF

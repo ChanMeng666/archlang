@@ -1109,7 +1109,7 @@ Author in stages: \`validate --stage ${AUTHORING_STAGES.slice(1, -1).join("|")}\
 **Fix topology from facts, not guesses.** \`arch repair\` never adds a door or
 window. On \`W_ROOM_UNREACHABLE\`, \`W_NO_ENTRANCE\`,
 \`W_BEDROOM_NO_WINDOW\` or \`W_BATH_VIA_BEDROOM\`, \`arch suggest\` (or the MCP tool)
-proposes openings to paste, with reasons. If none fits, read
+proposes openings, ready to paste, with reasons. If none fits, read
 \`describe --json\` (\`access.rooms[].reachable\`, room \`bbox\`/\`adjacent\`, building extent =
 min/max of room boxes) and write the opening yourself (an exterior entrance into a cut-off living
 space beats routing a bath through a bedroom), then \`repair\` again. Full recipe: the
