@@ -9,10 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- A plan that draws only the lot line of its `site { boundary … }` or its positioning `axes` no
-  longer says there is "nothing to draw" (`W_EMPTY_PLAN`). Of several storeys, an empty one is reported
-  unless its page draws the lot line or the axes. A `boundary` that is refused now gives its own error alone.
-  The other fields of a `site` draw nothing, so a plan with only those is still reported.
+- A plan that draws only the lot line of its `site { boundary … }` or its positioning `axes` is no
+  longer reported as empty (`W_EMPTY_PLAN`). Of several storeys, an empty one is reported
+  unless its page draws the lot line or the axes. On a single-storey plan, a `boundary` that is refused now
+  gives its own error alone. The other fields of a `site` draw nothing, so a plan with only those is still reported.
+- `W_EMPTY_PLAN` no longer says "nothing to draw". A plan with only a shown `route` or `notes` does draw them, and is
+  still reported. The message now says that it draws no element, lot line or axes, and that those two do not count.
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
   wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's
   approach, 300 mm short. It now reads 200 mm and 100 mm short. The hint gives the distance that clears the

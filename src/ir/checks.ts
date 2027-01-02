@@ -304,9 +304,10 @@ export function lineWeightOutOfRange(
 }
 
 /**
- * W_EMPTY_PLAN: the plan resolves but contains nothing drawable. `datum` says it draws a plan-level
+ * W_EMPTY_PLAN: the plan resolves but draws no element and no datum. `datum` says it draws a plan-level
  * datum, which is no element: its positioning axes, or the lot line of its `site` (RM9.1047). A
- * shown `route` is not read: `show` never moves a diagnostic of `describe()` (SR-D10).
+ * shown `route` and `notes` do draw, but are not counted, and the message says so: a diagnostic of
+ * `describe()` does not read the sheet (SR-D10).
  */
 export function checkPlanDrawable(elements: ResolvedElement[], datum: boolean, diagnostics: Diagnostic[]): void {
   if (datum) return;
@@ -332,7 +333,7 @@ export function checkPlanDrawable(elements: ResolvedElement[], datum: boolean, d
   if (!drawable) {
     diagnostics.push({
       severity: "warning",
-      message: "Plan has no walls, rooms, or furniture — nothing to draw",
+      message: "Plan draws no element, lot line or axes (a shown route and notes do not count)",
       code: "W_EMPTY_PLAN",
     });
   }

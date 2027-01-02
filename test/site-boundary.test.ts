@@ -361,7 +361,7 @@ describe("site boundary — refuses rather than approximating", () => {
 // A plan that draws only its lot line is not empty (RM9.1047)
 // ---------------------------------------------------------------------------
 
-describe("site boundary — `W_EMPTY_PLAN` is said only where nothing of the plan draws (RM9.1047)", () => {
+describe("site boundary — `W_EMPTY_PLAN` is said only where no element, lot line or axes draw (RM9.1047)", () => {
   const RING = "boundary (0,0) (25000,0) (25000,-20000) (0,-20000)";
   const run = (body: string) => compile(`plan "lot" {\n${body}\n}`, { noCache: true });
   /** Each diagnostic's code, with its storey where it has one. */
@@ -397,7 +397,18 @@ describe("site boundary — `W_EMPTY_PLAN` is said only where nothing of the pla
     expect(codes(body)).toEqual(["W_EMPTY_PLAN"]);
   });
 
-  it("a refused lot line is its own error alone", () => {
+  it.each([
+    ["a shown route", "route ped (0,0) (5000,0)\nshow route ped"],
+    ["notes", 'notes "Check on site"'],
+  ])("%s alone draws, is still reported, and is not said to draw nothing", (_name, body) => {
+    const out = run(body);
+    expect(out.svg).not.toBe(run("").svg);
+    expect(out.diagnostics.map((d) => `${d.code} ${d.message}`)).toEqual([
+      "W_EMPTY_PLAN Plan draws no element, lot line or axes (a shown route and notes do not count)",
+    ]);
+  });
+
+  it("on a single-storey plan, a refused lot line is its own error alone", () => {
     expect(codes("site { boundary (0,0) (1000,0) (2000,0) }")).toEqual(["E_SITE_BOUNDARY_DEGENERATE"]);
     expect(codes("site { boundary (0,0) (900,900) (900,0) (0,900) }")).toEqual(["E_SITE_BOUNDARY_SELF_INTERSECT"]);
   });

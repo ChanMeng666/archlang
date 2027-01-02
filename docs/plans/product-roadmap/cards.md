@@ -2733,7 +2733,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 <a id="rm9-33"></a>
 
-### RM9.33 · 探针带出的诊断措辞与 spec 小修（出自 RM9.32） — `todo`（#2383 合了一部分） · 1 日 · opus · 依赖无
+### RM9.33 · 探针带出的诊断措辞与 spec 小修（出自 RM9.32） — `done`（(1)(2) #2383；(3) 1.76.0 起已在 spec） · 1 日 · opus · 依赖无
 
 **现象：** (1) `walls from rooms` 遇到不连通楼面时，根因 `E_ROOMS_NOT_TILING` 已点名第二栋，每个开洞的 `E_OPENING_NO_SHARED_WALL` 也已指回根因（RM9.4，done），但根因的提示没有提 `{ except <room> }` 加 `wall … around […]` 这条探针里实际走通的路。(2) `units ft` 的 `E_PARSE` 只说 "only mm"，没指向 `12ft6in` 这类长度字面量；紧接着的 `W_LENGTH_IN_METRES` 提示"若是米，写 `size 12000x10000`"，对想写英尺的人是错路。(3) `spec.llm.md` 第 54 行 `north` 只列四个词，漏了 `|<deg>`（探针 §8 表第 5 行留下）。
 
@@ -2743,7 +2743,7 @@ RM1.1a 的"N 个缺陷"是由同时在写规则的执行者数出来的，召回
 
 **不许：** 删掉或合并依赖诊断：每个依赖保留自己的报告并指向根因，是 RM9.4 的设计（`test/root-cause-first.test.ts`、`CHANGELOG.md` 钉着"不丢掉任何一条"），推翻它要所有者裁定，残留归 `docs/backlog.md` SR.3；改 `E_ROOMS_NOT_TILING` 里"点名第二部分"的措辞（只许加提示）；为了少报而吞掉真错。
 
-**余下（#2383）。** (3)：`spec.llm.md` 里的 `north <deg>`。
+**余下：** 无。(1)(2) 由 #2383 合入；(3) 已做完：`spec.llm.md` 的 `north` 一行写着 `|<deg ≥0, clockwise>`，1.76.0 的版本里就有。
 
 <a id="rm9-34"></a>
 
