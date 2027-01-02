@@ -6,6 +6,7 @@ import { describe, doorSwing } from "@chanmeng666/archlang";
 import { doorWidths } from "../../door-widths/check.mjs";
 import {
   commandLine,
+  exact,
   fail,
   length,
   onlyKeys,
@@ -46,16 +47,19 @@ const xml = (s) =>
     .replaceAll(">", "&gt;")
     .replaceAll('"', "&quot;");
 
-/** Roughly how wide a character prints, in half ems. */
-const wide = (c) => (c.codePointAt(0) >= 0x2e80 ? 2 : /[A-Zmw@%]/.test(c) ? 1.5 : 1.1);
+/** How wide a character prints at most in Arial, in half ems. */
+const wide = (c) => (!/[ -~]/.test(c) || c === "@" ? 2.05 : /[MWm%]/.test(c) ? 1.9 : /[A-Zw]/.test(c) ? 1.56 : 1.2);
 function clip(value, limit) {
   const all = [...String(value)];
   let used = 0;
-  const end = all.findIndex((c) => {
+  let end = 0;
+  for (const c of all) {
     used += wide(c);
-    return used > limit;
-  });
-  return end < 0 ? all.join("") : `${all.slice(0, Math.max(1, end - 2)).join("")}…`;
+    if (used > limit) return `${all.slice(0, end).join("")}…`;
+    // The ellipsis needs room of its own.
+    if (used + wide("…") <= limit) end++;
+  }
+  return all.join("");
 }
 function wrap(value, limit) {
   const lines = [];
@@ -133,7 +137,7 @@ function content(found, table, problems) {
     faces.push({
       name,
       view,
-      at_mm: round(back ? door.width - at : at),
+      at_mm: exact(back ? door.width - at : at),
       basis: from.basis,
       assumed: from.assumed,
       sources,
@@ -158,7 +162,7 @@ function content(found, table, problems) {
     const at = (name) => faces.find((f) => f.name === name).at_mm;
     const toStop = Math.sign(at("frame.stop") - at("leaf.face"));
     const thick = value("leaf.thickness_mm");
-    if (thick !== null) face("leaf.back", "section", round(at("leaf.face") - toStop * thick), row("leaf.thickness_mm"));
+    if (thick !== null) face("leaf.back", "section", at("leaf.face") - toStop * thick, row("leaf.thickness_mm"));
     if (readings[HANDLE] !== null) along("handle", "outermost", "outermost_mm");
   }
   if (value("floor.reference") !== null) {
@@ -168,19 +172,24 @@ function content(found, table, problems) {
     face("handle.height", "levels", height, row("handle.height_mm"));
   }
 
+  // A width that has a row in the parts table is not worked out again, so the sheet prints the one figure.
   const dims = [];
-  const dim = (name, a, b) => {
+  const dim = (name, a, b, known = null) => {
     const [from, to] = [a, b].map((n) => faces.find((f) => f.name === n));
     if (!from || !to) return;
-    const mm = round(Math.abs(to.at_mm - from.at_mm));
+    const mm = known ?? round(Math.abs(to.at_mm - from.at_mm));
     dims.push({ name, view: from.view, from: a, to: b, value_mm: mm, assumed: from.assumed || to.assumed });
   };
   dim("opening", `opening.${names[0]}`, `opening.${names[1]}`);
-  dim("frame_outside", "frame.near", "frame.far");
-  if (readings[STOP] !== null) dim(STOP, "leaf.face", "frame.stop");
-  if (readings[HANDLE] !== null) dim(HANDLE, "handle.outermost", "frame.stop");
+  dim("frame_outside", "frame.near", "frame.far", value("frame.outside_mm"));
+  if (readings[STOP] !== null) dim(STOP, "leaf.face", "frame.stop", readings[STOP]);
+  if (readings[HANDLE] !== null) dim(HANDLE, "handle.outermost", "frame.stop", readings[HANDLE]);
   dim("cut_height", "floor.reference", "floor.cut");
-  return { row, value, names, upright, hingeFirst, dir: Math.sign(reach), angle, readings, reasons, faces, dims };
+  // What is asked of the handle is asked of the width before it is rounded.
+  const handleExact =
+    readings[HANDLE] === null ? null : exact(Math.abs(value("frame.stop_mm") - value("handle.outermost_mm")));
+  const dir = Math.sign(reach);
+  return { row, value, names, upright, hingeFirst, dir, angle, readings, handleExact, reasons, faces, dims };
 }
 
 /** Collects the drawing's elements, each under a key of its own. */
@@ -219,7 +228,7 @@ function drawSection(p, c, door) {
   const half = thickness / scale / 2;
   const opening = width / scale;
   // `d` is on paper, from the wall's centreline towards the side the leaf opens to.
-  const middle = c.upright ? [c.dir > 0 ? 75 : 130, 140] : [105, 140];
+  const middle = c.upright ? [c.dir > 0 ? 85 : 130, 140] : [105, 140];
   const at = (mm, d) => {
     const s = mm / scale - opening / 2;
     return c.upright ? [middle[0] + c.dir * d, middle[1] + s] : [middle[0] + s, middle[1] + c.dir * d];
@@ -288,14 +297,20 @@ function drawSection(p, c, door) {
     if (c.upright) p.write(`edge.${name}`, [x, y + 1], `${name} edge`, { anchor: c.dir > 0 ? "end" : "start" });
     else p.write(`edge.${name}`, [x, y], `${name} edge`, { anchor: "middle" });
   }
-  const beyond = (key, d, body, mm = width * 0.62) => {
-    const [x, y] = at(mm, d);
+  // The view has the sheet from 12 to 205 mm. A name is cut to what is left of that where it stands.
+  const trim = (body, x, anchor, size, most = 60) => {
+    const [left, right] = [x - 12, 205 - x];
+    const room = anchor === "start" ? right : anchor === "end" ? left : 2 * Math.min(left, right);
+    return clip(body, Math.min(most, room / (size / 2)));
+  };
+  const beyond = (key, d, body) => {
+    const [x, y] = at(width * 0.62, d);
     const anchor = c.upright ? (c.dir * d > 0 ? "start" : "end") : "middle";
-    p.write(key, [x, y], clip(body, 40), { size: 3.2, anchor });
+    p.write(key, [x, y], trim(body, x, anchor, 3.2, 40), { size: 3.2, anchor });
   };
   const into = c.value("opening.swing_into");
   beyond("side.into", half + 40, into ?? "side not settled");
-  beyond("side.from", -half - 32, c.other ?? "side not settled");
+  beyond("side.from", -half - (c.upright ? 26 : 32), c.other ?? "side not settled");
   if (face !== undefined) {
     const handle =
       position("handle.outermost") === undefined
@@ -306,13 +321,14 @@ function drawSection(p, c, door) {
     const up = !c.upright && c.dir < 0;
     const anchor = c.upright ? (c.dir > 0 ? "start" : "end") : c.hingeFirst ? "start" : "end";
     for (const [i, note] of notes.entries())
-      p.write(`leaf.note-${i + 1}`, [x, y + (up ? i * 4 - 4 : i * 4)], note, { anchor });
+      p.write(`leaf.note-${i + 1}`, [x, y + (up ? i * 4 - 4 : i * 4)], trim(note, x, anchor, 2.6), { anchor });
   } else
     p.write("leaf.note-1", [105, 254], "Leaf and handle not drawn. The notes say why.", {
       anchor: "middle",
     });
   const cut = c.value("floor.cut_mm");
-  const above = cut === null ? "at a height nobody gave" : `${cut} mm above ${clip(c.value("floor.reference"), 50)}`;
+  const above =
+    cut === null ? "at a height nobody gave" : `${round(cut)} mm above ${clip(c.value("floor.reference"), 50)}`;
   p.write("title.section", [12, 262], `1  Horizontal section ${above}, looking down`, { size: 3.2, bold: true });
   p.write("scale.section", [12, 267], `Scale 1:${scale}`);
   p.write("note.section", [40, 267], "Same way up as the plan.");
@@ -345,7 +361,7 @@ function drawLevels(p, c) {
     p.write(
       `label.${f.name}`,
       [364, next],
-      f.name === "floor.reference" ? label[f.name] : `${label[f.name]}, ${f.at_mm}`,
+      f.name === "floor.reference" ? label[f.name] : `${label[f.name]}, ${round(f.at_mm)}`,
     );
     next += 3.6;
   }
@@ -410,7 +426,22 @@ function drawKey(p, c, table, others, rooms) {
 const assumedWord = (assumed) => (assumed ? ", from assumed records" : "");
 const from = (at) => `${clip(at.file, 60)} v${clip(at.version, 20)} line ${at.line}`;
 
-/** The same lines stand on the sheet and in the text report. */
+const askedLine = (a) => `Asked for at least ${a.min_mm} mm at the handle: ${a.status}, ${a.detail}`;
+const isMet = (asked) => asked === null || asked.status.startsWith("met");
+/** What has to be settled in the records, the first few in full. */
+function settleLines(problems) {
+  const lines = problems
+    .slice(0, MAX_SHOWN)
+    .map(
+      (p) =>
+        `To settle first, ${p.code}: ${clip(p.door, 40)} ${p.parts.join(" and ")}, ${clip(p.detail, 200)} (${clip(p.lines.join(", "), 100)})`,
+    );
+  if (problems.length > MAX_SHOWN)
+    lines.push(`${problems.length - MAX_SHOWN} more to settle, listed in the JSON report`);
+  return lines;
+}
+
+/** The same lines stand on the sheet and in the text report. What the sheet is not comes before any list. */
 function notes(report) {
   const lines = [];
   const say = (key, body) => lines.push([key, body]);
@@ -435,26 +466,17 @@ function notes(report) {
       `Narrowest on the way to ${clip(r.room, 40)}, by the plan's estimates: ${r.narrowest_mm === null ? "unknown" : `${r.narrowest_mm} mm`}, ${by}`,
     );
   }
-  if (report.asked)
-    say(
-      "asked",
-      `Asked for at least ${report.asked.min_mm} mm at the handle: ${report.asked.status}, ${report.asked.detail}`,
-    );
-  for (const [i, p] of report.problems.slice(0, MAX_SHOWN).entries())
-    say(
-      `problem-${i + 1}`,
-      `To settle first, ${p.code}: ${clip(p.door, 40)} ${p.parts.join(" and ")}, ${clip(p.detail, 200)} (${clip(p.lines.join(", "), 100)})`,
-    );
-  if (report.problems.length > MAX_SHOWN)
-    say("problem-more", `${report.problems.length - MAX_SHOWN} more to settle, listed in the JSON report`);
+  if (report.asked) say("asked", askedLine(report.asked));
+  say("limits", LIMITS);
+  say("across", ACROSS);
+  for (const [i, line] of settleLines(report.problems).entries())
+    say(i < MAX_SHOWN ? `problem-${i + 1}` : "problem-more", line);
   for (const [i, s] of report.part_sources.entries())
     say(`part-${i + 1}`, `${s.part} ${clip(s.part_id, 40)} [${s.basis}]: ${from(s.source)}`);
   const gaps = new Map();
   for (const g of report.not_given) gaps.set(g.reason, [...(gaps.get(g.reason) ?? []), g.name]);
   for (const [i, [reason, names]] of [...gaps].entries())
     say(`gap-${i + 1}`, `Not given: ${names.join(", ")} (${clip(reason, 200)})`);
-  say("limits", LIMITS);
-  say("across", ACROSS);
   return lines;
 }
 
@@ -506,14 +528,16 @@ export function doorDetail(revision, evidence = [], options = {}) {
     estimate_mm: { value_mm: estimate.value, assumed: false, reason: estimate.reason ?? null },
   };
   const at = readings[HANDLE];
-  const answer = (status, detail) => ({ min_mm: asked, read_mm: at.value_mm, status, detail });
+  const answer = (status, detail) => ({ min_mm: asked, read_mm: c.handleExact, status, detail });
   let check = null;
   if (asked !== undefined) {
     if (at.value_mm === null)
       check = answer("unknown", "there is no reading at the handle, and no other figure stands in for it");
-    else if (at.value_mm < asked)
-      check = answer("not met", `${at.value_mm} mm is ${round(asked - at.value_mm)} mm short`);
-    else check = answer("met on these records", `${at.value_mm} mm${assumedWord(at.assumed)}`);
+    else {
+      const said = `${c.handleExact} mm${c.handleExact === at.value_mm ? "" : " before rounding"}`;
+      if (c.handleExact < asked) check = answer("not met", `${said} is ${exact(asked - c.handleExact)} mm short`);
+      else check = answer("met on these records", `${said}${assumedWord(at.assumed)}`);
+    }
   }
   const named = new Map();
   for (const r of table.rows)
@@ -644,12 +668,18 @@ function readSheet(svg) {
   return bad("the drawing is cut off");
 }
 
-/** Measure a sheet that comes back against the plan and the records held here. Each difference says what it is. */
+/** Measure a sheet that comes back against the plan and the records held here. Each difference says what it is.
+ *  `agrees` is about the sheet alone. `ok` also needs records with nothing to settle and the width that was asked for. */
 export function checkDetail(sent, revision, evidence = [], options = {}) {
   const held = doorDetail(revision, evidence, options);
   const problems = [];
   const add = (code, key, detail) => problems.push({ code, key, detail });
-  const done = () => ({ ok: !problems.length, count: problems.length, problems: problems.slice(0, MAX_FOUND) });
+  const done = () => {
+    const agrees = !problems.length;
+    const ok = agrees && !held.problems.length && isMet(held.asked);
+    const found = { count: problems.length, problems: problems.slice(0, MAX_FOUND) };
+    return { ok, agrees, ...found, asked: held.asked, to_settle: held.problems };
+  };
   const got = readSheet(sent);
   if (got.why) {
     add("unreadable", null, got.why);
@@ -693,7 +723,7 @@ export function checkDetail(sent, revision, evidence = [], options = {}) {
       const [p, q] = [1, 2].map((i) => Number(item?.attrs[`${view.along}${i}`]));
       // Square to the direction measured, or it marks no one position.
       if (item?.tag !== "line" || !Number.isFinite(p) || p !== q) return null;
-      return round((p - view.zero) * view.scale) * (d.view === "levels" ? -1 : 1);
+      return (p - view.zero) * view.scale * (d.view === "levels" ? -1 : 1);
     };
     const on = (mm) => held.faces.filter((f) => f.view === d.view && Math.abs(f.at_mm - mm) < 0.01).map((f) => f.name);
     const ends = [where("a"), where("b")];
@@ -702,7 +732,8 @@ export function checkDetail(sent, revision, evidence = [], options = {}) {
       add("missing-dimension", key, `the ${d.value_mm} mm from ${d.from} to ${d.to} cannot be read from the sheet`);
       continue;
     }
-    const read = round(Math.abs(ends[1] - ends[0]));
+    const apart = Math.abs(ends[1] - ends[0]);
+    const read = round(apart);
     for (const [i, face] of [d.from, d.to].entries()) {
       if (on(ends[i]).includes(face)) continue;
       handled.add(parts[i]);
@@ -710,11 +741,13 @@ export function checkDetail(sent, revision, evidence = [], options = {}) {
       add(
         "wrong-face",
         key,
-        `it runs to ${at} at ${ends[i]} mm and belongs on ${face}, so it reads ${read} mm and not ${d.value_mm} mm`,
+        `it runs to ${at} at ${round(ends[i])} mm and belongs on ${face}, so it reads ${read} mm and not ${d.value_mm} mm`,
       );
     }
     const printed = got.items.get(parts[2]).body;
-    if (printed !== String(read)) {
+    // Half of the last printed place, and what the drawing's own millionth of a millimetre comes to at this scale.
+    const slack = 0.0005 + 2e-6 * view.scale;
+    if (!/^\d+(\.\d+)?$/.test(printed) || Math.abs(Number(printed) - apart) > slack) {
       handled.add(parts[2]);
       add("wrong-number", key, `it prints ${clip(printed, 40)} and its lines stand ${read} mm apart`);
     }
@@ -820,15 +853,21 @@ export function main(args) {
     ...(least === undefined ? {} : { handle_min_mm: least }),
   };
   if (options["--check"] !== undefined) {
-    const { ok, count, problems } = checkDetail(readText(options["--check"], MAX_SVG), ...inputs, choice);
-    if (ok) return { output: "The sheet agrees with the plan and the records.", code: 0 };
-    const lines = problems.map((p) => `${p.code}: ${p.key ? `${p.key}, ` : ""}${p.detail}`);
-    if (count > problems.length) lines.push(`${count - problems.length} more`);
-    return { output: lines.join("\n"), code: 1 };
+    const { ok, agrees, count, problems, asked, to_settle } = checkDetail(
+      readText(options["--check"], MAX_SVG),
+      ...inputs,
+      choice,
+    );
+    const lines = agrees ? ["The sheet agrees with the plan and the records."] : [];
+    if (asked) lines.push(askedLine(asked));
+    lines.push(...settleLines(to_settle));
+    const found = problems.map((p) => `${p.code}: ${p.key ? `${p.key}, ` : ""}${p.detail}`);
+    if (count > problems.length) found.push(`${count - problems.length} more`);
+    return { output: [...lines, ...found].join("\n"), code: ok ? 0 : 1 };
   }
   const { svg, ...report } = doorDetail(...inputs, choice);
   const output = options["--svg"] ? svg : options["--json"] ? JSON.stringify(report, null, 2) : toText(report);
-  return { output, code: report.problems.length || (report.asked && !report.asked.status.startsWith("met")) ? 1 : 0 };
+  return { output, code: report.problems.length || !isMet(report.asked) ? 1 : 0 };
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) runCommand(main);

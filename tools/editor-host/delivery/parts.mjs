@@ -7,6 +7,7 @@ import { doorWidths } from "../../door-widths/check.mjs";
 import {
   cite,
   commandLine,
+  exact,
   fail,
   length,
   MAX_TEXT,
@@ -280,9 +281,9 @@ function doorTable({ door, level, partner, drawn, place, statement, records, rev
   if (!blocked.outermost_mm && face !== undefined && latch !== undefined && handle) {
     // Square to an open leaf is along the wall at 90 degrees only.
     const square = leaf.values.angle_deg === 90 && out !== undefined;
-    const worked = square ? round(face + Math.sign(latch - face) * out) : undefined;
+    const worked = square ? exact(face + Math.sign(latch - face) * out) : undefined;
     if (given === undefined) [outermost, from] = [worked, [leaf, handle, frame]];
-    else if (worked !== undefined && worked !== round(given)) {
+    else if (worked !== undefined && round(worked) !== round(given)) {
       const detail = `${out} mm from the leaf's face is ${worked} mm and the line gives ${given} mm`;
       claims.set(JSON.stringify([level, door.id, "handle", "outermost_mm"]), [
         { value: given, source: handle.at },

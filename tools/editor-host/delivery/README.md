@@ -140,13 +140,14 @@ Asked for at least 980 mm at the handle: not met, 955 mm is 25 mm short
 
 (Five of the lines.) The first two are on the section, each between the two faces it names. The next two come from the plan and
 are in the notes only. `--handle-min` is answered from the width at the handle and from nothing else. If that is
-unknown, so is the answer, and the exit code is 1.
+unknown, so is the answer, and the exit code is 1. The question is put to the width before it is rounded for the sheet.
 
 - `--door` names the door, and `--level` its storey when two storeys use the same id. The example draws `inside`.
 - The sheet has the section, the heights with the floor they start from, and a small plan with a ring round the door,
   which refers back to A101. `--json` lists every face with its position and source, and every dimension with its two
   faces. Positions there start from the north or west edge of the opening.
-- The section stands the way the plan does. The scale is 1:10 up to an opening of 1600 mm, and a smaller one is printed.
+- The section stands the way the plan does. The scale is 1:10 while the opening is at most
+  1600 mm wide and its wall at most 400 mm thick. Past either one, the sheet is drawn and marked at a smaller scale.
 - To measure a sheet yourself, take the two extension lines `dim.<name>.a` and `dim.<name>.b` and the printed scale.
 
 ### When a dimension is left off
@@ -156,7 +157,7 @@ What is missing stands under `Not given`, and a reading that cannot be taken say
 | Left off | When |
 |---|---|
 | The leaf, the handle and both widths | The leaf, its angle or the stop is unknown, the angle is not 90 degrees, or the records do not agree |
-| The handle and its width | The projection is unknown, or nothing shows that the cut passes through the handle: both heights are needed, from one floor |
+| The handle and its width | Neither the projection nor the outermost point (`outermost_mm`) is supplied, or nothing shows that the cut passes through the handle: both heights are needed, from one floor |
 | The back of the leaf | Its thickness is unknown |
 
 `parts.mjs` still lists the width at the stop for a leaf at another angle, and the width at the handle without a
@@ -166,6 +167,10 @@ height. The sheet does not draw those, since it could not show where they are me
 
 `checkDetail(sent, revision, evidence, { door })` measures the dimensions between their extension lines and compares the
 rest with the sheet it would draw. Give `--check` the same plan, records, names and `--handle-min` the sheet was made with.
+
+A sheet can agree and still not be good enough. `--check` also prints the answer to `--handle-min` and what is to settle in
+the records, and exits with 1 if the width is not met or is unknown, or if anything is to settle. In the returned object
+`agrees` is about the sheet alone, `ok` about all of it, with the rest under `asked` and `to_settle`.
 
 | Code | The sheet |
 |---|---|

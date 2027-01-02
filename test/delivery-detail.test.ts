@@ -307,7 +307,7 @@ const redraw = (svg: string, key: string, change: (line: string) => string) => {
 
 it("accepts its own sheet, also with Windows line ends", () => {
   const { svg } = draw(revisions.B);
-  expect(check(svg)).toEqual({ ok: true, count: 0, problems: [] });
+  expect(check(svg)).toEqual({ ok: true, agrees: true, count: 0, problems: [], asked: null, to_settle: [] });
   expect(check(`${svg.replaceAll("\n", "\r\n")}\r\n`).ok).toBe(true);
 });
 
@@ -437,7 +437,7 @@ it("stays readable and on the page with long and awkward names and records", () 
   })).map((d) => ({ ...d, file: `${"长".repeat(200)}-${d.file}` }));
   const sheet = draw(revisions.B, evidence, { ...inside, handle_min_mm: 980 });
   expect(dimension(sheet.svg, "at_handle_mm").mm).toBe(955);
-  expect(check(sheet.svg, revisions.B, evidence, { ...inside, handle_min_mm: 980 }).ok).toBe(true);
+  expect(check(sheet.svg, revisions.B, evidence, { ...inside, handle_min_mm: 980 }).agrees).toBe(true);
   const noteLines = [...sheet.svg.matchAll(/data-key="note\.[^"]*" x="215" y="([\d.]+)"[^>]*>([^<]*)</g)];
   expect(noteLines.length).toBeGreaterThan(15);
   expect(Math.max(...noteLines.map((m) => Number(m[1])))).toBeLessThan(271);
@@ -505,4 +505,137 @@ it("draws, prints and checks from files", async () => {
     ])
       expect(() => main(args), args.join(" ")).toThrow("Usage");
   });
+});
+
+it.each<[string, string, Row[], number, string, number]>([
+  ["a width that is short", "B", exampleEvidence(), 980, "not met, 955 mm is 25 mm short", 1],
+  ["a width that is enough", "B", exampleEvidence(), 955, "met on these records, 955 mm", 0],
+  ["a width nobody knows", "B", without("handle"), 980, "unknown, there is no reading at the handle", 1],
+  ["records that disagree", "B", edit("leaf", { zero: "south" }), 980, "unknown, there is no reading", 1],
+])("still answers --handle-min when the sheet sent back agrees: %s", async (_, id, evidence, least, says, code) => {
+  await withTmpDir((dir: string) => {
+    const put = (name: string, body: string) => {
+      writeFileSync(join(dir, name), body);
+      return join(dir, name);
+    };
+    const files = evidence.map((d) => put(d.file, d.text));
+    const own = [put("flat.arch", revisions.B.source), ...files, "--door", "inside", "--revision", id];
+    const asked = [...own, "--handle-min", String(least)];
+    const result = main([...asked, "--check", put("sent.svg", main([...asked, "--svg"]).output)]);
+    expect(result.output).toContain("The sheet agrees");
+    expect(result.output).toContain(says);
+    expect(result.code).toBe(code);
+    // Without the question, records that disagree are still something to settle.
+    const plain = main([...own, "--check", put("plain.svg", main([...own, "--svg"]).output)]);
+    const conflict = evidence.some((d) => d.text.includes('"zero":"south"'));
+    expect(plain.code).toBe(conflict ? 1 : 0);
+    expect(plain.output.includes("basis-conflict")).toBe(conflict);
+    // A sheet that differs does not hide the answer either.
+    const wrong = put("wrong.svg", draw(revisions.B, [], { door: "entry" }).svg);
+    expect(main([...asked, "--check", wrong])).toMatchObject({ code: 1, output: expect.stringContaining(says) });
+  });
+});
+
+const fine = (face: number, projection: number, stop: number) =>
+  records((r) => ({
+    ...r,
+    ...(r.part === "leaf" ? { face_mm: face } : {}),
+    ...(r.part === "handle" ? { projection_mm: projection } : {}),
+    ...(r.part === "frame" ? { stop_mm: stop } : {}),
+  }));
+it.each([
+  // By hand: stop less face, and that less the projection, rounded once to a thousandth.
+  [29.0006, 45, 1029.0004, 1000, 955],
+  [29.0004, 45.0004, 1029.0004, 1000, 955],
+  [29.0004, 45, 1029, 1000, 955],
+  [29.0014, 45.0014, 1029.0004, 999.999, 954.998],
+  [29.3, 45.1, 1029.3, 1000, 954.9],
+])("prints one figure for one width: face %d, handle %d, stop %d", (face, projection, stop, atStop, atHandle) => {
+  const evidence = fine(face, projection, stop);
+  const sheet = draw(revisions.B, evidence);
+  const { words } = ruler(sheet.svg);
+  for (const [name, mm] of [
+    ["at_stop_mm", atStop],
+    ["at_handle_mm", atHandle],
+  ] as const) {
+    expect(words(`dim.${name}.text`), name).toBe(String(mm));
+    expect(sheet.readings[name].value_mm).toBe(mm);
+    expect(words(`note.${name}`)).toContain(`: ${mm} mm,`);
+    expect(sheet.dims.find((d: Row) => d.name === name).value_mm).toBe(mm);
+  }
+  expect(check(sheet.svg, revisions.B, evidence).problems).toEqual([]);
+});
+
+it("asks the width at the handle before it is rounded", () => {
+  const ask = (evidence: Row[], handle_min_mm: number) =>
+    draw(revisions.B, evidence, { ...inside, handle_min_mm }).asked;
+  // 1029 - 29.0004 - 45 is 954.9996, which the sheet prints as 955.
+  expect(ask(fine(29.0004, 45, 1029), 955)).toMatchObject({
+    read_mm: 954.9996,
+    status: "not met",
+    detail: "954.9996 mm before rounding is 0.0004 mm short",
+  });
+  expect(ask(fine(29.0004, 45, 1029), 954.9996).status).toBe("met on these records");
+  // 1029.3 - 29.1 - 45.1 falls a hair short of 955.1 in binary, and is not short.
+  expect(ask(fine(29.1, 45.1, 1029.3), 955.1).status).toBe("met on these records");
+});
+
+it("says that it is no site measurement however long the lists below it get", () => {
+  const long = (c: string) => Array.from({ length: 42 }, () => c.repeat(5)).join(" ");
+  const disputed = records((r) => ({
+    ...r,
+    id: `${r.id} ${long("W")}`,
+    method: long("m"),
+    ...(r.reference ? { reference: r.part === "handle" ? long("W") : long("M") } : {}),
+  }));
+  const extra = Array.from({ length: 12 }, (_, i) =>
+    JSON.stringify({ ...JSON.parse(disputed[0]!.text.split("\n")[1]), id: `x${i}`, door: `${i} ${long("W")}` }),
+  );
+  const evidence = [...disputed, { file: "late.jsonl", version: "1", text: extra.join("\n") }];
+  const { svg, problems } = draw(revisions.B, evidence, { ...inside, handle_min_mm: 980 });
+  expect(problems.length).toBeGreaterThan(6);
+  const { words } = ruler(svg);
+  expect(words("note.more")).toContain("more lines");
+  expect(words("note.limits")).toContain("Not a site measurement");
+  expect(words("note.across")).toContain("Only the direction along the wall is to scale");
+});
+
+it.each(
+  ["north-south", "west-east"].flatMap((wall) =>
+    ["a", "b"].flatMap((into) =>
+      ["open_plan_living_dining_kitchen", "W".repeat(40), "m".repeat(40)].map((name) => [wall, into, name]),
+    ),
+  ),
+)("keeps both room names on the sheet: %s wall, leaf into %s, %s", (wall, into, name) => {
+  const plan = between(wall === "north-south", "left", into!);
+  const source = plan.source
+    .replace("room id=a", `room id=${name}1`)
+    .replace("room id=b", `room id=${name}2`)
+    .replace(`swing into ${into}`, `swing into ${name}${into === "a" ? 1 : 2}`);
+  const { svg } = draw({ ...plan, source }, [], { door: "d" });
+  // Arial's advance in ems, from above: W 0.944, a lower-case letter here 0.556 (m 0.833).
+  const ems = (s: string) => [...s].reduce((sum, c) => sum + (c === "W" ? 0.944 : c === "m" ? 0.833 : 0.56), 0);
+  for (const key of ["side.into", "side.from"]) {
+    const line = ruler(svg).element(key)!;
+    const at = (attr: string) => new RegExp(` ${attr}="([^"]*)"`).exec(line)![1]!;
+    const said = ruler(svg).words(key)!;
+    const length = ems(said) * Number(at("font-size"));
+    const before = { start: 0, middle: 0.5, end: 1 }[at("text-anchor")]!;
+    const left = Number(at("x")) - before * length;
+    expect(left, `${key} ${said}`).toBeGreaterThan(7);
+    // The notes start at 215.
+    expect(left + length, `${key} ${said}`).toBeLessThan(215);
+    expect(said.slice(0, 5)).toBe(name!.slice(0, 5));
+  }
+});
+
+it("draws a handle from its outermost point alone, and a thick wall at a smaller scale", () => {
+  const given = draw(revisions.B, edit("handle", { projection_mm: undefined, zero: "north", outermost_mm: 74 }));
+  expect(dimension(given.svg, "at_handle_mm").mm).toBe(955);
+  const scale = (thickness: number) => {
+    const plan = between(true, "left", "a");
+    const source = plan.source.replace("partition thickness 100", `partition thickness ${thickness}`);
+    return ruler(draw({ ...plan, source }, [], { door: "d" }).svg).words("scale.section");
+  };
+  expect([scale(400), scale(401)]).toEqual(["Scale 1:10", "Scale 1:20"]);
 });
