@@ -14,6 +14,8 @@ const dir = "tools/editor-host/interchange/";
 const text = (name: string) => readFileSync(name, "utf8").replaceAll("\r\n", "\n");
 const names: Json = JSON.parse(text(`${dir}cad-layers.json`));
 const named = (more: Json) => ({ ...names, ...more });
+/** The same known length where one unit of the file is `1 / k` mm. */
+const scaled = (k: number) => named({ known: { from: [0, 0], to: [6200 * k, 0], mm: 6200 } });
 
 // ---- Small drawings written out by hand ----
 
@@ -119,7 +121,9 @@ it("gives the same plan for millimetres, centimetres and metres, and for any ins
     [5, 0.1],
     [6, 0.001],
   ] as const) // prettier-ignore
-    expect(readCad(file(shell(k) + insert("WIN-12", [1700 * k, 4000 * k]), win(k), unit), names).source).toBe(expected);
+    expect(readCad(file(shell(k) + insert("WIN-12", [1700 * k, 4000 * k]), win(k), unit), scaled(k)).source).toBe(
+      expected,
+    );
   // The base point of the block, and lines drawn away from it, move the window only if the insert moves.
   for (const base of [
     [600, 100],
@@ -202,7 +206,16 @@ it("draws nothing while the unit is unknown or contradicted", () => {
   expect(plan(readCad(file(body, win(), 0), named({ unit: "mm" })).source)).toEqual([...four, glass]);
   expect(held(good(), "the header says mm and the layers file says m", named({ unit: "m" })).source).toBeNull();
   // A header left at the value of a template.
-  expect(held(file(body, win(), 6), "200000 mm thick").source).toBeNull();
+  const unsure = named({ known: null });
+  expect(held(file(body, win(), 6), "the known length of 6200 mm is 6200000 mm in the file").source).toBeNull();
+  expect(held(file(body, win(), 6), "200000 mm thick", unsure).source).toBeNull();
+  // Centimetres under a header in inches: the walls come out 508 mm thick, which is no reason to stop.
+  const inches = file(shell(0.1) + insert("WIN-12", [170, 400]), win(0.1), 1);
+  expect(held(inches, "no known length confirms the unit", unsure).source).toContain("thickness 508");
+  expect(held(inches, "the known length of 6200 mm is 15748 mm", scaled(0.1)).source).toBeNull();
+  held(good(), "no known length confirms the unit", unsure);
+  const { known: _, ...without } = names;
+  held(good(), "no known length confirms the unit", without);
   const k = 0.001;
   const metres = (unit: number, printed: string) =>
     file(
@@ -212,11 +225,11 @@ it("draws nothing while the unit is unknown or contradicted", () => {
       win(k),
       unit,
     );
-  expect(readCad(metres(6, "6200"), names).unit.confirmedBy).toBe(1);
+  expect(readCad(metres(6, "6200"), unsure)).toMatchObject({ settled: true, unit: { confirmedBy: 1 } });
   // 6.20 is right in any unit, so it confirms none.
-  expect(readCad(metres(6, "6.20"), names)).toMatchObject({ settled: true, unit: { confirmedBy: 0 } });
-  expect(held(metres(6, "6500"), "prints 6500 over 6200 mm").source).toBeNull();
-  expect(held(metres(4, "6.20"), "0.2 mm thick").source).toBeNull();
+  expect(held(metres(6, "6.20"), "no known length confirms the unit", unsure).unit.confirmedBy).toBe(0);
+  expect(held(metres(6, "6500"), "prints 6500 over 6200 mm", unsure).source).toBeNull();
+  expect(held(metres(4, "6.20"), "0.2 mm thick", unsure).source).toBeNull();
 });
 
 it("lists what is on paper, hidden or switched off and does not draw it", () => {
@@ -231,11 +244,108 @@ it("lists what is on paper, hidden or switched off and does not draw it", () => 
   const all = shell().replaceAll("\n8\nA-WALL\n", "\n67\n1\n8\nA-WALL\n");
   expect(held(file(all, win()), "nothing is drawn on the layer A-WALL").source).toBeNull();
 
-  const hidden = readCad(file(shell() + insert("WIN-12", [1700, 4000], [60, 1]), win()), names);
+  const hidden = held(file(shell() + insert("WIN-12", [1700, 4000], [60, 1]), win()), "blocks are hidden");
   noWindow(hidden);
   expect(hidden.leftOut.hidden.rows).toEqual([{ what: "INSERT on A-GLAZ", count: 1 }]);
-  const layers = `0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n1\n${tags("LAYER", "0", [2, "A-GLAZ"], [70, 1], [62, 7])}0\nENDTAB\n0\nENDSEC\n`;
-  held(file(shell() + insert("WIN-12", [1700, 4000]), win(), 4, layers), "A-GLAZ is switched off or frozen");
+  // Hidden with the block around it, or in part. Other hidden things do not matter.
+  const set = win() + block("SET", insert("WIN-12", [1700, 4000])) + block("OUTER", insert("SET", [0, 0]));
+  noWindow(held(file(shell() + insert("OUTER", [0, 0], [60, 1]), set), "1 entities of the named layers or blocks"));
+  const part = block("WIN-12", panes() + line("0", [1200, 0], [1500, 0], [60, 1]));
+  held(file(shell() + insert("WIN-12", [1700, 4000]), part), "blocks are hidden");
+  expect(readCad(file(shell() + line("A-DOOR", [0, 0], [1, 0], [60, 1])), names).settled).toBe(true);
+});
+
+const table = (...off: string[]) =>
+  `0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n1\n${off.map((l) => tags("LAYER", "0", [2, l], [70, 1], [62, 7])).join("")}0\nENDTAB\n0\nENDSEC\n`;
+const dark = (layer: string) =>
+  `0\nSECTION\n2\nTABLES\n0\nTABLE\n2\nLAYER\n70\n1\n${tags("LAYER", "0", [2, layer], [70, 0], [62, -7])}0\nENDTAB\n0\nENDSEC\n`;
+
+it("looks at the layer of every insert on the way, not only at the layer of the glass", () => {
+  const on = (layer: string, entity: string) => entity.replace("\n8\nA-GLAZ\n", `\n8\n${layer}\n`);
+  const window = on("A-DEMO", insert("WIN-12", [1700, 4000]));
+  const nobody = held(file(shell() + window, win()), "the layer A-DEMO, which nobody named");
+  const ignore = named({ ignore: ["A-DEMO"] });
+  const ignored = held(file(shell() + window, win()), "the layer A-DEMO, which does not matter here", ignore);
+  const off = "the layer A-DEMO is switched off or frozen";
+  const frozen = held(file(shell() + window, win(), 4, table("A-DEMO")), off, ignore);
+  const switched = held(file(shell() + window, win(), 4, dark("A-DEMO")), off);
+  // Two blocks further out.
+  const set = win() + block("SET", insert("WIN-12", [1700, 4000])) + block("OUTER", insert("SET", [0, 0]));
+  const outside = held(file(shell() + on("A-DEMO", insert("OUTER", [0, 0])), set), "which nobody named");
+  for (const report of [nobody, ignored, frozen, switched, outside]) {
+    noWindow(report);
+    expect(report.candidates).toMatchObject([{ what: "window", boxInFile: [1700, 4000, 2900, 4200] }]);
+    expect(report.open[0]).toMatch(/^3 entities of the named layers: /);
+  }
+  // Layer 0 is a layer like any other, and so it is for the walls.
+  noWindow(held(file(shell() + on("0", insert("WIN-12", [1700, 4000])), win()), "the layer 0, which nobody named"));
+  const old = on("A-DEMO", insert("OLD", [0, 0]));
+  expect(held(file(old, block("OLD", shell())), "which nobody named").source).toBeNull();
+  // Demolished walls do not spoil the standing ones, and are still listed.
+  const both = held(file(shell() + old, block("OLD", shell())), "does not matter here", ignore);
+  expect(plan(both.source)).toEqual(four);
+  expect(both.candidates.map((c: Json) => c.what)).toEqual(["wall"]);
+});
+
+it("draws nothing that is on a layer switched off or frozen", () => {
+  const body = shell() + insert("WIN-12", [1700, 4000]);
+  for (const layers of [table("A-GLAZ"), dark("A-GLAZ")]) {
+    const report = held(file(body, win(), 4, layers), "A-GLAZ is switched off or frozen");
+    noWindow(report);
+    expect(report.candidates).toMatchObject([{ what: "window", blocks: ["WIN-12"] }]);
+  }
+  expect(held(file(body, win(), 4, table("A-WALL")), "A-WALL is switched off").source).toBeNull();
+});
+
+it("counts circles on any layer and leaves them open unless the layer does not matter", () => {
+  // Names that do not begin with A-, as no reader of ours knows them.
+  const own = { ...names, walls: "MUR", windows: { layer: "VITRAGE", blocks: ["WIN-12"] } };
+  const rename = (s: string) => s.replaceAll("A-WALL", "MUR").replaceAll("A-GLAZ", "VITRAGE");
+  const circle = (layer: string) => tags("CIRCLE", layer, [10, 3000], [20, 2000], [40, 150]);
+  const body = rename(shell() + insert("WIN-12", [1700, 4000]));
+  const blocks = rename(win());
+  expect(readCad(file(body, blocks), own).settled).toBe(true);
+  const column = held(file(body + circle("S-COLS"), blocks), "1 circles on the layer S-COLS are not read", own);
+  expect(column.leftOut.circles.rows).toEqual([{ what: "CIRCLE on S-COLS", count: 1 }]);
+  const quiet = readCad(file(body + circle("S-COLS"), blocks), { ...own, ignore: ["S-COLS"] });
+  expect(quiet.settled).toBe(true);
+  expect(quiet.leftOut.circles.rows).toEqual([{ what: "CIRCLE on S-COLS", count: 1 }]);
+  held(file(body + circle("MUR"), blocks), "1 circles on the layer MUR", own);
+  // In a block on layer 0 it is on the layer of the insert. In a window it may be part of the glass.
+  const col = insert("COL", [0, 0]).replace("A-GLAZ", "S-COLS");
+  held(file(body + col, blocks + block("COL", circle("0"))), "1 circles on the layer S-COLS", own);
+  const round = held(file(body, block("WIN-12", rename(panes()) + circle("VITRAGE"))), "it may be longer", own);
+  noWindow({ ...round, source: null });
+  // On the layers the reader knows it is still said once.
+  const known = held(file(shell() + circle("A-WALL")), "this kind of entity is not read");
+  expect(known.open).toHaveLength(1);
+  expect(known.leftOut.circles.rows).toHaveLength(1);
+});
+
+it("measures the glass of a window together with that of the blocks inside it", () => {
+  const half = (from: number) => [0, 200].map((y) => line("A-GLAZ", [from, y], [from + 600, y])).join("");
+  const sash = block("SASH", half(0));
+  const split = block("WIN-12", half(0) + insert("SASH", [600, 0])) + sash;
+  const at = insert("WIN-12", [1700, 4000]);
+  expect(plan(readCad(file(shell() + at, split), names).source)).toEqual([...four, glass]);
+  // All of it in blocks, and the window inserted twice, once mirrored: from 5100 back to 3900.
+  const nested = block("WIN-12", insert("SASH", [0, 0]) + insert("SASH", [600, 0])) + sash;
+  const two = readCad(file(shell() + at + insert("WIN-12", [5100, 4000], [41, -1]), nested), names);
+  expect(two.settled).toBe(true);
+  expect(two.windows.map((w: Json) => [w.centreMm[0], w.widthMm])).toEqual([
+    [2300, 1200],
+    [4500, 1200],
+  ]); // prettier-ignore
+  // A part that is not read leaves the whole window out.
+  const cases: [string, string][] = [
+    [block("WIN-12", half(0) + insert("SASH", [600, 0])), "its block is not in the file"],
+    [block("WIN-12", half(0) + insert("SASH", [600, 0], [70, 2], [44, 300])) + sash, "it is an array"],
+    [block("WIN-12", half(0) + insert("SASH", [600, 0], [230, -1])) + sash, "it is drawn from behind"],
+    [block("WIN-12", half(0) + insert("SASH", [600, 0])) + block("SASH", "", [0, 0], 4), "the outside file behind"],
+  ];
+  for (const [blocks, why] of cases) noWindow(held(file(shell() + at, blocks), why));
+  const text = block("WIN-12", tags("TEXT", "A-GLAZ", [1, "W1"]));
+  noWindow(held(file(shell() + at, text), "an insert of the block WIN-12 draws no lines"));
 });
 
 it("offers loose lines as a candidate and never as a window or a wall", () => {
@@ -411,6 +521,11 @@ it("stops at a file that draws too much or lies too far out", () => {
     block(`B${i}`, i < 5 ? insert(`B${i + 1}`, [0, 0]).repeat(20) : panes()),
   ).join("");
   expect(() => readCad(file(shell() + insert("B0", [0, 0]), nest), names)).toThrow("more than 100000 entities");
+  // Few entities, many corners, and each insert draws them again.
+  const long = Array.from({ length: 1100 }, (_, i): P => [i, i % 7]);
+  const hundred = insert("LONG", [0, 0]).repeat(100);
+  const corners = file(shell() + hundred, block("LONG", poly("A-WALL", long)));
+  expect(() => readCad(corners, names)).toThrow("entities and corners");
   const away = (points: P[]) => points.map(([x, y]): P => [x + 691_228_400, y]);
   const far = file(poly("A-WALL", away(outer())) + poly("A-WALL", away(inner())));
   expect(held(far, "from the origin of the file").source).toBeNull();

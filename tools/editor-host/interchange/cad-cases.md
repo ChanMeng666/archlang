@@ -76,8 +76,12 @@ means that nothing is open, 1 that something is, and 2 that a file cannot be rea
 | `walls` | The layer with two closed outlines of four corners, the outer and the inner faces |
 | `windows` | The layer with the glass lines, and the names of the blocks that are windows |
 | `ignore` | Layers that do not matter here |
+| `known` | Optional. Two points of the file and the `mm` between them, from a tape or a written dimension |
 
-A window is as long as its block's lines on that layer, measured along the wall. Put a sill that is longer than the opening on another layer.
+An insert has a layer of its own. A window counts only if every layer on the way to its glass is the one for walls or the one for
+windows. Layer `0` is no exception.
+
+A window is as long as its block's lines on that layer, measured along the wall. Lines in blocks inside it count as well. Put a sill that is longer than the opening on another layer.
 The coordinates stay those of the file, with y turned to run down the page. The walls are `side_1` to `side_4`, clockwise from the top left,
 and the windows `glass_1` onwards. Use these names under `matches` in the survey.
 
@@ -92,6 +96,12 @@ and the windows `glass_1` onwards. Use these names under `matches` in the survey
 | Two windows in one place, or two blocks with one name | Candidates |
 | No unit, or a header and a person who disagree | No plan. Candidates in the numbers of the file |
 | A dimension that prints 6500 over 6200 mm | No plan |
+| Nothing that confirms the unit, neither `known` nor a dimension in millimetres on a file in another unit | The plan, and a line that says so |
+| A window inserted on a layer that is frozen, off, ignored or not named | A candidate and a line that says why |
+| Glass or walls on a layer that is frozen or off | Candidates |
+| A window whose glass is partly in a block inside it | The whole window, or a candidate if a part is not read |
+| A hidden window | No window, and a line that says so |
+| A circle, such as a round column | A count, and a line that says so unless its layer is ignored |
 | Windows only in paper space | No window, and a line that says so |
 | A window taken apart into lines | A candidate with its middle and width |
 | Walls as loose lines, or one of two outlines | No plan. The lines are a candidate |
@@ -107,6 +117,6 @@ only the comparison with another source can.
 The plan is one rectangle or another shape of four straight sides, up to 64 windows, and walls from 40 to 1500 mm thick. ArchLang's own DXF draws its walls
 as loose lines, so its walls come back as a candidate. Points up to 1 mm apart count as the same.
 Heights, sills, heads, doors, rooms and north are in `notStated`, because a plan DXF does not give them. Any height you see for
-this plan elsewhere is a default. Binary DXF, DWG, IFC and old `POLYLINE` outlines are not read. Lists are cut at 20 with a `LeftOut` count.
+this plan elsewhere is a default. A file that draws more than 100,000 entities and corners is refused. Binary DXF, DWG, IFC and old `POLYLINE` outlines are not read. Lists are cut at 20 with a `LeftOut` count.
 The drawing itself is read by the [moved-door example](../../../scripts/dxf-receiver/DOOR-MOVE.md). The
 [tests](../../../test/interchange-cad-window.test.ts) try each row of both tables.

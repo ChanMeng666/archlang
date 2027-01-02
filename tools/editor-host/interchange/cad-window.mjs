@@ -2,7 +2,7 @@
 // Four walls and the window blocks in them, from a plan DXF whose layers and blocks somebody has named.
 // What the names do not settle is listed as a candidate. Nothing is added to make the plan look whole.
 import { readFileSync, statSync } from "node:fs";
-import { draw } from "../../../scripts/dxf-receiver/door-move.ts";
+import { draw, familyOf } from "../../../scripts/dxf-receiver/door-move.ts";
 import { dxfPairs, dxfRecords, dxfSection, dxfTableRows, groupOf } from "../../../test/helpers/dxf.ts";
 import { fields, isText } from "../../quantity-review/evidence.mjs";
 import { isMain } from "../../solver-host/native.mjs";
@@ -14,6 +14,9 @@ const maxJson = 524_288;
 const maxShown = 20;
 const maxWindows = 64;
 const maxCorners = 1000;
+/** Entities and the corners of outlines, each as often as a block draws it, and the lines of the file they cost. */
+const maxPoints = 100_000;
+const maxPairs = 6_000_000;
 /** A file in metres is often written to three decimals, so its corners are only known to about a millimetre. */
 const slack = 1;
 /** Thinner or thicker than any wall: the unit is wrong, or these two outlines are not one wall's faces. */
@@ -60,8 +63,14 @@ function boxOf(points) {
 // ---- Reading ----
 
 function readNames(names) {
-  fields(names, "layers", ["unit", "walls", "windows", "ignore"]);
-  const { unit, walls, windows, ignore } = names;
+  fields(names, "layers", ["unit", "walls", "windows", "ignore"], ["known"]);
+  const { unit, walls, windows, ignore, known = null } = names;
+  if (known !== null) {
+    fields(known, "known", ["from", "to", "mm"]);
+    for (const end of [known.from, known.to])
+      check(Array.isArray(end) && end.length === 2 && end.every(Number.isFinite), "known: expected two points");
+    check(known.mm > 0 && size(sub(known.from, known.to)) > 0, "known: expected a length between two points");
+  }
   check(unit === null || Object.hasOwn(units, unit), `unit: expected null or ${Object.keys(units).join(", ")}`);
   check(isText(walls), "walls: expected the name of a layer");
   fields(windows, "windows", ["layer", "blocks"]);
@@ -72,6 +81,7 @@ function readNames(names) {
   check(new Set(layers).size === layers.length, "one layer is named twice");
   return {
     unit,
+    known,
     walls: upper(walls),
     glass: upper(windows.layer),
     blocks: new Set(windows.blocks.map(upper)),
@@ -92,7 +102,7 @@ function readAround(text, names) {
   const entities = dxfRecords(dxfSection(pairs, "ENTITIES"));
   check(entities.length, "the file has no ENTITIES");
   const open = [];
-  const [hidden, paper, skipped, definitions] = [new Map(), new Map(), new Map(), new Map()];
+  const [hidden, paper, definitions] = [new Map(), new Map(), new Map()];
   const claimed = (r) =>
     [names.walls, names.glass].includes(layerOf(r)) || names.blocks.has(upper(groupOf(r, 2) ?? "")) ? 1 : 0;
   let onPaper = 0;
@@ -101,10 +111,14 @@ function readAround(text, names) {
     count(paper, `${r.type} on ${layerOf(r)}`);
     onPaper += claimed(r);
   };
+  // A hidden insert is as good as the window somewhere inside it.
+  const [unseen, holds] = [[], new Map()];
   for (const r of entities) {
     if (Number(groupOf(r, 67) ?? 0) === 1) sheet(r);
-    else if (isHidden(r)) count(hidden, `${r.type} on ${layerOf(r)}`);
-    else if (skippedKinds.has(r.type)) count(skipped, `${r.type} on ${layerOf(r)}`);
+    else if (isHidden(r)) {
+      count(hidden, `${r.type} on ${layerOf(r)}`);
+      unseen.push({ r, block: "" });
+    }
   }
   let block = "";
   const held = new Map();
@@ -116,19 +130,83 @@ function readAround(text, names) {
       if (Number(groupOf(r, 70) ?? 0) & 12) open.push(`the outside file behind the block ${block} is not in this one`);
     } else if (r.type === "ENDBLK") block = "";
     else if (block.startsWith("*PAPER_SPACE")) sheet(r);
-    else if (!isHidden(r)) count(held, block);
-    else count(hidden, `${r.type} on ${layerOf(r)} in ${block}`);
+    else {
+      if (r.type === "INSERT") collect(holds, block, upper(groupOf(r, 2) ?? ""));
+      if (!isHidden(r)) count(held, block);
+      else {
+        count(hidden, `${r.type} on ${layerOf(r)} in ${block}`);
+        unseen.push({ r, block });
+      }
+    }
   }
+  const clear = new Set();
+  const holdsWindow = (name) => {
+    const work = [name];
+    const seen = new Set();
+    while (work.length) {
+      const next = work.pop();
+      if (names.blocks.has(next)) return true;
+      if (seen.has(next) || clear.has(next)) continue;
+      seen.add(next);
+      for (const inside of holds.get(next) ?? []) work.push(inside);
+    }
+    for (const one of seen) clear.add(one);
+    return false;
+  };
+  const lost = unseen.filter(
+    ({ r, block: home }) =>
+      claimed(r) || names.blocks.has(home) || (r.type === "INSERT" && holdsWindow(upper(groupOf(r, 2) ?? ""))),
+  ).length;
+  if (lost) open.push(`${lost} entities of the named layers or blocks are hidden`);
   for (const name of names.blocks) if (held.get(name) === 0) open.push(`the block ${name} is empty`);
   if (onPaper)
     open.push(`${onPaper} entities of the named layers or blocks are in paper space, which has its own scale`);
-  const off = (r) => Number(groupOf(r, 62) ?? 0) < 0 || Number(groupOf(r, 70) ?? 0) & 1;
-  for (const r of dxfTableRows(pairs, "LAYER")) {
-    const name = upper(groupOf(r, 2) ?? "");
-    if ([names.walls, names.glass].includes(name) && off(r)) open.push(`the layer ${name} is switched off or frozen`);
-  }
+  const isOff = (r) => Number(groupOf(r, 62) ?? 0) < 0 || Number(groupOf(r, 70) ?? 0) & 1;
+  const rows = dxfTableRows(pairs, "LAYER").filter(isOff);
+  const off = new Set(rows.map((r) => upper(groupOf(r, 2) ?? "")));
+  for (const name of [names.walls, names.glass]) if (off.has(name)) open.push(offLayer(name));
   const twice = new Set([...definitions].filter(([, n]) => n > 1).map(([name]) => name));
-  return { shown: hidden.size ? withoutHidden(pairs) : text, open, hidden, paper, skipped, twice };
+  return { shown: hidden.size ? withoutHidden(pairs) : text, open, hidden, paper, off, held, twice };
+}
+const offLayer = (name) => `the layer ${name} is switched off or frozen`;
+
+/**
+ * What the reader reaches, noted while it reads: the insert each thing came through, and the kinds of things
+ * that leave no trace in its answer. It also stops the reader before blocks in blocks fill the memory.
+ */
+function watcher(names, held) {
+  const [skipped, circles, unread] = [new Map(), new Map(), new Map()];
+  const parents = new Map();
+  const reached = new Set();
+  const corners = new Map();
+  let [points, pairs, glassCircle] = [0, 0, false];
+  const watch = (where, record, inner) => {
+    if (!corners.has(record)) {
+      const own = record.type === "LWPOLYLINE" ? record.pairs.filter(([code]) => code === 10).length : 0;
+      corners.set(record, own);
+    }
+    points += 1 + corners.get(record);
+    // A dimension searches the block that draws it.
+    pairs += record.pairs.length + (record.type === "DIMENSION" ? (held.get(upper(groupOf(record, 2) ?? "")) ?? 0) : 0);
+    check(points <= maxPoints && pairs <= maxPairs, `the file draws more than ${maxPoints} entities and corners`);
+    reached.add(where.blocks);
+    if (inner) parents.set(inner, where);
+    const layer = where.layers.at(-1);
+    if (skippedKinds.has(record.type)) count(skipped, `${record.type} on ${layer}`);
+    if (record.type !== "CIRCLE") return;
+    count(circles, `CIRCLE on ${layer}`);
+    if (layer === names.glass) glassCircle = true;
+    // The reader itself reports a circle on the layers whose names it knows.
+    if (!names.ignore.has(layer) && !familyOf(where)) count(unread, layer);
+  };
+  /** The outermost insert of a named block that a thing came through, and how many such inserts there were. */
+  const windowOf = (blocks) => {
+    let [root, n] = [null, 0];
+    for (let path = blocks; path?.length; path = parents.get(path)?.blocks)
+      if (names.blocks.has(path.at(-1))) [root, n] = [path, n + 1];
+    return { root, n };
+  };
+  return { watch, windowOf, parents, reached, skipped, circles, unread, hasGlassCircle: () => glassCircle };
 }
 
 /** A hidden insert hides all it holds, and the drawing reader does not know that. So it never sees one. */
@@ -151,8 +229,11 @@ function withoutHidden(pairs) {
 
 // ---- The unit ----
 
-/** The header and the person have to agree, and so does every dimension that prints millimetres. */
-function readUnit(drawn, stated) {
+/**
+ * The header and the person have to agree, and so does every dimension that prints millimetres. Both may still
+ * be wrong, so the unit counts as settled only when a known length has the right size in it.
+ */
+function readUnit(drawn, { unit: stated, known }) {
   const header = headerUnits[drawn.insunits] ?? null;
   const out = { header: drawn.insunits, stated, mmPerUnit: null, confirmedBy: 0 };
   const no = (reason) => ({ out, reason });
@@ -163,10 +244,17 @@ function readUnit(drawn, stated) {
   for (const { handle, printed, span } of drawn.dimensions) {
     if (!/^\d{1,9}(\.\d{1,6})?$/.test(printed)) continue;
     const off = (by) => Math.abs(span * by - Number(printed));
-    if (off(mm) <= slack) out.confirmedBy += 1;
     // A figure in the unit of the file is right in every unit, so it confirms none.
-    else if (off(1) > 0.5 * 10 ** -(printed.split(".")[1]?.length ?? 0) + 1e-9)
-      return no(`DIMENSION ${handle} prints ${printed} over ${round(span * mm)} mm`);
+    if (off(1) <= 0.5 * 10 ** -(printed.split(".")[1]?.length ?? 0) + 1e-9) continue;
+    if (off(mm) > slack) return no(`DIMENSION ${handle} prints ${printed} over ${round(span * mm)} mm`);
+    out.confirmedBy += 1;
+  }
+  if (known) {
+    const drawnMm = size(sub(known.from, known.to)) * mm;
+    // A tape and a drawing differ a little. Two units differ by more than twice.
+    if (Math.abs(drawnMm - known.mm) > known.mm / 100)
+      return no(`the known length of ${round(known.mm)} mm is ${round(drawnMm)} mm in the file`);
+    out.confirmedBy += 1;
   }
   out.mmPerUnit = mm;
   return { out, mm };
@@ -258,14 +346,13 @@ export function readCad(text, naming) {
   check(typeof text === "string" && text.length <= maxDxf, "missing or oversized DXF");
   const names = readNames(naming);
   const around = readAround(text.replaceAll("\r\n", "\n"), names);
-  const drawn = draw(around.shown);
-  // Past its limit the reader stops, perhaps in the middle of a window.
-  const cut = drawn.problems.find((problem) => problem.startsWith("the file draws more than"));
-  check(!cut, cut);
+  const seen = watcher(names, around.held);
+  const drawn = draw(around.shown, seen.watch);
   const open = [...around.open];
   const candidates = [];
-  const { out: unit, mm, reason: noUnit } = readUnit(drawn, names.unit);
+  const { out: unit, mm, reason: noUnit } = readUnit(drawn, names);
   if (noUnit) open.push(noUnit);
+  else if (!unit.confirmedBy) open.push("no known length confirms the unit");
 
   const pieces = [
     ...drawn.strokes.map((s) => ({ ...s, points: s.ends })),
@@ -285,14 +372,30 @@ export function readCad(text, naming) {
     });
   };
 
-  const [wallPieces, glass, unnamed] = [[], [], new Map()];
+  // A thing is as sure as every layer on the way to it: its own, and that of each insert it came through.
+  const doubts = new Map();
+  const doubt = (p) => {
+    for (const layer of p.layers) {
+      if (around.off.has(layer)) return offLayer(layer);
+      if (names.ignore.has(layer)) return `it came through the layer ${layer}, which does not matter here`;
+      if (layer !== names.walls && layer !== names.glass)
+        return `it came through the layer ${layer}, which nobody named`;
+    }
+    return null;
+  };
+  const [wallPieces, doubtful, glass, unnamed] = [[], new Map(), [], new Map()];
   for (const p of pieces) {
     const layer = p.layers.at(-1);
-    if (layer === names.walls) wallPieces.push(p);
+    const why = [names.walls, names.glass].includes(layer) && doubt(p);
+    if (why) count(doubts, why);
+    if (layer === names.walls && why) collect(doubtful, why, p);
+    else if (layer === names.walls) wallPieces.push(p);
     else if (layer === names.glass) glass.push(p);
     else if (!names.ignore.has(layer)) count(unnamed, layer);
   }
   for (const [layer, n] of unnamed) open.push(`nobody said what the layer ${layer} is. It draws ${n} entities`);
+  for (const [why, n] of doubts) open.push(`${n} entities of the named layers: ${why}`);
+  for (const [layer, n] of seen.unread) open.push(`${n} circles on the layer ${layer} are not read`);
   for (const problem of drawn.problems) {
     const aside = [...names.ignore].some((layer) => problem.includes(` on ${layer}: `));
     if (!aside || problem.startsWith("INSERT ")) open.push(problem);
@@ -320,30 +423,47 @@ export function readCad(text, naming) {
       if (rest.length) suggest("wall", "it is on the layer of the walls and is neither of the two outlines", rest);
     }
   }
-  if (!wallPieces.length) open.push(`nothing is drawn on the layer ${names.walls}`);
+  for (const [why, some] of doubtful) suggest("wall", why, some);
+  if (!wallPieces.length && !doubtful.size) open.push(`nothing is drawn on the layer ${names.walls}`);
   if (wallPieces.length && !walls) suggest("wall", why, wallPieces);
 
-  // Every insert gets its own list of block names from the reader, so the list itself tells two inserts apart.
+  // All glass below an insert of a named block is one window, also what lies in blocks inside it.
   const inserts = new Map();
   const loose = [];
   const nameless = new Map();
   for (const p of glass) {
-    if (!p.blocks.length) loose.push(p);
-    else collect(names.blocks.has(p.blocks.at(-1)) ? inserts : nameless, p.blocks, p);
+    const { root } = seen.windowOf(p.blocks);
+    if (root) collect(inserts, root, p);
+    else if (!p.blocks.length) loose.push(p);
+    else collect(nameless, p.blocks, p);
   }
   const without = new Map();
-  for (const p of pieces)
-    if (names.blocks.has(p.blocks.at(-1)) && !inserts.has(p.blocks)) collect(without, p.blocks, p);
+  for (const p of pieces) {
+    const { root } = seen.windowOf(p.blocks);
+    if (root && !inserts.has(root)) collect(without, root, p);
+  }
+  const broken = new Set();
+  for (const path of seen.parents.keys()) {
+    const { root } = seen.windowOf(path);
+    if (root && !seen.reached.has(path)) broken.add(root);
+    // Text or a filled area alone is drawn, but nothing of it is glass.
+    if (root === path && seen.reached.has(path) && !inserts.has(path) && !without.has(path))
+      open.push(`an insert of the block ${path.at(-1)} draws no lines`);
+  }
   for (const some of without.values()) suggest("window", `it draws nothing on the layer ${names.glass}`, some);
   const lines = (some) => some.flatMap(({ points }) => points.slice(1).map((p, i) => [toPlan(points[i]), toPlan(p)]));
-  const unreadGlass = drawn.problems.some((problem) => problem.includes(` on ${names.glass}: `));
+  const unreadGlass =
+    seen.hasGlassCircle() || drawn.problems.some((problem) => problem.includes(` on ${names.glass}: `));
   let windows = [];
   for (const [path, some] of inserts) {
     const no = (reason) => suggest("window", reason, some);
     const two = some.map(doubled).find(Boolean);
-    if (path.filter((b) => names.blocks.has(b)).length > 1)
+    const unsure = some.map(doubt).find(Boolean);
+    if (some.some((p) => seen.windowOf(p.blocks).n > 1))
       no("one named block stands in another, so which is the window?");
     else if (two) no(`the file defines the block ${two} twice`);
+    else if (unsure) no(unsure);
+    else if (broken.has(path)) no("a block inside it is not read, so it may be longer");
     else if (some.some((p) => p.curved)) no("it has an arc on the layer of the windows");
     else if (unreadGlass) no("something on the layer of the windows is not read, so it may be longer");
     else if (!walls) no(noUnit ?? "there are no walls to put it in");
@@ -418,7 +538,12 @@ export function readCad(text, naming) {
     ...clip("windows", elements),
     ...clip("candidates", candidates),
     notStated,
-    leftOut: { text: tally(around.skipped), hidden: tally(around.hidden), paperSpace: tally(around.paper) },
+    leftOut: {
+      text: tally(seen.skipped),
+      circles: tally(seen.circles),
+      hidden: tally(around.hidden),
+      paperSpace: tally(around.paper),
+    },
   };
 }
 
