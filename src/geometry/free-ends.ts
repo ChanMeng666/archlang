@@ -64,11 +64,10 @@ import {
   type WallEnds,
   wallBand,
 } from "./band.js";
-import { collectEnd, cornerSegments, type CornerWall, wallCorners } from "./corners.js";
+import { collectEnd, type CornerOpening, cornerSegments, type CornerWall, wallCorners } from "./corners.js";
 import { costedBoxTree } from "./box-tree.js";
 import { boxesMeet, type GridBox } from "./grid-index.js";
 import { wallEndsOf } from "../ir/side-tables.js";
-import type { RWall } from "../ir/types.js";
 import { arcParamSigned, cross2, dot2, lineCircleParams, perp, sub2, subArc, unit2, type Vec2 } from "./intersect.js";
 import { convexMeet, polygonBounds, RING_READS_PER_STEP } from "./polygon.js";
 
@@ -414,13 +413,13 @@ export interface OtherWalls {
   below?: readonly EndWall[];
   /** The standing walls of its own storey, for a set of demolished ones. */
   beside?: readonly EndWall[];
+  /** The doors, windows and openings of its own storey, while its walls do not hold them yet. */
+  openings?: readonly CornerOpening[];
 }
 
 /** A wall as {@link wallEndFaces} reads it: `_capped` names the ends an earlier reading kept for another set. */
 export type EndWall = CornerWall & {
-  status?: string;
   _capped?: WallEnds["kept"];
-  _step?: RWall["_step"];
 };
 
 /**
@@ -431,12 +430,12 @@ export type EndWall = CornerWall & {
  */
 export function wallEndFaces(
   walls: readonly EndWall[],
-  { below = [], beside = [] }: OtherWalls = {},
+  { below = [], beside = [], openings }: OtherWalls = {},
 ): Array<WallEnds | undefined> | null {
   const first = firstOfEach(walls);
   // A copy would be a third end on a corner's point: only the first of each wall makes corners.
   const segs = bandSegments(walls, first);
-  const corners = wallCorners(walls, segs);
+  const corners = wallCorners(walls, segs, openings);
   // Ends on one point stand in each other's caps: a corner, or a junction that keeps them. Unless they are one cap.
   const intern = new PointInterner();
   const on = new Map<Point, End[]>();

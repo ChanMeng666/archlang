@@ -411,7 +411,8 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   ["11e16cdb7f4d85079013653615f7feb67201ff5157b69fc071735766550b0fa1", "generic", "examples/hexagon-pavilion.arch"], // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was cad9d8ca). RM9.510: a free wall end stops on its last point (was 11e16cdb). RM9.41 (was 4177b958): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
   // RM9.21 (was bf52c1d6)
   // RM9.936 (RM-D487, was 11b8df0e): hillside-villa's garage is 200 mm short of two bays and says `expect`.
-  ["7c05b4022d118b7e02cf030630d4985379451d0a79aa19242f46d45aa45cc0ef", "generic", "examples/hillside-villa.arch"],
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 7c05b402).
+  ["9bfd895154dc8e7e6ffd80cd8ac35c9f5b175e3fce55841ca20eeae6101930a2", "generic", "examples/hillside-villa.arch"],
   // RM9.21 (was c3ef0fdc)
   ["d525950a34a14c27adb4f040e340d555ba81863b9d8dc95079ec0cdd10319213", "generic", "examples/imports.arch"], // RM9.41 (was d1e9e2ae): the plan declares scale without paper (W_SCALE_WITHOUT_PAPER; its SCALE row reads NOT TO SCALE)
   // RM9.21 (was 6773eab8)
@@ -1952,7 +1953,8 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was bc1c7715)
   [
     // RM9.936 (RM-D487, was 96be813b): hillside-villa's garage is 200 mm short of two bays and says `expect`.
-    "fcf0eb5317cd7e6e97938460badd098072cefc61206192f7eae16f6fec3c8a35",
+    // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was fcf0eb53).
+    "92187c44dd533dbf17558364a7477f9e3ecc26a8cfb76d6804f88eed56cd0030",
     "cn-residential-advisory",
     "examples/hillside-villa.arch",
   ],
@@ -3588,7 +3590,8 @@ const TABLE: ReadonlyArray<[string, string, string]> = [
   // RM9.21 (was d4fc52d5)
   [
     // RM9.936 (RM-D487, was e76d1df0): hillside-villa's garage is 200 mm short of two bays and says `expect`.
-    "cadc22bce51c7c62b19122e43fe9a6d65c992317cbba21b91bc5667de0bb7458",
+    // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was cadc22bc).
+    "5b5e1300050eda3c3567015ebfdd7797c8a1c97f6dbf08e37a208a480d56067c",
     "us-residential-advisory",
     "examples/hillside-villa.arch",
   ],

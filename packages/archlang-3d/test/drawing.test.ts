@@ -1258,7 +1258,8 @@ const PINS: ReadonlyArray<readonly [plan: string, sha256: string]> = [
   ["garden-house", "b753a8538b00bf3d9842d07a2c26d67fcaa08ca36ca25e76323f4ccd7262fed6"],
   // RM9.967: the plan writes `decimal ","`, which these sheets now follow. Only text moves: the level figures and the
   // note that quotes one have a comma for the point (was 97951d72).
-  ["haus_winders", "4501e2c498afce3d32b989316373cb4961f0ee4c5cfa60572bfa32843f5f1e1d"],
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 4501e2c4).
+  ["haus_winders", "5013462054e97373919ad93ef99a29a348bb342f900169d31525aff61ce75c91"],
   ["hillside-villa", "27e69e008405d222d7c029d42f5a175822e5647ef1e7d8b03acb43611dad8634"],
   ["two-storey", "219a308e5336b45345d28e92920e922f1d5f7f96a69a2448027de4ac1ab88f46"],
   // RM9.608, decided on #2490: the south view's veranda eave is one line, drawn before as itself and a second copy of its

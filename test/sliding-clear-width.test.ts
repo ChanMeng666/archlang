@@ -38,6 +38,7 @@ suite("how much of a doorway opens", () => {
     ["sliding", " open 0", 690],
     ["sliding", " open 1", 690],
     ["glazed_sliding", "", 690],
+    ["glazed_sliding", " slide both", 690],
     ["double", "", 690],
     ["pocket", "", 1440],
     ["pocket", " slide right open 0", 1440],
@@ -86,6 +87,67 @@ suite("how much of a doorway opens", () => {
 }`;
     const edges = describe(src).levels!.map((l) => l.access.edges.map((e) => e.estimatedClearWidth));
     expect(edges).toEqual([[690, 690, 690], [690]]);
+  });
+});
+
+suite("the four panels of `glazed_sliding … slide both` (RM9.1063)", () => {
+  const front = (door: string, x: number, size: string, frame = ""): string => `plan "F" {
+  units mm
+  component unit() {
+    wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+    room id=a at (0,0) size 8000x6000 label "Room"
+    door id=d ${door}
+    furniture id=s sofa at (${x},5000) size ${size}
+  }
+  place unit() as u at (0,0)${frame}
+}`;
+  const walk = (src: string) => describe(src).circulation?.rooms[0]?.bottleneckClearWidthMm;
+
+  it("from outside only the middle half is a way in: as a `pocket` door of that width there", () => {
+    let narrower = 0;
+    let unlike = 0;
+    for (const frame of ["", " rotate 90 mirror y"])
+      for (const size of ["600x900", "1300x900", "1900x900"])
+        for (let x = 1500; x <= 5500; x += 800) {
+          const four = walk(front("glazed_sliding at (4000,6000) width 3000 slide both", x, size, frame));
+          const half = walk(front("pocket at (4000,6000) width 1500", x, size, frame));
+          expect(four, `${size} at ${x}${frame}`).toBe(half);
+          if (four !== 1440) narrower++;
+          if (four !== walk(front("glazed_sliding at (4000,6000) width 3000", x, size, frame))) unlike++;
+        }
+    expect(narrower).toBeGreaterThan(12);
+    expect(unlike).toBeGreaterThan(12);
+  });
+
+  it("a column in the middle half narrows it, one before a fixed panel does not", () => {
+    const inside = (x: number): string =>
+      house("door id=d glazed_sliding on p at 2500 width 3000 slide both", `column at (3900,${x}) size 200x200`);
+    // The doorway's own row reads the same part of it as the walk.
+    const row = (src: string) =>
+      describe(src, { facts: ["clearances"] }).clearances!.doorways.find((d) => d.id === "u.d")!.clear_width_mm;
+    expect([row(inside(1100)), room(inside(1100)).bottleneckClearWidthMm]).toEqual([1440, 1200]);
+    // The middle half runs from 1750 to 3250: 1750 to 2400 is left, or 2600 to 3250.
+    expect([row(inside(2400)), room(inside(2400)).bottleneckClearWidthMm]).toEqual([650, 650]);
+  });
+
+  it("the warnings name the panels that move, and the width they quote clears them", () => {
+    const four = (width: number) => house(inner("glazed_sliding", width, " slide both"));
+    const [d] = found(four(1398), CLEARANCE);
+    expect(d!.message).toBe(
+      "Door is a glazed sliding door that leaves 699 mm to walk through (under the 700 mm minimum nominal width): the middle two of its four panels move.",
+    );
+    expect(d!.hints).toEqual(["Widen it to at least 1400 mm, half of it 700 mm."]);
+    expect(found(four(1400), CLEARANCE)).toEqual([]);
+    const [p] = found(four(1000), PATH);
+    expect(p!.message).toContain("(the middle two of its four panels)");
+    const hint = p!.hints!.join("\n");
+    expect(hint).toContain("the middle two of its four panels move, so a person passes through half of it, 760)");
+    expect(hint).not.toMatch(/each panel|passes through one/);
+    const wider = Number(/to `width (\d+)`/.exec(hint)![1]!);
+    expect(wider).toBe(1520);
+    const codes = lint(four(wider)).map((x) => x.code);
+    expect(codes).not.toContain(CLEARANCE);
+    expect(codes).not.toContain(PATH);
   });
 });
 

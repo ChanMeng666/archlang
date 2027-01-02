@@ -425,7 +425,8 @@ it("has no sheet for a door it cannot place or refer back to", () => {
     "other-door",
   ]);
   const placed = `plan "P" {\n  units mm\n  component c() { door id=d at (0,0) width 700 wall partition }\n  wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,6000) (0,6000) close }\n  wall id=p partition thickness 100 { (3000,0) (3000,6000) }\n  room id=a at (0,0) size 3000x6000\n  place c() as i at (3000,2000)\n}`;
-  expect(of(placed, "i.d")).toThrow("no host wall");
+  expect(dimension(of(placed, "i.d")().svg, "opening").mm).toBe(700);
+  expect(of(placed.replace("as i at (3000,2000)", "as i at (1500,2000)"), "i.d")).toThrow("no host wall");
 });
 
 it("stays readable and on the page with long and awkward names and records", () => {

@@ -676,7 +676,8 @@ The host is never given that as a choice already made.
 
 **The scope is read from the resolved plans.** `shared-set.mjs` resolves the original and the draft
 and compares every element, wall, placed set and setting on every storey, and every import the plan
-really read. A row outside the sets the grant names, by storey, is `outside-scope`. So a set on
+really read. A row outside the sets the grant names, by storey, is `outside-scope`. A wall outside them
+whose only change is the openings cut in it for the granted sets' own doors and windows is not. So a set on
 another storey that nobody granted stops the shared edit, and so does a one-line edit that moves
 rooms. The source has to agree too: all of the edit has to stand inside the one `place` or
 `component` the grant names (`outside-statement`). A grant for one set covers its whole statement,
@@ -731,7 +732,7 @@ The first event gives the room door a heavier frame, so its leaf is 100 mm narro
 
 | Event | Answer |
 |---|---|
-| The room door's own text changed | `round`: `door_a` and `door_b` changed, `door_s` is as it was, and the walk into bedroom A is newly too narrow (`W_PATH_TOO_NARROW`, filed at the room) |
+| The room door's own text changed | `round`: `door_a` and `door_b` changed, with the partition they stand in (`partition_2`), `door_s` is as it was, and the walk into bedroom A is newly too narrow (`W_PATH_TOO_NARROW`, filed at the room) |
 | The same event again, under any id | `no-task` (`already-applied`), naming the round that made that step from that text. Its draft is handed on only while every file that round read is unchanged |
 | The same step from the same files after the change was undone | `no-task` (`already-handled`): nothing is chosen twice, so a change that keeps flipping ends |
 | A comment in the library; two imports that change places; a file the plan does not read; an event that changes nothing | `no-task` (`resolves-the-same`, `not-read`, `no-change`). The host's copy follows the file all the same. A round that is still open stays open: the answer lists it under `carried` with what it has not mended |
@@ -746,7 +747,10 @@ The first event gives the room door a heavier frame, so its leaf is 100 mm narro
 **Naming the doors.** The host resolves the plan before and after (`resolved()` and
 `differences()` of `shared-set.mjs`, every storey) and takes each changed row to the innermost
 placed component it stands in. The round names its doors only when every changed row stands in a
-component whose own text changed, under the name the plan imports it by. Otherwise it is a
+component whose own text changed, under the name the plan imports it by. A wall is cut by the doors
+that stand in it, so the wall of a changed door has a changed row too. It is listed with those doors
+when its openings are all that changed in it, and each that changed is a changed door's (`cutFor()`
+of `shared-set.mjs`, which reads `openings[].ownerId` of the resolved wall). Otherwise it is a
 `full-check`, and so it is when the event was written against another text than the host holds
 (`base-differs`), when the library reads other files than before (`imports-differ`), or when
 `impact()` could not say which automatic id became which. A `let` at the top of the library that
@@ -760,7 +764,7 @@ get a task, and what a repair may change.
 the working copies the host allowed in `allow`, through `openGrant()` of `shared-set.mjs`, on the
 plan as the event left it. A copy the host did not allow is refused before anything is computed.
 
-- `local`: order bedroom A's door 100 mm wider in the plan. Only `door_a` changes: `next-draft`.
+- `local`: order bedroom A's door 100 mm wider in the plan. Only `door_a` and its opening in the partition change: `next-draft`.
 - `shared`: make every frame lighter in the library. It mends the walk too, and widens bedroom
   B's door, which the host protects: `refused` (`lock-changed`), with the local repair as the
   alternative.
@@ -793,7 +797,7 @@ Not covered:
   `W_SWING_OBSTRUCTED`, so this example cannot show a leaf that newly meets a wardrobe.
 
 `test/tools-editor-host-dependency.test.ts` sets every round against the whole plan worked out
-again from `describe()` and `lint()`, on two storeys and with a mirrored door as well.
+again from `describe()`, `resolvePlan()` and `lint()`, on two storeys and with a mirrored door as well.
 
 ## When a client stops a check
 

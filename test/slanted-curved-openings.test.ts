@@ -318,6 +318,23 @@ group("the reasons given", () => {
     expect(past.unresolved).toEqual([]);
   });
 
+  it("reads a mirrored corner sofa turned a quarter before a curved wall by the two runs it draws", () => {
+    // Its open corner is towards the opening. 50 mm up, that corner alone comes before it, and the move is made.
+    const source = checked(`wall id=w partition thickness 100 { (100,1200) arc (3700,1200) radius 3000 cw }
+      opening id=o at (1900,567) width 900
+      furniture box id=low at (2300,1650) size 450x300
+      furniture sofa_l id=it at (1800,1000) size 800x700 rotate 90 mirror`);
+    const r = repair(source);
+    expect(r.changes).toMatchObject([{ id: "it", to: { x: 1800, y: 950 } }]);
+    expect(r.unresolved).toEqual([]);
+    // A box of that size there cannot be ruled out of the approach.
+    const box = repair(source.replace("sofa_l", "box").replace(" mirror", ""));
+    expect(box.changes).toEqual([]);
+    expect(box.unresolved.map((u) => u.reason)).toEqual([
+      'at its final position it overlaps "low" — cannot rule out blocking an unmeasured approach on a curved wall',
+    ]);
+  });
+
   it("keeps the walk a second move would narrow in the note", () => {
     const source = checked(`wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,6000) (0,6000) close }
       wall id=mid partition thickness 100 { (0,4000) (6000,4000) }

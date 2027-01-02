@@ -10,7 +10,7 @@ import { describeToken as describe, IMPERIAL_FORMS, lex, lexUnmemoised } from ".
 import type { Diagnostic, Span } from "./diagnostics.js";
 import { commitRefSpans, recordIdSpan, recordRoofClause, recordWordSpan, takeRefSpans } from "./id-spans.js";
 import { LEVEL_MIX_FIX, STRIP_PLACE } from "./level-mix-fix.js";
-import { capDiagnostics, isLimitClass, MAX_DIAGNOSTICS } from "./diagnostics.js";
+import { capDiagnostics, isLimitClass, MAX_DIAGNOSTICS, ParseError } from "./diagnostics.js";
 import type {
   AssignNode,
   AxesNode,
@@ -290,14 +290,6 @@ const KEY_VALUE = [TOKEN_TEXT.string, TOKEN_TEXT.number];
 /** Copy just the offsets. Neither the AST nor a diagnostic should retain the token. */
 const tokenSpan = ({ start, end }: Token): Span => ({ start, end });
 
-/** Thrown internally by `eat*` helpers (and for a plugin's parser, `src/plugin-input.ts`); always
- *  caught within the parser. */
-export class ParseError extends Error {
-  constructor(readonly diagnostic: Diagnostic) {
-    super(diagnostic.message);
-  }
-}
-
 // Stage memo: parsing is a pure function of (source, registry). Keyed by content
 // hash + registry identity (a plugin changes parse output), source verified on
 // hit. The cached PlanNode is never mutated downstream (link clones before
@@ -305,8 +297,7 @@ export class ParseError extends Error {
 const parseCache = new Map<string, { src: string; out: ParseResult }>();
 const PARSE_CACHE_MAX = 32;
 
-// Parser provenance belongs to the node, even if a plugin returns a built-in kind.
-export const isPluginStatement = (s: Statement): boolean => pluginStatements.has(s);
+export { isPluginStatement } from "./while-deprecation.js";
 
 /** Clear the parse stage memo (called by `clearCache`). */
 export function clearParseCache(): void {
@@ -717,6 +708,7 @@ class Parser {
       ...(lead === "outdoor" ? [] : OUTDOOR_STEPS_WORDS),
       "turn",
       "fill",
+      "sections",
     ];
     return [
       ...(this.#afterUses(t, true) ? USE_KINDS : []),

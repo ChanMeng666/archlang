@@ -62,10 +62,19 @@ export const seatingOf: Reader["seatingOf"] = (...args) => required().seatingOf(
 export const symbolCabinet: Reader["symbolCabinet"] = (...args) => required().symbolCabinet(...args);
 export const drawSeating: Reader["drawSeating"] = (...args) => required().drawSeating(...args);
 
+// What only a tall cabinet's `sections` runs (src/elements/cabinet-sections.ts), in the same way.
+export const readSections: Reader["readSections"] = (...args) => required().readSections(...args);
+export const startsSections: Reader["startsSections"] = (...args) => required().startsSections(...args);
+export const resolveSections: Reader["resolveSections"] = (...args) => required().resolveSections(...args);
+
 // What only a plan written in feet and inches runs (src/written-reading.ts, RM9.945).
 export const onWrittenFaces: Reader["onWrittenFaces"] = (...args) => required().onWrittenFaces(...args);
 export const resolvedOn: Reader["resolvedOn"] = (...args) => required().resolvedOn(...args);
 export const writtenRoomsOf: Reader["writtenRoomsOf"] = (...args) => required().writtenRoomsOf(...args);
+
+// What only `dims auto` runs on a side of a building that an arc has to tell (src/facade-arcs.ts). No word of the source
+// shows it, so the preflight does not ask for it, and the first such plan is drawn again once the reader is in.
+export const readArcs: Reader["readArcs"] = (...args) => required().readArcs(...args);
 
 // Why an opening placed by relation is refused, and what to write instead (src/opening-refusals.ts, EMBED-SLIM7). A
 // source asks for `placeCorner` by its words. The compile that meets another ends, loads the reader and runs once more.

@@ -46,7 +46,7 @@ furniture shower … [drain channel top|right|bottom|left [offset <mm>] [length 
 ```
 
 1. **The edge** is the one the channel runs along: the piece's own side at `rotate 0`, read before turning or mirroring, as `seating` reads an island's.
-2. **`offset`** is from that edge to the near side of the **grate**, not to the flange for the waterproofing (30 mm all round in the drawing above), which lies under the tiles. Default 0, a grate against the wall.
+2. **`offset`** is from that edge to the near side of the **grate**, not to the flange for the waterproofing (30 mm all round in the drawing above), which lies under the tiles. Default 0, a grate against the wall. With an `offset` above 0 the floor falls to the channel **from both sides**, the strip between edge and grate too; with 0, from the far side only.
 3. **`length`** is the grate's, along the edge and centred on it. Default: the edge less 100 mm at each end. A written `size` is measured on the page, so the edge is measured there too: with `size 1000x1400 rotate 90` the edge called `top` is the right-hand side, 1400 long, and the default length is 1200.
 4. **The width is fixed at 70** in this first version. A `width` can be added later without changing a plan.
 5. **Errors**, one code, at the clause: on a category other than `shower`, on a `polygon`, a value that is not a positive length (an `offset` may be 0), a channel that does not fit inside the piece, or no written `length` on an edge of 200 mm or less, where the default would be zero or below.
@@ -66,7 +66,7 @@ furniture shower … [drain channel top|right|bottom|left [offset <mm>] [length 
 
 ## The plan
 
-The outline without a rim, the channel with a line along its middle, and two thin strokes that run to its ends, the way the tray's strokes run to its waste. No number and no arrow. The fall is a height, and heights draw nothing on the plan, so **the amount of fall is left out of this proposal**.
+The outline without a rim, the channel with a line along its middle, and two thin strokes that run to its ends, the way the tray's strokes run to its waste. With an `offset` above 0, two short strokes do the same across the strip behind the channel, so the plan does not read as a fall from one side only. No number and no arrow. The fall is a height, and heights draw nothing on the plan, so **the amount of fall is left out of this proposal**.
 
 ### Which way the piece faces
 

@@ -8,7 +8,16 @@
  */
 
 import type { DerivedWallRow, RoomPlacement, OpeningPlacement, FurniturePlacement } from "../ir.js";
-import type { CompassWord, FenceStyle, OutdoorKind, Point, RailSide, RouteKind, VerticalDir } from "../ast.js";
+import type {
+  CompassWord,
+  FenceStyle,
+  OutdoorKind,
+  Point,
+  RailSide,
+  RouteKind,
+  SectionKind,
+  VerticalDir,
+} from "../ast.js";
 import type { GrossAreaReason } from "../analyze/gross-area.js";
 import type { DoorKind, DoorLift, WallStatus, WindowKind } from "../grammar/tokens.js";
 import type { Diagnostic } from "../diagnostics.js";
@@ -139,7 +148,8 @@ export interface DoorSummary {
   kind?: DoorKind;
   /**
    * `"both"` on a `barn` or `pocket` door written `slide both` (card RM9.144): two leaves of
-   * `width/2`, one parking past each jamb. Absent otherwise — a one-leaf `slide left|right` is a
+   * `width/2`, one parking past each jamb; and on a `glazed_sliding` one: four panels,
+   * the middle two sliding over the outer two. Absent otherwise — a one-leaf `slide left|right` is a
    * drafting handedness and stays out, as above; `width` is still the one doorway.
    */
   slide?: "both";
@@ -459,6 +469,18 @@ export interface FurnitureSummary {
   /** With `seating`: the outline of the cabinets under the worktop, short of it by the overhang on the seated side.
    *  The piece's own outline is the worktop's. */
   cabinet?: Point[];
+  /** With `sections`: the height of the cabinet, in mm over the local finished floor. */
+  height_mm?: number;
+  /** What a tall cabinet holds (`sections`), from the floor up. Present only when written. */
+  sections?: SectionFact[];
+}
+
+/** One section of a tall cabinet. */
+export interface SectionFact {
+  kind: SectionKind;
+  /** Its bottom over the local finished floor, in mm. */
+  base_mm: number;
+  height_mm: number;
 }
 
 /** One seated side of an island, in plan coordinates. */
@@ -997,10 +1019,11 @@ export interface SceneSummary {
   /**
    * Overall extent in mm of room rectangles and **outer wall faces** (a 7000×6000
    * centerline plan inside a 200 shell is 7200×6200 outside). Where two straight
-   * wall ends form a mitre or bevel, it follows the drawn corner. Straight ends
+   * wall ends form a mitre or bevel, or three meet with two in line and the third
+   * square to them, it follows the drawn corner. Straight ends
    * that nothing meets stop at their last point.
    * Oblique bends within a wall and curved ends (measured without caps) can differ
-   * from the drawn outline. At T joints, junctions of three or more ends, in-line
+   * from the drawn outline. At T joints, other junctions of three or more ends, in-line
    * walls and walls too short for a mitre the square caps match the drawing but
    * can differ from `dims auto`.
    * Use `bbox` for authoring coordinates and `bbox_outer` for the building's size. Printed to 0.01 mm.

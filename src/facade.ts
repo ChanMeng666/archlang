@@ -9,12 +9,12 @@
  * drawing to disagree. Pure & deterministic — no I/O, no time.
  */
 
-import { pointAt, distanceBetween, translated, difference, innerProduct } from "./algebra/coordinates.js";
+import { pointAt, translated, difference, innerProduct } from "./algebra/coordinates.js";
 import type { Opening, ResolvedPlan, RRoom, RWall } from "./ir.js";
 import type { Bounds, WallSegment } from "./geometry.js";
 import { distPointToWallSegment, emptyBounds, extendBounds, segmentFaceExtremes, segmentsOfWall } from "./geometry.js";
-import { roomCorners, roomEdges, roomExtent } from "./geometry/room-ring.js";
-import { type Arc, arcContainsRay, arcExtremes, arcOffset, arcOpeningSpan, spanArc, jambHalf } from "./geometry/arc.js";
+import { roomCorners, roomExtent } from "./geometry/room-ring.js";
+import { type Arc, arcContainsRay, arcExtremes, arcOffset } from "./geometry/arc.js";
 import {
   PointInterner,
   wallBand,
@@ -22,19 +22,15 @@ import {
   type EdgeLoop,
   edgeStart,
   edgeEnd,
-  edgeMid,
-  loopWinding,
-  loopBBox,
-  unionBBox,
   pointKey,
   reverseLoop,
 } from "./geometry/band.js";
 import { lineCircleParams } from "./geometry/intersect.js";
 import { cross3, segmentsProperlyCross } from "./geometry/polygon.js";
-import { boxesMeet } from "./geometry/grid-index.js";
 import type { Point } from "./ast.js";
 import { SIDE_NORMAL } from "./algebra/d4.js";
 import { maxOf, minOf } from "./many.js";
+import { readArcs } from "./facade-arcs.js";
 import { arcKey, type BayLines, bayLines, baySide } from "./facade-bays.js";
 
 /** The four facades a dimension chain can run along. */
@@ -107,7 +103,7 @@ export interface ProfileSeg {
 }
 
 /** One direction along an open wall, keyed by the authored start of the run. */
-interface Run {
+export interface Run {
   wall: RWall;
   end: string;
   faces: EdgeLoop;
@@ -122,8 +118,10 @@ function nextRun(runs: FacadeProfile["runs"], run: Run): Run | undefined {
 }
 
 /** Walls joined end to end, read as if one statement had drawn them. */
-interface Chain {
+export interface Chain {
   edges: EdgeLoop;
+  /** Where an arc wall's end meets another wall: the run up to it, and the next. */
+  joints: [Run, Run][];
   closed: boolean;
   /** Does a straight face stand in it? Bridges do not count. */
   straight: boolean;
@@ -148,6 +146,7 @@ function arcChains({ runs, linked }: FacadeProfile): Chain[] {
       }
       const first = more ? start : tail.back!;
       const edges: EdgeLoop = [];
+      const joints: Chain["joints"] = [];
       const walls: RWall[] = [];
       let straight = false;
       let run: Run | undefined = first;
@@ -159,10 +158,12 @@ function arcChains({ runs, linked }: FacadeProfile): Chain[] {
           edges.push(e);
           straight ||= e.t === "line";
         }
-        run = nextRun(runs, run);
+        const next = nextRun(runs, run);
+        if (next && (run.faces.at(-1)!.t === "arc" || next.faces[0]!.t === "arc")) joints.push([run, next]);
+        run = next;
       }
       if (straight) for (const w of walls) linked.add(w);
-      chains.push({ edges, closed: run === first, straight });
+      chains.push({ edges, joints, closed: run === first, straight });
     }
   return chains;
 }
@@ -572,6 +573,12 @@ export function probeSide(
   side: Side,
   profile = facadeProfile(walls, SIDE_AXIS[side]),
 ): { line: number; half: number } | null {
+  const best = probedWall(ext, side, profile);
+  return best && { line: best.c0, half: best.half };
+}
+
+/** The wall {@link probeSide} reads on one side. */
+function probedWall(ext: Bounds, side: Side, profile: FacadeProfile): ProfileSeg | null {
   const [lo, hi] = sideSpan(ext, SIDE_AXIS[side]);
   const cross = sideLines(ext)[side];
   const mid = (lo + hi) / 2;
@@ -590,8 +597,7 @@ export function probeSide(
       best = s;
     }
   }
-  if (!best || bestDist > Math.max(best.half * 2, 1)) return null;
-  return { line: best.c0, half: best.half };
+  return !best || bestDist > Math.max(best.half * 2, 1) ? null : best;
 }
 
 /**
@@ -750,23 +756,27 @@ export function sideGeoms(ir: ResolvedPlan, ext: Extent): Record<Side, SideGeom>
     const p = probes[s];
     return hasRooms && !!p && SIDE_OUT[s] * (p.line - base[s]) > p.half / 2;
   };
-  const missed = SIDES.filter((s) => {
-    const profile = profiles[SIDE_AXIS[s]];
-    const ends: [Side, Side] = profile === h ? ["left", "right"] : ["top", "bottom"];
+  // `profile`: the walls to read, and `probe` the one the side is hosted by.
+  const outline = (s: Side, profile = profiles[SIDE_AXIS[s]], probe = probes[s]): number => {
+    const ends: [Side, Side] = SIDE_AXIS[s] === "h" ? ["left", "right"] : ["top", "bottom"];
     // A building with no square side has no host to tell by.
     const drawnInside =
       onFace(s) || ends.some(onFace) || (hasRooms && !probes[s] && !probes[ends[0]] && !probes[ends[1]]);
-    o[s] = outlineOuter(
+    return outlineOuter(
       profile,
       s,
       straight,
-      probes[s],
+      probe,
       ir.grid,
       hasRooms,
       [at(ends[0]), at(ends[1])],
       onFace(s) ? at(s) : null,
       drawnInside,
     );
+  };
+  const missed = SIDES.filter((s) => {
+    const profile = profiles[SIDE_AXIS[s]];
+    o[s] = outline(s);
     // The cap of a perpendicular run can project past the written end.
     const across = profile === h ? v : h;
     const sign = SIDE_OUT[s];
@@ -780,81 +790,11 @@ export function sideGeoms(ir: ResolvedPlan, ext: Extent): Record<Side, SideGeom>
     const [lo, hi] = sideSpan(ext, profile === h ? "v" : "h");
     return mixed && !besideArcs(profile, h.linked, s, (lo + hi) / 2, o[s]);
   });
-  if (missed.length) {
-    // Only rooms on an unresolved boundary can supply it. Reserve the
-    // ring/room comparisons and winding reads before doing the work.
-    let cost = 0;
-    const boundary = rooms.flatMap((r) => {
-      const b = roomExtent(r);
-      const sides = missed.filter((s) => Math.abs(sideLines(b)[s] - base[s]) <= 1e-9);
-      if (!sides.length) return [];
-      const edges = roomEdges(r);
-      cost += 2 * edges.length;
-      return [{ b, sides, edges }];
-    });
-    let left = READ_LIMIT / (ir._storeyCount ?? 1);
-    // Bridges close the winding test only. Only actual arcs supply witnesses.
-    const open: Bounds[] = [];
-    for (const { edges, closed, straight } of chains) {
-      if (!closed) {
-        const box = loopBBox(edges);
-        if (hasRooms && !boxesMeet(box, ext)) continue;
-        open.push(box);
-        // A lone open arc cannot establish a ring on its own.
-        if (!straight) continue;
-      }
-      edges.push({ t: "line", a: edgeEnd(edges.at(-1)!), b: edgeStart(edges[0]!) });
-      h.rings.push(edges);
-    }
-    for (const edges of h.rings) {
-      left -= boundary.length + edges.length * cost;
-      if (left < 0) {
-        for (const s of missed) contact[s] = null;
-        break;
-      }
-      const sides = new Set(hasRooms ? [] : missed);
-      if (hasRooms) {
-        const box = loopBBox(edges);
-        for (const r of boundary)
-          if (
-            boxesMeet(r.b, box) &&
-            r.edges.some((e) => loopWinding(edges, edgeStart(e)) || loopWinding(edges, edgeMid(e)))
-          )
-            for (const s of r.sides) sides.add(s);
-        if (!sides.size) continue;
-      }
-      for (const e of edges)
-        if (e.t === "arc")
-          for (const p of arcExtremes(e.arc))
-            for (const s of sides) {
-              const at = p[crossKey(s)];
-              if (SIDE_OUT[s] * (at - o[s]) > 1e-9) {
-                o[s] = at;
-                contact[s] = p;
-              }
-            }
-    }
-    // An open run matters only on sides where it could extend the outline.
-    if (open.length) {
-      const reach = sideLines(unionBBox(open));
-      for (const s of missed) if (SIDE_OUT[s] * (reach[s] - o[s]) > CONTACT_EPS) contact[s] = null;
-    }
-    // A window redraws the outside face. A door or a cased opening
-    // removes it, so omit a span whose actual witness is in that cut.
-    for (const el of ir.elements) {
-      if ((el.kind !== "door" && el.kind !== "opening") || !el.host?.arc) continue;
-      const arc = el.host.arc;
-      for (const s of missed) {
-        const p = contact[s];
-        if (!p) continue;
-        const r = distanceBetween(p, arc.center);
-        if (
-          Math.abs(r - arc.r) <= el.host.thickness / 2 + CONTACT_EPS &&
-          arcContainsRay(spanArc(arcOpeningSpan(arc, el.at, el.width, jambHalf(arc, el.width, el.jambs, r)), r), p)
-        )
-          contact[s] = null;
-      }
-    }
+  // Without an outline or a run that holds an arc, a missed side stands as read.
+  if (missed.length && (h.rings.length || chains.length)) {
+    const limit = READ_LIMIT / (ir._storeyCount ?? 1);
+    const probed = (s: Side) => probedWall(ext, s, profiles[SIDE_AXIS[s]]);
+    readArcs({ ir, ext, rooms, missed, profiles, chains, limit, o, contact, outline, probed, arcRoomSides });
   }
   if (ext.unread) for (const s of SIDES) contact[s] = null;
   const mk = (side: Side, lo: Side, hi: Side, sign: 1 | -1): SideGeom => ({

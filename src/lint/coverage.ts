@@ -65,6 +65,9 @@ export type LintSkipReason =
   | "single-storey"
   /** A window on a curved wall edge of the room is attributed to no room (PS0.12). */
   | "arc-window-unattributed"
+  /** The room's only glass looks onto a room with a side left open, such as a roofed porch. Light comes in
+   *  there, and how far it reaches is not worked out (RM9.1016). */
+  | "window-onto-open-porch"
   /** The rule measures a rectangle and declines a polygon room rather than its bounding box. */
   | "non-rectangular-room"
   /** The storey has no way in (no exterior door, no shaft arrival), so no walk is measured. */
@@ -282,6 +285,8 @@ export const SKIP_WHY: Readonly<Record<LintSkipReason, string>> = {
   "no-orientation": "the site names no street or hemisphere",
   "single-storey": "the plan has one storey",
   "arc-window-unattributed": "a window on a curved wall is attributed to no room",
+  "window-onto-open-porch":
+    "a window or glazed door looks onto a room with an open side, and how far daylight reaches there is not worked out",
   "non-rectangular-room": "the rule measures rectangles only",
   "no-entrance": "the storey has no way in",
   "arrival-no-floor": "no stair, lift or escalator that reaches the storey has clear floor where a person steps off it",

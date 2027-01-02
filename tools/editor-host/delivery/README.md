@@ -117,8 +117,9 @@ can tell. That takes the original documents.
 - Each leaf of a pair is a door of its own here, with the other one under `opening.pair_with`.
 - An `opening` with no leaf is not a door and is not listed. Its floor has a row in the
   [quantities](#the-quantities-row-by-row).
-- `resolvePlan()` gives no host wall for a door made by a component. Its wall, edges and swing are
-  unknown, and a record cannot be matched to it.
+- A door made by a component stands in a wall of that component, or in the nearest wall of the plan,
+  where that wall reaches it.
+  Where `resolvePlan()` gives it neither, its wall, edges and swing are unknown, and a record cannot be matched to it.
 - One plan file of up to 65,536 characters with up to 200 doors, eight evidence files of the same size and 400 records.
 - The records are synthetic. Nothing here is a site measurement, a shop drawing or a statement that someone
   can get through.

@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**213 errors** · **152 warnings**
+**214 errors** · **154 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -79,6 +79,7 @@ is the kind `open-boundary` and has no `id`. `side` is a word, not a number.
 | [`E_FURN_ROOM`](#e_furn_room) | error | Furniture placed `in` an unknown room. |
 | [`E_FURN_ROTATE`](#e_furn_rotate) | error | Furniture rotation must be a quarter-turn. |
 | [`E_FURN_SEATING`](#e_furn_seating) | error | Invalid `seating` on an island. |
+| [`E_FURN_SECTIONS`](#e_furn_sections) | error | Invalid `sections` on a tall cabinet. |
 | [`E_FURN_SIZE`](#e_furn_size) | error | Furniture needs a positive size: written, or its kind's catalogued footprint. |
 | [`E_GROUND_RANGE`](#e_ground_range) | error | A site's `ground` level is more than 100 m from the datum. |
 | [`E_HEIGHT_RANGE`](#e_height_range) | error | A height is outside the range a storey can be built at. |
@@ -148,7 +149,7 @@ is the kind `open-boundary` and has no `id`. `side` is a word, not a number.
 | [`E_PARTITION_TOO_SHORT`](#e_partition_too_short) | error | `walls from rooms`, or a `wall … between`, meets a shared edge shorter than the wall's thickness. |
 | [`E_PLACE_POLY`](#e_place_poly) | error | A placement clause aimed at a polygon room that has no one edge or corner to stand on. |
 | [`E_PLACE_REF`](#e_place_ref) | error | Furniture placed in an unknown or unplaced room. |
-| [`E_PLUGIN_SHAPE`](#e_plugin_shape) | error | A plugin resolved a statement to a built-in kind without that kind's shape. |
+| [`E_PLUGIN_SHAPE`](#e_plugin_shape) | error | A plugin is not an element definition, or resolved a statement to a built-in kind without that kind's shape. |
 | [`E_PNG_DEPENDENCY`](#e_png_dependency) | error | PNG/PDF export needs an optional dependency that is not installed. |
 | [`E_RANGE_LIMIT`](#e_range_limit) | error | Range too large. |
 | [`E_RATE_LIMITED`](#e_rate_limited) | error | This address sent more requests than the host answers per minute. |
@@ -325,6 +326,7 @@ is the kind `open-boundary` and has no `id`. `side` is a word, not a number.
 | [`W_OPENING_ABOVE_LINING`](#w_opening_above_lining) | warning | An opening's head stands above the sloped ceiling over it. |
 | [`W_OPENING_ABOVE_ROOF`](#w_opening_above_roof) | warning | An opening's head stands above the roof plane over it. |
 | [`W_OPENING_AT_JUNCTION`](#w_opening_at_junction) | warning | An opening runs into a wall junction, or leaves too short a nib of wall beside a jamb. |
+| [`W_OPENING_HOST_TIE`](#w_opening_host_tie) | warning | A component's opening stands equally near two walls outside it. |
 | [`W_OPENING_LONGER_THAN_WALL`](#w_opening_longer_than_wall) | warning | An opening is wider than its host wall run. |
 | [`W_OPENING_NOT_DIMENSIONED`](#w_opening_not_dimensioned) | warning | An opening on the outside of the building is on no `dims auto all` chain. |
 | [`W_OPENING_OFF_WALL`](#w_opening_off_wall) | warning | Opening does not lie on any wall. |
@@ -334,6 +336,7 @@ is the kind `open-boundary` and has no `id`. `side` is a word, not a number.
 | [`W_OVERALL_NOT_DIMENSIONED`](#w_overall_not_dimensioned) | warning | An overall dimension that `dims auto` would draw is missing. |
 | [`W_PATH_TOO_NARROW`](#w_path_too_narrow) | warning | The walk to a room squeezes below a passable width. |
 | [`W_PDF_COLOR_UNSUPPORTED`](#w_pdf_color_unsupported) | warning | The PDF cannot draw a colour the plan names. |
+| [`W_PDF_PATTERN_DENSE`](#w_pdf_pattern_dense) | warning | A wall material is past the PDF's pattern limit and is drawn plain. |
 | [`W_PDF_SCALE_REDUCED`](#w_pdf_scale_reduced) | warning | The PDF page would exceed 14,400 points at the declared scale. |
 | [`W_POCKET_RUN`](#w_pocket_run) | warning | A pocket door has no wall to slide into. |
 | [`W_REASSIGN_DEPRECATED`](#w_reassign_deprecated) | warning | Reassignment (`NAME = expr`) is deprecated and will be removed in a future major version. |
@@ -774,7 +777,7 @@ let x = sqrt(4)   # fixed: within the domain
 
 *error* — That clause is not available on this kind of door.
 
-**Cause.** A `door` statement carries a clause its kind has no meaning for: `hinge` on any of the sliding family (`sliding`/`glazed_sliding`/`barn`/`bifold`/`pocket` — nothing is hinged to a jamb) or on a `double` door (a leaf hangs on each jamb, so there is no side to choose), `swing` on a `sliding`, `glazed_sliding` or `pocket` door (the panel stays in the plane of the wall, or inside it), or `slide`/`open` on a `hinged` or `double` door (nothing travels along the wall). `lift` (where the open panel goes) belongs to `garage` only, and a `garage` door takes nothing else. `slide both` (two leaves, one past each jamb) belongs to `barn` and `pocket` only: on a `sliding` or `glazed_sliding` door the bypass panels never leave the reveal and `bifold` does not take it, so there it is this error at the word `both`, with no machine fix (the kind is the author's choice). ArchLang refuses rather than draws the statement as if the clause were absent — silently ignoring a written clause is the silent-error design this project rules out (the v1.23 precedent: rectangle-only clauses REFUSE a polygon room rather than approximate it).
+**Cause.** A `door` statement carries a clause its kind has no meaning for: `hinge` on any of the sliding family (`sliding`/`glazed_sliding`/`barn`/`bifold`/`pocket` — nothing is hinged to a jamb) or on a `double` door (a leaf hangs on each jamb, so there is no side to choose), `swing` on a `sliding`, `glazed_sliding` or `pocket` door (the panel stays in the plane of the wall, or inside it), or `slide`/`open` on a `hinged` or `double` door (nothing travels along the wall). `lift` (where the open panel goes) belongs to `garage` only, and a `garage` door takes nothing else. `slide both` (two leaves that part from the middle) belongs to `barn`, `pocket` and `glazed_sliding` only: `sliding` and `bifold` do not take it, so there it is this error at the word `both`, with no machine fix (the kind is the author's choice). ArchLang refuses rather than draws the statement as if the clause were absent — silently ignoring a written clause is the silent-error design this project rules out (the v1.23 precedent: rectangle-only clauses REFUSE a polygon room rather than approximate it).
 
 **Fix.** Delete the clause (the machine-applicable fix does exactly that), or change the door's kind to one the clause belongs to. `swing` on a `barn` or `bifold` door is legal and means which FACE of the wall the panel hangs on or folds toward — it is not a leaf arc.
 
@@ -1294,6 +1297,26 @@ furniture island at (0,0) size 2000x1000 seating bottom stools 6 overhang 300   
 furniture island at (0,0) size 2000x1000 seating bottom stools 3 overhang 300   # fixed: 667 mm each
 ```
 
+## E_FURN_SECTIONS
+
+*error* — Invalid `sections` on a tall cabinet.
+
+**Cause.** `sections height <mm> { … }` lists what a `tall_cabinet`, `pantry` or `larder` holds, from the floor up. Each line is a `drawer`, an `oven`, a `microwave` or a `cabinet`, then `height <mm>`. The heights must add up to the height of the cabinet: nothing is stretched and no gap is filled. A cabinet takes 1 to 24 sections.
+
+**Fix.** Change the heights until they add up to the cabinet's, or write their total as the cabinet's height. On any other kind of piece, leave the block out.
+
+```arch static
+furniture tall_cabinet at (0,0) size 600x600
+  sections height 2400 { drawer height 300 oven height 600 cabinet height 1400 }   # error: 2300 mm of 2400
+```
+
+**Fixed.**
+
+```arch static
+furniture tall_cabinet at (0,0) size 600x600
+  sections height 2400 { drawer height 300 oven height 600 cabinet height 1500 }   # fixed: 2400 mm
+```
+
 ## E_FURN_SIZE
 
 *error* — Furniture needs a positive size: written, or its kind's catalogued footprint.
@@ -1334,9 +1357,9 @@ site { street south ground -450 }   # fixed: 450 mm below the datum
 
 *error* — A height is outside the range a storey can be built at.
 
-**Cause.** A `height`, `slab`, `clear`, `sill` or `head` clause, or a `roof`'s `eaves`, `ceiling` or `flat`, evaluated to a number no building has: zero or negative, not finite, or above 100 m. A clause value must lie in (0, 100 m]; a roof plane's derived height must lie in [−100 m, 100 m] (the lower bound is a terrain's ground bound): a steep `pitch` over a wide span or a long `overhang` is refused at its `pitch`, and a lining that a `slope` lifts past 100 m at its `slope`. A wall or a head at zero is not a low one, it is a missing one. A window `sill` of exactly 0 is the one exception and is legal — it means a floor-length window. **The range guards the ENDS, not the units:** heights are millimetres like every other number in the language, so `height 3` is three millimetres, is inside the range, and is accepted — the compiler will not guess that three metres was meant, because that would put a number in the datum the author never wrote.
+**Cause.** A `height`, `slab`, `clear`, `sill` or `head` clause, a `roof`'s `eaves`, `ceiling` or `flat`, or a `height` in a cabinet's `sections`, evaluated to a number no building has: zero or negative, not finite, or above 100 m. A clause value must lie in (0, 100 m]; a roof plane's derived height must lie in [−100 m, 100 m] (the lower bound is a terrain's ground bound): a steep `pitch` over a wide span or a long `overhang` is refused at its `pitch`, and a lining that a `slope` lifts past 100 m at its `slope`. A wall or a head at zero is not a low one, it is a missing one. A window `sill` of exactly 0 is the one exception and is legal — it means a floor-length window. **The range guards the ENDS, not the units:** heights are millimetres like every other number in the language, so `height 3` is three millimetres, is inside the range, and is accepted — the compiler will not guess that three metres was meant, because that would put a number in the datum the author never wrote.
 
-**Fix.** Write the height in millimetres. Dropping a `height`, `sill` or `head` clause restores its default — 3000 for a storey, 2100 for a door or window head, 900 for a window sill. For an opening, the automatic fix can drop a lone height clause if the defaults fit. A storey without its `slab` or `clear` simply states none. A roof clause carries no automatic fix. Lower the clause value or the `pitch` or `overhang` that determines it.
+**Fix.** Write the height in millimetres. Dropping a `height`, `sill` or `head` clause restores its default — 3000 for a storey, 2100 for a door or window head, 900 for a window sill. For an opening, the automatic fix can drop a lone height clause if the defaults fit. A storey without its `slab` or `clear` simply states none. A `height` in a cabinet's `sections` has no default and no automatic fix: write one in range. A roof clause carries no automatic fix. Lower the clause value or the `pitch` or `overhang` that determines it.
 
 ```arch static
 wall id=w1 exterior thickness 200 height 0 { (0,0) (4000,0) close }   # error: a wall with no height
@@ -2490,11 +2513,11 @@ furniture bed in bedrm centered size 1500x2000   # fixed: the room exists
 
 ## E_PLUGIN_SHAPE
 
-*error* — A plugin resolved a statement to a built-in kind without that kind's shape.
+*error* — A plugin is not an element definition, or resolved a statement to a built-in kind without that kind's shape.
 
-**Cause.** A third-party `ElementDef` passed through `compile(src, { plugins })` resolves its statements with its own `resolve`, and may return an element whose `kind` is a built-in one (`wall`, `walls`, `room`, `door`, `window`, `opening`, `furniture`, `stair`, `roof`, `void`, `outdoor`, `fence`, `section`, `elevator` or `escalator`): a plugin that replaces a built-in kind, or a new kind that stands for one. The core then reads it as that kind, so it must carry the fields that kind's resolved type declares required (a wall's `points`, a room's or a piece's `at` and `size`, a door's `host`, …). One missing, or holding the wrong kind of value, is reported at the statement, naming every such field, and the element is left out of the plan rather than read half-formed. An array or a door's `host` is read to its entries' own fields (`openings[0].at`). A `column`, a `dim`, a `route` and a `roof_window` are checked too, except that a plugin with its own `bounds` may give a `column` another shape or leave out a route's `routeKind`. A repeated statement reports once per storey, and says how many more elements it stands for.
+**Cause.** Two faults share this code. First, the `plugins` option: it is an array, and each entry is one `ElementDef`, with a `kind` and a `keyword` (strings) and the functions `parse`, `idPrefix`, `resolve`, `bounds` and `render`. An entry that is something else (a package object, a string, an array inside the array, a definition with a part missing) is reported once the plan needs what is missing: when a word that nobody defines or the word of the entry is written, or when an element of its own kind asks for `bounds` or `render`. `null` and what cannot be read are reported at once. The report stands at source offset 0, since the fault is the option and not the source, and gives the index and what is missing. A plan that needs none of it is drawn. Second, a resolved statement: a third-party `ElementDef` resolves its statements with its own `resolve`, and may return an element whose `kind` is a built-in one (`wall`, `walls`, `room`, `door`, `window`, `opening`, `furniture`, `stair`, `roof`, `void`, `outdoor`, `fence`, `section`, `elevator` or `escalator`): a plugin that replaces a built-in kind, or a new kind that stands for one. The core then reads it as that kind, so it must carry the fields that kind's resolved type declares required (a wall's `points`, a room's or a piece's `at` and `size`, a door's `host`, …). One missing, or holding the wrong kind of value, is reported at the statement, naming every such field, and the element is left out of the plan rather than read half-formed. An array or a door's `host` is read to its entries' own fields (`openings[0].at`). A `column`, a `dim`, a `route` and a `roof_window` are checked too, except that a plugin with its own `bounds` may give a `column` another shape or leave out a route's `routeKind`. A repeated statement reports once per storey, and says how many more elements it stands for.
 
-**Fix.** Return the built-in kind's whole resolved shape from the plugin's `resolve` (calling the built-in `resolve` and adding to its result is the simplest way), or give the element a kind of the plugin's own.
+**Fix.** For an entry of `plugins`, pass the definition itself: `{ kind, keyword, parse, idPrefix, resolve, bounds, render }`. For a statement, return the built-in kind's whole resolved shape from the plugin's `resolve` (calling the built-in `resolve` and adding to its result is the simplest way), or give the element a kind of the plugin's own.
 
 ```arch static
 furniture at (1000,1000) r 400   # `furniture` replaced by a plugin whose resolve returns no `size`: error
@@ -5009,7 +5032,7 @@ furniture wc at (5800,3050) size 700x400   # lint: WC blocks the doorway
 
 **Expect.** Write `expect W_DOOR_CLEARANCE reason "Explain why"` before the flagged standalone door.
 
-**Cause.** A door's width is below the configured minimum passable width (default 700 mm). A `double` door is judged by one leaf, half its width: a person passes through one active leaf (ADA 2010 Standards 404.2.3), so `double width 1000` is judged as a 500 mm door. A `sliding` or `glazed_sliding` door is judged the same way: one panel of two moves, so half the doorway stays shut. A `pocket` or `barn` door parks clear of the doorway and keeps its whole width.
+**Cause.** A door's width is below the configured minimum passable width (default 700 mm). A `double` door is judged by one leaf, half its width: a person passes through one active leaf (ADA 2010 Standards 404.2.3), so `double width 1000` is judged as a 500 mm door. A `sliding` or `glazed_sliding` door is judged the same way: one panel of two moves, or the middle two of four on a `glazed_sliding` door with `slide both`, so half the doorway stays shut. A `pocket` or `barn` door parks clear of the doorway and keeps its whole width.
 
 **Fix.** Widen the door to at least the minimum clear width.
 
@@ -5800,7 +5823,7 @@ room at (0,0) size 2800x3000   # fixed: on the grid
 
 **Expect.** Write `expect W_HABITABLE_NO_WINDOW reason "Explain why"` before the flagged standalone room.
 
-**Cause.** A room whose use is `living`, `dining` or `kitchen` (its `uses`, or its label when it has none: "Living", "Living Room" and "Kitchen / Living" all classify) has no window on any of its walls. A room people live in needs daylight. The window test is the one `W_BEDROOM_NO_WINDOW` uses, a window centred on the room's own perimeter, which is also how `describe().windows[].room` attributes a window. A window into another room indoors stays that room's window there, but it brings no daylight, so it does not count and the warning names it. A plain `door` (no `kind` in `describe`) and a solid `sliding` door do not count. A `glazed_sliding` door counts when it opens outside, onto a terrace or onto a balcony, a light well or a courtyard, but not where another wall stands within 300 mm of it with an indoor room behind. If `between` lists another room id, check its `uses` and label in the source. A hall or an enclosed winter garden counts as indoors. For a `roof_window`, check `roof_windows[].roof` and `at`. Its whole footprint must fit on one pitched roof face. Look for the highest storey with a room directly under its centre. That room gets the light even if a lower storey declares the roof. Lint ignores a `roof_window` marked `status demolish`. A window on a curved wall edge is on no room's straight edge, so it is attributed from the shape instead: to the room whose floor lies one wall thickness behind it, or, for a bay drawn outside a room that stops at the curve's chord, to the room the chord bounds when no wall closes the bay off. Where neither finds a room, describe reports its `room` as null, and a room bounded by a curved wall edge that carries such a window is skipped rather than reported, because whether that window lights it is not known. A bedroom is never reported by this code (that is `W_BEDROOM_NO_WINDOW`), and a bath, WC, hall or room with no classified use is never asked. A room whose only such use is `kitchen` is asked only on a plan that reads as a dwelling: on one that reads as non-residential (a café, restaurant or clinic label; or, with no bedroom or living room, a room whose use is `office` or a shop, lobby, reception, waiting or meeting label) an office kitchenette has no daylight duty, so it is declared to the lint coverage report (`non-dwelling`) instead; the `residential-basic` profile asks it on every plan. The hint names the `exterior` walls that run along an outside edge of the room (one with no room beyond it), or says that none does.
+**Cause.** A room whose use is `living`, `dining` or `kitchen` (its `uses`, or its label when it has none: "Living", "Living Room" and "Kitchen / Living" all classify) has no window on any of its walls. A room people live in needs daylight. The window test is the one `W_BEDROOM_NO_WINDOW` uses, a window centred on the room's own perimeter, which is also how `describe().windows[].room` attributes a window. A window into another room indoors stays that room's window there, but it brings no daylight, so it does not count and the warning names it. A plain `door` (no `kind` in `describe`) and a solid `sliding` door do not count. A `glazed_sliding` door counts when it opens outside, onto a terrace or onto a balcony, a light well or a courtyard, but not where another wall stands within 300 mm of it with an indoor room behind. If `between` lists another room id, check its `uses` and label in the source. A hall or an enclosed winter garden counts as indoors. Another room with a side left open, such as a roofed porch, lets in light that ArchLang does not measure, so a room whose only glass looks onto one is listed in the coverage report (`window-onto-open-porch`) and not reported here. For a `roof_window`, check `roof_windows[].roof` and `at`. Its whole footprint must fit on one pitched roof face. Look for the highest storey with a room directly under its centre. That room gets the light even if a lower storey declares the roof. Lint ignores a `roof_window` marked `status demolish`. A window on a curved wall edge is on no room's straight edge, so it is attributed from the shape instead: to the room whose floor lies one wall thickness behind it, or, for a bay drawn outside a room that stops at the curve's chord, to the room the chord bounds when no wall closes the bay off. Where neither finds a room, describe reports its `room` as null, and a room bounded by a curved wall edge that carries such a window is skipped rather than reported, because whether that window lights it is not known. A bedroom is never reported by this code (that is `W_BEDROOM_NO_WINDOW`), and a bath, WC, hall or room with no classified use is never asked. A room whose only such use is `kitchen` is asked only on a plan that reads as a dwelling: on one that reads as non-residential (a café, restaurant or clinic label; or, with no bedroom or living room, a room whose use is `office` or a shop, lobby, reception, waiting or meeting label) an office kitchenette has no daylight duty, so it is declared to the lint coverage report (`non-dwelling`) instead; the `residential-basic` profile asks it on every plan. The hint names the `exterior` walls that run along an outside edge of the room (one with no room beyond it), or says that none does.
 
 **Fix.** Add a `window` on an exterior wall of the room; the hint names those walls. A glass sliding door counts when it is written `door glazed_sliding` and leads outside, to a terrace, to a balcony or to a light well or courtyard; plain `sliding` is a solid panel. It does not count where another wall stands within 300 mm of it with an indoor room behind. A `roof_window` counts when it lies on one roof slope above this room and no room on a higher storey lies between. Accept the warning if a light in a flat roof lights the room. There is no machine fix: where a window goes on a facade is a design decision. Compare the source with `doors[].kind` (door type) and `between` (both sides) in `archlang describe plan.arch --json`.
 
@@ -6369,6 +6392,36 @@ wall partition thickness 100 { (4000,0) (4000,5000) }
 window on shell at 6000 width 2000   # fixed: clear of the partition
 ```
 
+## W_OPENING_HOST_TIE
+
+*warning* — A component's opening stands equally near two walls outside it.
+
+**Expect.** This warning cannot be expected.
+
+**Cause.** A door, window or cased opening written at a point in a `place`d component, on no wall the component draws, is hosted after placement by the nearest standing wall of the plan, where that wall reaches it. Here two different walls are equally near (two walls drawn on one line, or a point on the joint of two walls). The answer does not depend on the order the walls are written in: neither wall is cut and the opening keeps what it had. Two segments of one wall are not a tie, and a wall being demolished is never counted.
+
+**Fix.** Follow the hint, whose statement compiles. Where the two walls differ in category, add `wall exterior` or `wall partition` to the statement in the component. Otherwise write the opening in the plan that draws the walls, with `wall <id>`, or `between <A> and <B> at center` for a partition derived from rooms. Moving the opening off the joint, or drawing the two walls on different lines, also clears it. A component cannot name a wall outside itself.
+
+```arch static
+component entry() {
+  door at (2000,0) width 900
+}
+wall id=a exterior thickness 200 { (0,0) (4000,0) }
+wall id=b exterior thickness 200 { (0,0) (4000,0) }
+place entry() as e at (0,0)   # warning: a and b are equally near
+```
+
+**Fixed.**
+
+```arch static
+component entry() {
+  door at (2000,0) width 900
+}
+wall id=a exterior thickness 200 { (0,0) (4000,0) }
+wall id=b exterior thickness 200 { (0,3000) (4000,3000) }
+place entry() as e at (0,0)   # fixed: only a runs under the door
+```
+
 ## W_OPENING_LONGER_THAN_WALL
 
 *warning* — An opening is wider than its host wall run.
@@ -6608,6 +6661,26 @@ wall exterior thickness 200 { (0,0) (4000,0) }   # compile -f pdf
 ```arch static
 theme { wall: "#b00020" }
 wall exterior thickness 200 { (0,0) (4000,0) }   # compile -f pdf
+```
+
+## W_PDF_PATTERN_DENSE
+
+*warning* — A wall material is past the PDF's pattern limit and is drawn plain.
+
+**Expect.** This warning cannot be expected.
+
+**Cause.** The wall patterns of one PDF page have a limit. A material past it, most often because its `scale` is far below 1, is drawn plain, in its base colour, on the walls and in the legend. SVG and PNG are not affected.
+
+**Fix.** Write a larger `scale` after the wall's `material`, or compile to SVG or PNG.
+
+```arch static
+wall exterior thickness 200 material brick scale 0.01 { (0,0) (9000,0) }   # compile -f pdf
+```
+
+**Fixed.**
+
+```arch static
+wall exterior thickness 200 material brick scale 1 { (0,0) (9000,0) }   # compile -f pdf
 ```
 
 ## W_PDF_SCALE_REDUCED

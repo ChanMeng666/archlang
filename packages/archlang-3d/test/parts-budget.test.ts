@@ -59,6 +59,13 @@ const HOUSE = `plan "t" { units mm grid 0
     furniture wardrobe id=ward at (1500,1500) size 1800x600 rotate 90
   } }`;
 
+/** A cabinet of 24 `sections`, 3000 mm high where a plain one is 2100. */
+const SECTIONED = `sections height 3000 { ${"drawer height 125 oven height 125 microwave height 125 cabinet height 125 ".repeat(6)}}`;
+const tall = (block: string, size = "600x650", turn = 0): string => `plan "t" { units mm grid 0
+  wall id=w exterior thickness 200 height 3200 { (0,0) (9000,0) (9000,7000) (0,7000) close }
+  room id=r at (0,0) size 9000x7000
+  furniture larder id=tall at (3000,3000) size ${size} rotate ${turn} ${block} }`;
+
 describe("the count made before building", () => {
   const HALF = Math.ceil(EXAMPLES_LIST.length / 2);
   it("is the number of shells, and the reach theirs, for every family and size", () => {
@@ -88,6 +95,21 @@ describe("the count made before building", () => {
           if (shells) counted++;
         }
     expect(counted).toBeGreaterThan(900);
+  });
+
+  it.each([
+    ["on its own front", "600x650", 0],
+    ["turned", "650x900", 90],
+  ])("is the number of shells of a cabinet of 24 `sections`, and the reach the height written, %s", (_, size, turn) => {
+    const [f] = pieces(scene(tall(SECTIONED, size, turn)));
+    const shells = t0Shells(f!, 0)!.shells;
+    expect(shells.length).toBeGreaterThan(100);
+    expect(t0PartCount(f!)).toBe(shells.length);
+    expect(t0Reach(f!)).toEqual([0, 3_000_000]);
+    expect(heights(shells)).toEqual([0, 3_000_000]);
+    // No generator builds it at another turn.
+    const askew = { ...f!, yawDeg: -45 };
+    expect([t0PartCount(askew), t0Reach(askew), t0Shells(askew, 0)]).toEqual([null, null, null]);
   });
 
   const big = readFileSync(join(REPO, "test", "review-sheet", "p8-many.arch"), "utf8");
@@ -202,6 +224,20 @@ describe("past the bound", () => {
     expect(furniture(m).find((n) => n.id === id)!.shells).toHaveLength(1);
     expect(at(m)).toEqual([low * 1000, high * 1000]);
     expect(at(m)).toEqual(at(buildMesh(ROOM)));
+  });
+
+  it("a cabinet of `sections` counts as what it builds, and its box has the height written", () => {
+    const s = scene(tall(SECTIONED));
+    const own24 = builtOf(s);
+    expect(pastParts(s, own24)).toBeUndefined();
+    expect(pastParts(s, own24 - 1)?.value).toMatchObject({ built: "greybox", pieces: 1 });
+    const m = buildMesh(crowded(s));
+    const [node] = own(m);
+    expect(node!.shells).toHaveLength(1);
+    expect(heights(node!.shells, 5000)).toEqual([0, 3_000_000]);
+    // A box has no fronts to tell of, and no height of its family's.
+    expect(m.assumptions.filter((a) => a.rule.startsWith("furniture-section-"))).toEqual([]);
+    expect(m.assumptions.filter((a) => a.field === "height_mm(larder)")).toEqual([]);
   });
 
   it("walls, slabs, doors, windows and every piece of trim are as they were, beside a rug and a hung cabinet too", () => {

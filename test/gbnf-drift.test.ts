@@ -503,6 +503,14 @@ const AGREEMENT: [string, string][] = [
       `  furniture island polygon (0,0) (2000,0) (2000,1000) label "x" seating edge from (0,0) to (2000,0) stools 2 overhang 30cm`,
     ),
   ],
+  [
+    "furniture sections",
+    P(
+      `  furniture tall_cabinet at (0,0) size 600x600 clear front 900\n    sections height 2.4m {\n      drawer height 300\n      oven height 600 microwave height 450\n      cabinet height 1050\n    }`,
+    ),
+  ],
+  ["furniture sections, no height", P(`  furniture larder at (0,0) size 600x600 sections { oven height 600 }`)],
+  ["furniture sections, another kind", P(`  furniture larder at (0,0) sections height 600 { fridge height 600 }`)],
   ["furniture seating, no count", P(`  furniture island at (0,0) size 2000x1000 seating bottom overhang 300`)],
   ["room clear literal", P(`  room id=r2 at (6000,0) clear 1000x1000`)],
   ["room clear with units", P(`  room id=r2 at (6000,0) clear 3m x 2m`)],

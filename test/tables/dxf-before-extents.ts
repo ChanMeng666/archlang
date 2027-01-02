@@ -21,14 +21,16 @@ export const DXF_BEFORE_RM9_536: ReadonlyArray<readonly [row: string, digest: st
   ["examples/garden-loft.arch", "0202405e4fd3256130cc18c76537c8962690275246f8786b19f3a1e8f888473f"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 3741f49d)
   // RM9.630: parallel jambs on curved doorways (was 35ab3267).
   ["examples/hexagon-pavilion.arch", "7f51ece80ee3c6b532af2c6572ed7e23fb9574bffd092a3eb89f9cb6260f4912"], // RM9.949 (was f2637ca9); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 0a46c758). RM9.510: a free wall end stops on its last point (was 62e33d1d).
-  ["examples/hillside-villa.arch", "7ae608d003aee1568bd0e22dbd6e0343d7da9399e35a8c6888d95fdf25fee5b9"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 9e3ee8b3). RM9.520: window_10 moves 28.3 mm onto its arc (was e738f4c9)
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 7ae608d0).
+  ["examples/hillside-villa.arch", "e849655645e0c874fa784a7cb12b0faf7a18c13d4713df8a7c1e0b4d39b4e8b9"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 9e3ee8b3). RM9.520: window_10 moves 28.3 mm onto its arc (was e738f4c9)
   ["examples/imports.arch", "e37d05c493d28710f71d5ceda0f3ff0415555c310f495461398e787eb081de96"],
   // RM9.347: knob-flat bedroom window moved to the right wall (was 93331658).
   ["examples/knob-flat.arch", "e2a26d9e165ef02cedd5049c4796ac9997a6e41df116c32aa6275564282b1ab0"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 6e320719)
   ["examples/laneway-house.arch", "33bcf6e882bf7357e66df856dd40e45fcdf38da2656ecedc9aec9f46dfe45853"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 2b51d133)
   // RM9.630: parallel jambs on curved doorways (was 6a423c8d).
   ["examples/library.arch", "12c4331ad9baee57790a9ba48ae2af28cab12ee33afab7705204c4738eee4473"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 85ab7bee)
-  ["examples/materials.arch", "9bb0499729961a3bbdfb18e1277820cda3a34ce51dd35d42f77ef1fc2643b396"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was dc163494)
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 9bb04997).
+  ["examples/materials.arch", "c908d53cd28fdac22f64969ced48b7ae861e53bf472858034b90ea090b4a1dbf"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was dc163494)
   ["examples/museum-wing.arch", "519084189e6162a8330041465c14e1f5a60a732963f679d9e0b765bca710f052"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was dc855079)
   ["examples/museum-wings.arch", "52111c074823f7c60690872cbae75bf8e9afe9ecc856043f55fbd3e594c388f3"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 1d234ef9)
   ["examples/museum.arch", "150a9a9d7782318646b3b4ce0361c604a9fbf92e5f83af94a685f65f2f89fc04"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was cd1321f0)

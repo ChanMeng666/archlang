@@ -81,6 +81,7 @@ import { link } from "./import.js";
 // The memoised internal parse (it returns the shared tree `compile()` caches), not the public `parse()`.
 import { isPluginStatement, parse } from "./parser.js";
 import { reserveStatement } from "./id-deltas.js";
+import { checkedOptions } from "./plugin-input.js";
 import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
 import { NULL_WORLD } from "./world.js";
 import { MAX_EVAL_STEPS, withStepMeter } from "./expr.js";
@@ -755,7 +756,7 @@ function getBaseline(
   }
   cached = undefined;
 
-  const pipelineOpts: CompileOptions = { world: opts.world, plugins: opts.plugins };
+  const pipelineOpts: CompileOptions = checkedOptions({ world: opts.world, plugins: opts.plugins });
   // The room-label relocation the drawing counted (`src/draw-meter.ts`), in steps: the one analysis
   // a compile notes, which every proof's twin compile repeats.
   const { value: compiled, steps: drawnLabels } = countAnalysisSteps(() => compileUncached(source, pipelineOpts));

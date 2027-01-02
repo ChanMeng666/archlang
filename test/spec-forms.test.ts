@@ -333,6 +333,11 @@ const POSITIVE: Snippet[] = [
   },
   {
     keyword: "door",
+    note: "glazed_sliding `slide both`: the inner 2 of 4 panels slide",
+    src: plan(`${BOX}\n  door glazed_sliding on w1 at 50% width 2700 slide both open 0.5`),
+  },
+  {
+    keyword: "door",
     note: "a `double` pair takes `swing` (in, out or into a room), never `hinge`",
     src: plan(`${BOX}\n${ROOM}\n  door double on w1 at 70% width 1800 swing into r1`),
   },
@@ -503,6 +508,16 @@ const POSITIVE: Snippet[] = [
         `  furniture island at (600,600) size 2000x1000\n    seating bottom stools 3 overhang 300 clear behind 900\n` +
         `  furniture island polygon (4000,1483) (4000,1000) (6007,1000) (6007,2422) (4940,2422)\n` +
         `    seating edge from (4940,2422) to (4000,1483) stools 2 overhang 300`,
+    ),
+  },
+
+  {
+    keyword: "furniture",
+    note: "what a tall cabinet holds from the floor up: `sections`, one of each kind",
+    src: plan(
+      `${BOX}\n  room id=r1 at (0,0) size 8000x5000 uses kitchen\n` +
+        `  furniture tall_cabinet at (600,600) size 600x600 clear front 900\n    sections height 2400 {\n` +
+        `      drawer height 300\n      oven height 600\n      microwave height 450\n      cabinet height 1050\n    }`,
     ),
   },
 
@@ -1237,7 +1252,7 @@ const NEGATIVE: Negative[] = [
   {
     code: "E_DOOR_KIND_CLAUSE",
     channel: "compile",
-    note: "`slide both` is barn/pocket only: bypass panels never leave the reveal",
+    note: "`slide both` is barn/pocket/glazed_sliding only",
     src: plan(`${BOX}\n  door sliding on w1 at 50% width 1600 slide both`),
   },
   {

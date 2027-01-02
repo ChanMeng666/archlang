@@ -66,7 +66,8 @@ export const SCENE_AND_STEPS = digestTable("SCENE_AND_STEPS", [
   // RM9.936 (RM-D487, was a7b354a2): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   // RM9.949 (was cb21811c): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was cb21811c): overall size rounded to 0.01 mm.
-  ["32eddc1970a6672141b3ca1fb7e5ac19d7060e53ec9f87a6c09cb1d9d802fb4d", "examples/hillside-villa.arch"],
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 32eddc19).
+  ["3c80bc87d6cdf716e7e66cae131ac883a5c0a3ed1e8f382f8e1a85c04377f0b2", "examples/hillside-villa.arch"],
 
   // net room stamps and basis note (was 761a8a8a); CV11-examples (was 7d331b65): example source edited (hob landings added)
   ["ed45afe8bd1db7f96b216b3cb7fd17808b5b8b6b9d8b10ba4f09c7a813a67eb0", "examples/imports.arch"],
@@ -85,7 +86,8 @@ export const SCENE_AND_STEPS = digestTable("SCENE_AND_STEPS", [
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4df31cf2). net room stamps and basis note (was a23d06b2); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was f44cf859); RM9.424: the corner of two walls is mitred (was 3855f00c); RM9.460: bbox_outer follows the drawn corner; owner agreed 2026-12-25 (was 9182e7b4)
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 6ed454ed).
-  ["371489cb5071ff16f5c82baa0a814f4bd48bca4c73b5cf65af1bdbf6fbf3a2d4", "examples/materials.arch"],
+  // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 371489cb).
+  ["d4d4ee6bd87480fb0819db178188240d47e46ece4cd1466434da0aa55f6b6c5b", "examples/materials.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 7566d97e). net room stamps and basis note (was e949de01)
   ["ef04dde01c72dca020af3ce15fca9f3e9506571d15da4634d3fc8e179e916fe5", "examples/museum-wing.arch"],
