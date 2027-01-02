@@ -1739,8 +1739,9 @@ export const WHOLE = digestTable("WHOLE", [
   ],
 
   // RM1.5a: the on-void hint quotes the gap from its room (was f1ea90d6)
+  // RM9.1069 (was 4bcedc16, RM-D508): the void's dashes lie over the stair's edge where both stand on y=3500.
   [
-    "4bcedc16f0e0e26405b03b5b7b2ab27c7aaa16d98e39675250fe081bd1340409",
+    "3693c1cb8b7f282bf6d7bd319143e49917ee9b6288e69d613e95174088b68399",
     "table:void-rail-plans#VOID_INLINE_ROWS[inline:void-rectangles]",
   ],
 
