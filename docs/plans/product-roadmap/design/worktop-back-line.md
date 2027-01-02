@@ -6,7 +6,8 @@ The idea and the four examples are LB-Mike's.
 
 **Where it stands.** Steps 2 and 3 of [section 7](#7-building-it-in-steps) are built: `worktop`, `counter` and words
 the catalogue doesn't know, with their fronts and `clear front`. [docs/furniture.md](../../../furniture.md#drawn-from-the-back-line)
-describes the form as it works today. A sink or a hob set into the worktop, sofas and 3D are still to come.
+describes the form as it works today. In 3D a `worktop` or a `counter` is built along its line, and any other word is a
+block of its outline. A sink or a hob set into the worktop and sofas are still to come.
 
 You write where the back of the worktop runs and how deep it is. ArchLang works out the front.
 
@@ -253,7 +254,7 @@ length, and a small edit could change which one is checked.
 | A placed component | The points move with it. A reflection also swaps `side`, so the piece needs no `mirror` |
 | SVG and PDF | The drawing in section 2 |
 | DXF | Plain lines on the furniture layer, as for `polygon`. One segment is a block, as a rectangle is |
-| 3D | Each piece follows its outline: a worktop on its cabinets, a sofa with seat, back and arms. Until that step ships, it is the grey block that `polygon` gets today, which also fills the inside of the L or U. The model's list of assumptions says so |
+| 3D | Each piece follows its outline: a worktop on its cabinets, a sofa with seat, back and arms. Built for `worktop` and `counter`: cabinets, doors, a plinth and a worktop along each segment. A word the catalogue doesn't know is a grey block of its outline, as a `polygon` is, and the model's list of assumptions says so. The sofa is still to come |
 | `plainFurniture` ([#2849](https://github.com/ChanMeng666/archlang/pull/2849)) | The outline alone. It starts with the points of the back line, in the order written, so a program can find the back in the drawing. That extends the promise #2849 makes for a rectangle |
 | Legend | One row for the kind, with its usual symbol. Nothing new |
 | `fix` | No automatic edit of the points. The hints give a distance and a direction |

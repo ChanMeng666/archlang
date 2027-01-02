@@ -58,9 +58,10 @@ export function fillsItsBox({ top }: FurnitureSeating, { w, d }: Furniture["size
   return w * d - planArea([{ outer: top }]) <= 2 * (w + d);
 }
 
-/** The floor a piece stands on, one outline each: its box, or an island's worktop and the square under each stool. */
+/** The floor a piece stands on, one outline each: its own outline or its box, or an island's worktop and the square under each stool. */
 export function standsOn(f: Furniture): Polygon[] {
   if (!f.seating) {
+    if (f.outline) return [{ outer: f.outline }];
     const [x, y] = f.centre;
     const { w, d } = f.size;
     return [rect(x - w / 2, y - d / 2, x + w / 2, y + d / 2)];

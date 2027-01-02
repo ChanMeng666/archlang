@@ -1714,7 +1714,7 @@ coordinates in `net_floor_rings` are not rounded.
 | `rooms[]` | per room, in source order: `perimeter_centreline_mm`, `perimeter_net_mm`, `area_net_m2` (the room's `net_area_m2`), and on request `net_floor_rings` or `net_floor_rings_omitted` (below) |
 | `floor_area_net_m2` | the storey's `totals.net_floor_area_m2` |
 | `waste_pct`, `floor_area_with_waste_m2` | only when a waste percentage is passed (`--waste <pct>`, 0 to 100); never a default |
-| `doors[]` | `{ kind, width_mm, count }` per door kind (`hinged` when none is written) and width |
+| `doors[]` | `{ kind, width_mm, count }` per door kind (`hinged` when none is written) and width. Doors that write [`leaf` or `clear opening`](language-reference.md#door) have rows of their own, one for each pair of sizes, with `leaf_mm` and `clear_opening_mm` beside the width, each only where written |
 | `windows[]` | `{ width_mm, count }` per window width |
 
 The definitions:
@@ -1799,7 +1799,11 @@ If any wall on any storey declares `status`, the CLI and the Playground's Takeof
 each wall category on each storey into **existing, demolish, new**, in that order in Markdown
 and JSON. Empty groups are skipped. Unmarked walls count as `existing`. The wall table and
 CSV append `status` as the last column. CSV leaves it blank for other sections. Without any
-status declaration, CSV keeps its six columns and the wall table has no status column.
+status declaration the wall table and the CSV have no status column.
+
+If any door writes `leaf` or `clear opening`, the doors with the same sizes are counted together, and the door table and the
+CSV gain a `leaf_mm` or a `clear_opening_mm` column (in the CSV after `value`, before `status`), each only where a door
+writes it. Without these, the CSV keeps its six columns.
 
 A demolition row gives the count and original centreline length only. Existing and new walls
 share one exposed outline before the faces are credited to each group. Demolished walls

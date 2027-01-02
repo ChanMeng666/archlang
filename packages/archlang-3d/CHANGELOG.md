@@ -2,8 +2,19 @@
 
 ## [Unreleased]
 
+### Changed
+
+- A piece of furniture written with `polygon` is a block of its own outline. It filled the box round
+  it, so a cut corner or the inside of an L was solid, and the walk and the trim of a door kept clear of
+  floor that is free. It stands on the floor under the piece itself, not under the middle of that box. Its row in
+  `assumptions` is now `furniture-polygon-as-outline-block`, in place of `furniture-polygon-as-bounding-block`, which
+  stays for an island with stools built as a plain box. In Scene3D, a piece's `outline` and `back` are new.
+
 ### Added
 
+- A worktop or a counter drawn round a corner from its `back` line is built as the L or U the plan draws: cabinets, doors, a plinth and a
+  worktop along each segment, which meet at the corners. It stood as one block over the whole of its outer
+  size, with the inside of the L and the aisle of the U filled. Needs a core that reads `back`; update the two packages together (#2836).
 - A tall cabinet with a `sections` block is built as the plan lists it: one case of the height written, and in it a
   drawer, an oven, a microwave or a pair of doors for each section, all facing the cabinet's front. The height written
   takes the place of the 2100 mm a `tall_cabinet` stands at otherwise. `assumptions` lists the details the plan does

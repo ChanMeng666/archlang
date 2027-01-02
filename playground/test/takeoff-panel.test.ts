@@ -75,6 +75,16 @@ describe("quantitiesHtml", () => {
     expect(q.doors.reduce((n, d) => n + d.count, 0)).toBe(2);
   });
 
+  it("gives a door's own sizes a column each, only where a door writes them", () => {
+    const sized = coreDescribe(PLAN.replace("width 900", "width 900 leaf 826"), { facts: ["quantities"] }).quantities!;
+    const out = quantitiesHtml(sized, labels, centreline);
+    expect(html).not.toMatch(/Leaf|Clear opening/);
+    expect(out).toContain('<th scope="col" class="to-n">Leaf (mm)</th>');
+    expect(out).not.toContain("Clear opening");
+    expect(out).toContain('<td>hinged</td><td class="to-n">900</td><td class="to-n">826</td><td class="to-n">1</td>');
+    expect(out).toContain('<td>hinged</td><td class="to-n">800</td><td class="to-n">—</td><td class="to-n">1</td>');
+  });
+
   it("gives the floor area both ways, each with where it is measured", () => {
     // 5.8 × 3.8 m inside the 200 mm walls, less the 100 mm partition; 6 × 4 m to the centre lines.
     expect([q.floor_area_net_m2, centreline]).toEqual([21.66, 24]);

@@ -1,7 +1,7 @@
 /**
  * How many parts the furniture of one model is built of, over all its storeys (card RM9.1049). The core bounds what a
  * storey draws, and one piece on the plan is many parts here, so the whole model has a bound of its own. They are counted
- * before any is built. Past the bound every piece with a generator stands as one plain box, from its own underside to its
+ * before any is built. Past the bound every piece with a generator stands as one plain box, or a block of its own outline, from its own underside to its
  * own top (`t0Reach`), and one ledger row says how many and why. All of them, so that two pieces alike look alike
  * wherever the plan writes them. What stands beside them keeps clear of them as ever.
  */

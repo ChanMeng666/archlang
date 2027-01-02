@@ -77,6 +77,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `bent-counter.ts` | A worktop that turns a corner (`furniture worktop back …`, card RM9.1130): one cabinet run a segment of its back line. | none |
 | `box-tree.ts` | Boxes filed in a tree of boxes, for plans with very many of one thing (card RM9.570): the things of each box of the tree are put in order across its longer side and divided in two halves by count, the first half of them and the rest (not… | none |
 | `build.ts` | Scene3D → Mesh3D (archlang-3d M1a, card A2). Every solid is a closed prism over a Scene3D polygon (`extrude.ts`); no boolean is computed here, because the core's joinery already gave each wall its owned pieces with the openings removed… | none |
 | `c16.ts` | The 16-gon's exact table, used by the T0 generators (`t0.ts`: round sections). Pure, browser-safe, no import. | none |
@@ -93,6 +94,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 | `open-over-floor.ts` | A flat ground that lies higher than a floor, open over what stays at that floor (card RM9.471). | none |
 | `openings.ts` | The trim of a doorway and a window (product-roadmap card RM8.6; design `docs/plans/product-roadmap/design/visual-language.md` §2.1, §2.2), as parts of the opening's node, every size a clamped share of the host wall's thickness `t`… | none |
 | `outdoor.ts` | The site in 3D (product-roadmap card RM8.3, backlog VA.2): each `outdoor` surface a thin slab and each `fence` a low-poly solid per style, built from the Scene3D's `outdoor` and `fences` (the core's `ROutdoor` and `RFence`, read as they… | none |
+| `outline.ts` | Where a piece of furniture with an outline of its own stands (`Furniture.outline`, card RM9.1130). The middle of the box round an L or a U can lie on the floor the piece leaves free, in another room even, so nothing is read there. | none |
 | `over-rooms.ts` | What of a lawn is drawn where the plan draws it over the house (card RM9.557). Grass, planting, soil, gravel, sand and water are ground: over the rooms and the walls round them there is a floor instead, so that part is not built, and none… | none |
 | `parts-budget.ts` | How many parts the furniture of one model is built of, over all its storeys (card RM9.1049). The core bounds what a storey draws, and one piece on the plan is many parts here, so the whole model has a bound of its own. They are counted… | none |
 | `plan-index.ts` | What a cut asks of many points at once (`cutUnder` in `slab.ts`), without reading every point for every point: which side of a ring one is on, and which points lie near one or near an edge. Each gives the very answer the plain scan gives… | none |

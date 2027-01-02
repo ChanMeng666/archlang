@@ -136,11 +136,45 @@ function seatingDetail(a: RFurniture, b: RFurniture): string {
   return seatedEdge(a) !== seatedEdge(b) ? "seated at another edge" : "";
 }
 
-/** A piece's back line, where it changed in more than the outline. */
-function backDetail(a: RFurniture, b: RFurniture): string {
+/** A piece's back line, where it changed: the way it faces and its depth, then the points that moved by more than
+ *  `shift`, which the row already gives. */
+function backDetail(a: RFurniture, b: RFurniture, shift?: { dx: number; dy: number }): string {
   const [was, is] = [backText(a), backText(b)];
-  return was === is ? "" : `back line ${was} → ${is}`;
+  const said = was === is ? [] : [`back line ${was} → ${is}`];
+  // One straight segment is a rectangle, whose place and size have rows of their own.
+  if (a._back && b._back && (a.poly || b.poly)) {
+    const moved = pointsMoved(a._back.points, b._back.points, shift ?? { dx: 0, dy: 0 });
+    if (moved) said.push(`${said.length ? "" : "back line "}${moved}`);
+  }
+  return said.join(", ");
 }
+
+/** The points of a back line that are not where `shift` takes them, before and after; the whole line where their number
+ *  changed. Written from its other end, it is the same line. At most six points a side. */
+function pointsMoved(was: readonly Point[], is: readonly Point[], { dx, dy }: { dx: number; dy: number }): string {
+  const at = (p: Point): string => `(${fmt3(p.x)},${fmt3(p.y)})`;
+  const list = (ps: readonly Point[]): string => ps.map(at).join(" ");
+  if (was.length !== is.length) return `points ${list(was)} → ${list(is)}`;
+  const against = (to: readonly Point[]): string[] =>
+    was.flatMap((p, i) => {
+      const q = to[i]!;
+      return sameCoordinate(p.x + dx, q.x) && sameCoordinate(p.y + dy, q.y) ? [] : [`${at(p)} → ${at(q)}`];
+    });
+  const [forth, back] = [against(is), against([...is].reverse())];
+  const moved = back.length < forth.length ? back : forth;
+  return moved.length ? `point${moved.length > 1 ? "s" : ""} ${moved.join(", ")}` : "";
+}
+
+/** What a `moved` or `resized` row leaves out of a worktop that turns a corner: its depth and the points that moved.
+ *  A rectangle's row gives its size, which says both. */
+export const bentDetail = (
+  a: ResolvedElement | undefined,
+  b: ResolvedElement | undefined,
+  shift?: { dx: number; dy: number },
+): string[] =>
+  a?.kind === "furniture" && b?.kind === "furniture" && (a._back || b._back) && (a.poly || b.poly)
+    ? [backDetail(a, b, shift)].filter((d) => d !== "")
+    : [];
 
 /** A tall cabinet's `sections`, where they changed. */
 function sectionsDetail(a: RFurniture, b: RFurniture): string {

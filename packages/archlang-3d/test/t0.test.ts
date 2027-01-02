@@ -1657,13 +1657,24 @@ describe("V5: a handed family is built as the plan draws it", () => {
     expect(known.levels[0]?.furniture[0]?.asset).toBe("t0:piano");
   });
 
-  it("uses a plain block for an outlined piece and records the footprint approximation", () => {
+  it("uses a plain block of its outline for an outlined piece, and says so", () => {
     const sc = scene(
       "furniture island id=i polygon (500,500) (2500,500) (2500,1000) (1000,1000) (1000,2000) (500,2000)",
     );
-    expect(sc.levels[0]?.furniture[0]).toMatchObject({ asset: "greybox", size: { w: 2_000_000, d: 1_500_000 } });
+    expect(sc.levels[0]?.furniture[0]).toMatchObject({
+      asset: "greybox",
+      size: { w: 2_000_000, d: 1_500_000 },
+      outline: [
+        [500_000, 500_000],
+        [2_500_000, 500_000],
+        [2_500_000, 1_000_000],
+        [1_000_000, 1_000_000],
+        [1_000_000, 2_000_000],
+        [500_000, 2_000_000],
+      ],
+    });
     expect(sc.meta.assumptions).toContainEqual(
-      expect.objectContaining({ id: "i", rule: "furniture-polygon-as-bounding-block", value: "greybox" }),
+      expect.objectContaining({ id: "i", rule: "furniture-polygon-as-outline-block", value: "greybox" }),
     );
   });
 

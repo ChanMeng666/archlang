@@ -191,8 +191,9 @@ refused. Without a written `clear front`, a worktop's catalogue depth is asked o
 One segment along a wall is enough to stand against it, so the free arm of a peninsula is fine. `describe()` gives the row
 its `polygon`, the `back` line, and its `fronts`: both ends, the direction each faces and its measured depth.
 Plan JSON keeps `back`, `depth` and `side`. `archlang transform --scale` scales the points, and `depth` stays as
-written. `archlang repair` leaves the piece where it is and says to rewrite its points. In 3D it is a plain
-block for now, which also fills the inside of the L or U, as for a `polygon`.
+written. `archlang repair` leaves the piece where it is and says to rewrite its points. In 3D a worktop or
+a counter is built as the L or U it is, with cabinets, doors, a plinth and a worktop along each segment. Any other word is a plain block of its
+outline, as a `polygon` is.
 
 
 ## Relations: `facing`, `against <room>.<edge>`, `clear`

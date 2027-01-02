@@ -27,6 +27,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   under 760 mm for one leaf, or 1520 mm for a `double` door, whose width two leaves share. The "widest fit here" and "for more width"
   hints could name 700 mm a leaf, and the widest fit from a jamb any width at all, so `W_PATH_TOO_NARROW` could follow. Where the wall has no room for such a door, no width is suggested.
   Cased openings and windows are offered what they were. See [`E_OPENING_NIB`](https://archlang.uk/error-codes#e_opening_nib).
+- `impact` and `diff` say what changed on a worktop that turns a corner. A new `depth` gives both figures, where the row only
+  said "changed", and a point of the `back` line that moved is named with where it was and where it is, also beside a move or
+  a new size. Other pieces read as before (#2836).
+- The door counts of `describe --facts quantities` and `archlang takeoff` no longer add doors with different `leaf` or `clear opening`
+  sizes into one row. Doors that write one have a row for each pair of sizes, with `leaf_mm` and `clear_opening_mm`, and
+  the tables, the CSV and the Playground's Takeoff tab gain a column for each that a door writes. Without them
+  nothing changes. See [Quantities](https://archlang.uk/analysis#quantities-lengths-perimeters-areas-and-counts).
 - **Behaviour change.** A door, window or opening `width` under 10 mm, such as `width 0.9`, and a `polygon` room with every
   coordinate under 100 mm now raise `W_LENGTH_IN_METRES`, as a room or furniture size does. They were drawn a few
   millimetres wide and nothing named the unit as the cause. Where the lengths are written as numbers the hint gives the clause in millimetres (`width 900`).

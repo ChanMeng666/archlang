@@ -491,6 +491,60 @@ suite("arch takeoff", () => {
     expect(r.stdout).not.toMatch(/cost|stud|code/i);
   });
 
+  it("counts doors that write `leaf` or `clear opening` apart, and adds only the columns they fill (RM9.1131)", async () => {
+    const plan = (sizes: readonly string[], status = "") => `plan "doors" {
+      wall id=w exterior thickness 200 ${status} { (0,0) (20000,0) (20000,5000) (0,5000) close }
+      room id=r at (0,0) size 20000x5000
+      ${sizes.map((s, i) => `door id=d${i} ${s.includes("double") ? "double" : ""} on w at ${1500 + 2000 * i} width ${s.includes("double") ? 1600 : 900} ${s.replace("double", "")}`).join("\n")}
+    }`;
+    const all = [
+      "clear opening 765 leaf 826",
+      "",
+      "leaf 826",
+      "leaf 826 clear opening 765",
+      "",
+      "clear opening 700",
+      "leaf 800",
+      "double leaf 750",
+    ];
+    const doors = describe(plan(all), { facts: ["quantities"] }).quantities!.doors;
+    expect(doors).toEqual([
+      { kind: "double", width_mm: 1600, leaf_mm: 750, count: 1 },
+      { kind: "hinged", width_mm: 900, count: 2 },
+      { kind: "hinged", width_mm: 900, clear_opening_mm: 700, count: 1 },
+      { kind: "hinged", width_mm: 900, leaf_mm: 800, count: 1 },
+      { kind: "hinged", width_mm: 900, leaf_mm: 826, count: 1 },
+      { kind: "hinged", width_mm: 900, leaf_mm: 826, clear_opening_mm: 765, count: 2 },
+    ]);
+    const table = async (sizes: readonly string[], status = "") => {
+      const input = plan(sizes, status);
+      const csv = (await runArch(["takeoff", "-", "--format", "csv"], { input })).stdout.split("\n");
+      const md = (await runArch(["takeoff", "-", "--format", "md"], { input })).stdout.split("\n");
+      const at = md.indexOf("## doors");
+      return {
+        head: csv[0],
+        rows: csv.filter((l) => l.startsWith(",doors,")),
+        md: [md[at + 2], ...md.slice(at + 4, md.indexOf("", at + 4))],
+      };
+    };
+    expect(await table(["", "leaf 826", "leaf 826 clear opening 765"], "status existing")).toEqual({
+      head: "level,section,item,width_mm,field,value,leaf_mm,clear_opening_mm,status",
+      rows: [",doors,hinged,900,count,1,,,", ",doors,hinged,900,count,1,826,,", ",doors,hinged,900,count,1,826,765,"],
+      md: [
+        "| kind | width_mm | leaf_mm | clear_opening_mm | count |",
+        "| hinged | 900 |  |  | 1 |",
+        "| hinged | 900 | 826 |  | 1 |",
+        "| hinged | 900 | 826 | 765 | 1 |",
+      ],
+    });
+    expect((await table(["clear opening 765"])).head).toBe("level,section,item,width_mm,field,value,clear_opening_mm");
+    expect(await table(["", ""])).toEqual({
+      head: "level,section,item,width_mm,field,value",
+      rows: [",doors,hinged,900,count,2"],
+      md: ["| kind | width_mm | count |", "| hinged | 900 | 2 |"],
+    });
+  });
+
   it("accepts both published CSV inputs and marks an unavailable outline area with an empty field", () => {
     const { rooms, quantities } = describe(src("laneway-house.arch"), { facts: ["quantities"] });
     const full = takeoffCsv({ rooms, quantities });

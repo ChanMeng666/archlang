@@ -160,8 +160,12 @@ there, and stand out from its faces between the jambs.
 At a thick wall beside a narrow curved room, the preview uses the plan's curved
 floor edge to decide which side gets the sill.
 
-The number of parts one model's furniture is built of is bounded. Past the bound every piece is a plain box, from its own
-underside to its own top, and `assumptions` says how many and why (`furniture-parts-over-limit`).
+A worktop or a counter drawn round a corner from its `back` line is built as the L or U the plan draws, with cabinets, doors, a plinth
+and a worktop along each segment. Any other piece with an outline (`polygon`) is a plain block of that outline at its kind's
+height, and `assumptions` says so (`furniture-polygon-as-outline-block`).
+
+The number of parts one model's furniture is built of is bounded. Past the bound every piece is a plain box, or a block of
+its own outline, from its own underside to its own top, and `assumptions` says how many and why (`furniture-parts-over-limit`).
 
 A `stove` is built with an oven under its burners. For a cooking surface set in a worktop, with the oven
 somewhere else, write `hob` or `cooktop`: the same burners over a base cabinet with doors.

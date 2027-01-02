@@ -699,6 +699,23 @@
           "const": true,
           "description": "Reflected across its own width (the core's Plan JSON mirror); recorded only on a handed asset."
         },
+        "outline": {
+          "type": "array",
+          "minItems": 3,
+          "items": { "$ref": "#/$defs/pt" },
+          "description": "The outline of a piece that is no rectangle, which is the floor it stands on. size and centre are those of the box round it."
+        },
+        "back": {
+          "type": "object",
+          "required": ["points", "depth", "side"],
+          "additionalProperties": false,
+          "properties": {
+            "points": { "type": "array", "minItems": 3, "items": { "$ref": "#/$defs/pt" } },
+            "depth": { "type": "integer", "minimum": 1 },
+            "side": { "enum": ["left", "right"] }
+          },
+          "description": "The line the back of a worktop with a corner runs on, its depth, and the side of the line it stands on. Each segment is built as a run of its own."
+        },
         "seating": {
           "type": "object",
           "required": ["top", "cabinet", "edge", "stools"],
