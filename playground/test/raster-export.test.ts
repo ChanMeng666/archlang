@@ -42,6 +42,28 @@ it("changes just the scale stamp before drawing a reduced PDF as a picture", asy
   }
 });
 
+it("says a colour is grey only of the vector file, not of the picture that shows it", async () => {
+  const plan = (label: string) =>
+    compile(`plan "P" { theme { room: "oklch(0.9 0.1 30)" } room at (0,0) size 3000x3000 label "${label}" }`);
+  const dot =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const canvas = vi
+    .spyOn(raster, "svgToCanvas")
+    .mockResolvedValue({ width: 100, height: 80, toDataURL: () => dot } as unknown as HTMLCanvasElement);
+  vi.stubGlobal("fetch", fontResponse);
+  try {
+    const vector = plan("Hall");
+    expect((await planPdf(vector.scene!, vector.svg)).note).toContain("oklch(0.9 0.1 30)");
+    expect(canvas).not.toHaveBeenCalled();
+    const picture = plan("厨房");
+    expect((await planPdf(picture.scene!, picture.svg)).note).toBe(PDF_PICTURE_NOTE);
+    expect(canvas).toHaveBeenCalledOnce();
+  } finally {
+    canvas.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
 it("shows an out-of-range PDF error without trying the missing-glyph picture fallback", async () => {
   const { scene, svg } = compile(`plan "T" { paper A4 scale 1${"0".repeat(308)}:1 column at (0,0) size 1x1 }`);
   // The page is refused before pdfkit reads the font.
