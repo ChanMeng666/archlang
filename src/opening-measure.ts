@@ -40,6 +40,8 @@ export * from "./elements/roof-body.js";
 export * from "./elements/roof-window-body.js";
 export { faceOrder } from "./elements/roof-edges.js";
 export { axisRectangle, planeOf, zAt } from "./geometry/roof-plane.js";
+// And what only an island's `seating` clause runs.
+export * from "./elements/seating.js";
 
 type Offset = Extract<AttachPos, { kind: "from" }>;
 type Kind = "door" | "window" | "opening";

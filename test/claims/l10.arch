@@ -1,0 +1,8 @@
+# `describe` measures a room both to the wall centrelines (`area_m2`) and inside the walls (`net_area_m2`). It cannot tell which one a brief means. The author decides, and `validate --intent` checks the area range the author wrote.
+# expect: describe rooms.0.area_m2 = 20; describe rooms.0.net_area_m2 = 18.24
+plan "Two areas" {
+  room id=living at (0,0) size 5000x4000 label "Living" uses living
+  walls from rooms exterior 200 partition 100
+  door on living.bottom at center width 900
+  window on living.top at center width 1800
+}

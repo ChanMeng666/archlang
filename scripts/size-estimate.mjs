@@ -40,6 +40,7 @@ export const CORE_ALIASES = {
   "archlang/site-keeps-path": "src/site-keeps-path.ts",
   "archlang/lint-path": "src/lint-path.ts",
   "archlang/keep-measures-path": "src/keep-measures-path.ts",
+  "archlang/edit-advice-path": "src/edit-advice-path.ts",
   "archlang/opening-measure": "src/opening-measure.ts",
   "archlang/annotation-settle": "src/annotation-settle.ts",
   "archlang/scene-annotations": "src/scene-annotations.ts",

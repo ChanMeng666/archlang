@@ -18,6 +18,7 @@ import type {
   ExprPoint,
   FloorClause,
   FurnitureAllow,
+  FurnitureSeating,
   FurnitureNode,
   FurniturePlace,
   RoofEdges,
@@ -40,6 +41,13 @@ import { segmentExprText, segmentSelectText } from "./segment-select.js";
 // prints through the same lossless literal printer.
 import { exprToSource as exprStr, numLiteral as numStr } from "./expr-source.js";
 import { ptStr, openingText, dimText, keepFormText } from "./statement-print-placed.js";
+
+/** An island's `seating` clause, after a space. */
+function seatingStr(s: FurnitureSeating): string {
+  const edge = s.side ?? `edge from ${ptStr(s.from!)} to ${ptStr(s.to!)}`;
+  const behind = s.behind ? ` clear behind ${exprStr(s.behind)}` : "";
+  return ` seating ${edge} stools ${exprStr(s.stools)} overhang ${exprStr(s.overhang)}${behind}`;
+}
 
 /**
  * Every {@link Statement} kind {@link statementText} prints — everything except
@@ -321,7 +329,7 @@ export function statementText(s: LeafStatement): Doc {
         return depth === undefined ? "" : ` clear ${zone} ${exprStr(depth)}${allowed(s.clear?.[`${zone}Allow`])}`;
       }).join("");
       const corners = s.clear?.corners ? ` clear corners${allowed(s.clear.cornersAllow)}` : "";
-      return `furniture ${id}${s.category} ${pos}${s.size ? ` size ${sizeStr(s.size)}` : ""}${s.label ? ` label ${exprStr(s.label)}` : ""}${s.rotate ? ` rotate ${exprStr(s.rotate)}` : ""}${facing}${s.mirror ? " mirror" : ""}${clear}${corners}${roomTail}`;
+      return `furniture ${id}${s.category} ${pos}${s.size ? ` size ${sizeStr(s.size)}` : ""}${s.label ? ` label ${exprStr(s.label)}` : ""}${s.rotate ? ` rotate ${exprStr(s.rotate)}` : ""}${facing}${s.mirror ? " mirror" : ""}${clear}${corners}${s.seating ? seatingStr(s.seating) : ""}${roomTail}`;
     }
     case "strip": {
       const head = stripHeadStr(s);

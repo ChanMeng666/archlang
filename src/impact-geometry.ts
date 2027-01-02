@@ -8,7 +8,7 @@ import { chargeSteps } from "./expr.js";
 import { type WallSegment, hasClosingSegment, segmentLength, segmentsOfWall } from "./geometry.js";
 import { roomCurveCount, roomEdges } from "./geometry/room-ring.js";
 import type { RClearAllow, RDoor, ResolvedElement, RFurniture, ROpening, RRoom, RWall, RWindow } from "./ir.js";
-import { allowKey, keyOf, sameCoordinate, sameFingerprint } from "./id-deltas.js";
+import { allowKey, keyOf, sameCoordinate, sameFingerprint, seatedEdge, seatingText } from "./id-deltas.js";
 import { mmNumber } from "./keep-mm.js";
 import { keepHalfOf } from "./keep-summary.js";
 import type { LockViolation } from "./lock.js";
@@ -116,9 +116,20 @@ function clearDetail(a: RFurniture, b: RFurniture): string {
   return parts.join(", ");
 }
 
-/** A piece's written `clear` and `facing`, where they changed. */
+/** A piece's `seating`, where it changed. */
+function seatingDetail(a: RFurniture, b: RFurniture): string {
+  const [was, is] = [seatingText(a), seatingText(b)];
+  if (was !== is) return `seating ${was} → ${is}`;
+  return seatedEdge(a) !== seatedEdge(b) ? "seated at another edge" : "";
+}
+
+/** A piece's written `clear`, `seating` and `facing`, where they changed. */
 export const pieceDetail = (a: RFurniture, b: RFurniture): string =>
-  [clearDetail(a, b), a._facing === b._facing ? "" : `facing ${a._facing ?? "none"} → ${b._facing ?? "none"}`]
+  [
+    clearDetail(a, b),
+    seatingDetail(a, b),
+    a._facing === b._facing ? "" : `facing ${a._facing ?? "none"} → ${b._facing ?? "none"}`,
+  ]
     .filter((p) => p !== "")
     .join("; ");
 

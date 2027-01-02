@@ -265,6 +265,11 @@ export interface LintRuleset {
    */
   seatTableReachMm: number | null;
   /**
+   * The length of side (mm) each stool of an island's `seating` needs (`W_SEAT_SPACING`). Default 600, a planning
+   * allowance and not a code requirement. `null` turns the rule off.
+   */
+  seatPlaceWidthMm: number | null;
+  /**
    * The depth (mm) a person's body takes up at the middle of a sink's, basin's or WC's front. A
    * sanitary fixture or worktop standing there blocks it when it leaves less than this
    * (`W_FURN_CLEARANCE`, card RM9.438); one that leaves this much, or stands clear of the middle, is
@@ -578,6 +583,7 @@ export const DEFAULT_RULESET: LintRuleset = {
   roomAreaFloorMode: "by-use",
   assumeDwelling: false,
   seatTableReachMm: 600,
+  seatPlaceWidthMm: 600,
   frontBodyDepthMm: 330,
   minDoubleBedroomAreaM2: null,
   minRoomShortSideByUseMm: Object.freeze({}),

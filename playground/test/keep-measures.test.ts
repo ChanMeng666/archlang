@@ -16,6 +16,8 @@ import { withPlan } from "../src/lib-world.js";
 import * as page from "../src/site-keeps-page.js";
 import { type CompileRequest, createCompileClient, OPENING_FAILED, runCompileJob } from "../src/compile-worker.js";
 import { KEEP_MEASURES } from "../src/keep-measures-core.js";
+// The worker reads the tools where this publishes them.
+import "../src/tools-core.js";
 import {
   keepMeasuresFor,
   keepMeasuresNow,
@@ -25,7 +27,7 @@ import {
 } from "../src/keep-measures-page.js";
 import { siteKeepsNow, soon } from "../src/site-keeps.js";
 import { loadOpenings, jambText, measureOpening, near } from "../src/opening-reader.js";
-import { mentionsJamb, mentionsRoof, needsOpenings, openingsReady } from "../src/openings-page.js";
+import { mentionsJamb, mentionsDeferred, mentionsRoof, needsOpenings, openingsReady } from "../src/openings-page.js";
 import { openingUrlFor, siteKeepsUrlFor, writesSiteKeep } from "../src/site-keeps-page.js";
 
 const SRC = new URL("../src/", import.meta.url);
@@ -241,6 +243,18 @@ suite("selecting the opening reader before compilation", () => {
     expect(checked.length).toBeGreaterThan(40);
     expect(comments).toContain("laneway-house.arch");
     expect(comments.length).toBeGreaterThanOrEqual(15);
+  });
+
+  it("asks for the reader for an island's seating clause, and not for the kind of piece", () => {
+    for (const clause of [
+      "at (0,0) size 2000x900 seating top",
+      "at (0,0) size 2000x900seating top",
+      "at (0,0) seating(",
+    ]) {
+      expect(mentionsDeferred(`furniture island ${clause}`), clause).toBe(true);
+      expect(mentionsDeferred(`room label "#1" furniture island ${clause}`), clause).toBe(true);
+    }
+    expect(mentionsDeferred("furniture seating at (0,0) size 2400x600 # more seating")).toBe(false);
   });
 
   it("keeps every to then jamb pair the lexer can read beside a hash or line break", () => {

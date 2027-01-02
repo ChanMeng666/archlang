@@ -461,6 +461,26 @@ const READS: [name: string, id: string, value: string, other: string, body: stri
     "4",
     "stair id=s dir up width 1000 { flight at (1500,1100) size 1000x1000 landing at (1500,100) size 1000x1000 winders p flight at (100,100) size 1400x1000 }",
   ],
+  ...(
+    [
+      ["the stools of a seated side", "2", "3", "bottom stools p overhang 300"],
+      ["the overhang of a seated side", "300", "200", "bottom stools 2 overhang p"],
+      ["the floor asked for behind the stools", "900", "800", "bottom stools 2 overhang 300 clear behind p"],
+    ] as const
+  ).map(([name, value, other, clause]): [string, string, string, string, string] => [
+    name,
+    "i",
+    value,
+    other,
+    `furniture island id=i at (0,0) size 2000x1000 seating ${clause}`,
+  ]),
+  [
+    "the end of a seated edge",
+    "i",
+    "0",
+    "2000",
+    "furniture island id=i polygon (1000,0) (2000,1000) (1000,2000) (0,1000) seating edge from (1000,0) to (p,1000) stools 2 overhang 300",
+  ],
   [
     "how far a garage door's panel goes up",
     "d",

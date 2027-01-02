@@ -21,11 +21,12 @@ import { pieceName } from "./element-name.js";
  * the offsets are into the original source, so {@link import("./fix-apply.js").applyFixes}
  * can apply it deterministically. `machine-applicable`: the caller only asks for a
  * rotation when exactly one edge of the fixture is walled, so `n` is the unique
- * answer, not a guess (ADR 0005). Returns `null` without a span to write into.
+ * answer, not a guess (ADR 0005). `why` ends the title. Returns `null` without a span to write into.
  */
 export function fixtureRotateFix(
   fixture: { category: string; label?: string; _rotateSpan?: Span },
   rotate: number,
+  why = "its back is against the wall",
 ): FixSuggestion[] | null {
   const span = fixture._rotateSpan;
   if (!span) return null;
@@ -33,7 +34,7 @@ export function fixtureRotateFix(
   const name = pieceName(fixture);
   return [
     {
-      title: `turn "${name}" to \`rotate ${rotate}\` so its back is against the wall`,
+      title: `turn "${name}" to \`rotate ${rotate}\` so ${why}`,
       applicability: "machine-applicable",
       fixId: "fixture-back-to-room",
       edits: [{ span, newText: `${insert ? " " : ""}rotate ${rotate}` }],
