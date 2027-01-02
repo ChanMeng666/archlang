@@ -530,7 +530,7 @@ export function measureClear(
 ): {
   measured: number;
   by: DeclaredObstacle | null;
-  pastWithin?: ClearEntry & { within: number; reach: number; move: number };
+  pastWithin?: ClearEntry & { within: number; reach: number; move: (charge: (steps: number) => void) => number };
   columnsOmitted?: StepStop;
 } | null {
   const rect = { x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h };
@@ -576,10 +576,29 @@ export function measureClear(
     const entry = allow?.get(familyOf(piece.category));
     if (entry?.within === undefined) return result;
     const { within } = entry;
-    // Moving back can bring material beyond the foot into the strip.
-    const side = strips[0]!;
-    const whole = farEdge(side, f, { ...piece.at, ...piece.size });
-    const move = (whole > side.hi - side.lo ? whole : reach) - within;
+    // Only lint asks for a move. Material past the foot can enter the strip as the piece
+    // moves back, but only if it lies across the width of that strip.
+    const move = (charge: (steps: number) => void): number => {
+      const side = strips[0]!;
+      const whole = farEdge(side, f, { ...piece.at, ...piece.size });
+      if (whole <= side.hi - side.lo) return reach - within;
+      if (!piece.poly) return whole - within;
+      let far = reach;
+      for (const s of strips) {
+        charge(8 * piece.poly.length);
+        const band = stripRect(s);
+        if (s.u.x !== 0) {
+          band.y = piece.at.y;
+          band.h = piece.size.h;
+        } else {
+          band.x = piece.at.x;
+          band.w = piece.size.w;
+        }
+        const part = clippedFootprintBounds(piece.poly, band, 1e-9);
+        if (part) far = Math.max(far, farEdge(s, f, part));
+      }
+      return far - within;
+    };
     return { ...result, pastWithin: { ...entry, within, reach, move } };
   }
   return result;
