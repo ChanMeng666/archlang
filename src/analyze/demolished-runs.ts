@@ -350,8 +350,14 @@ function readRuns(ir: ResolvedPlan, demolished: readonly WallSegment[], tol: num
   const around: Around = {
     tol,
     rooms,
-    closed: (run) => closedAcross(run, ...across(run), SLIVER_MM),
-    blocked: (run) => standsAcross(run, ...across(run)),
+    closed: (run) => {
+      const [segs, drawn] = across(run);
+      return closedAcross(run, segs, drawn, SLIVER_MM);
+    },
+    blocked: (run) => {
+      const [segs, drawn] = across(run);
+      return standsAcross(run, segs, drawn);
+    },
   };
   const found: ReturnType<typeof connectorOf>[] = [];
   for (const line of linesOf(demolished)) {
