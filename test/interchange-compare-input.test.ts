@@ -639,6 +639,16 @@ it("stays bounded, and refuses what it cannot read", () => {
   expect(report.notOnList.draft).toHaveLength(20);
   expect(report.notOnList.draftLeftOut).toBe(380);
   expect(JSON.stringify(report).length).toBeLessThan(1_000_000);
+  // Every object on every side of one ring of 30 walls.
+  const ring = Array.from({ length: 30 }, (_, i) => {
+    const turn = (i / 30) * 2 * Math.PI;
+    return `(${Math.round(30000 * Math.cos(turn))},${Math.round(30000 * Math.sin(turn))})`;
+  });
+  const shell = `  wall id=shell exterior thickness 200 { ${ring.join(" ")} close }\n${windows}`;
+  const dense = edit((s) => {
+    for (const o of s.checklist.objects) s.matches.push({ object: o.object, level: null, element: "shell" });
+  }, many);
+  expect(() => compareInput(dense, swap(good, windows, shell))).toThrow("more than 10000 pairs");
   const bad: [string, (s: Json) => void][] = [
     ["toleranceMm: expected up to 100", (s) => (s.checklist.toleranceMm = 300)],
     ["toleranceMm", (s) => (s.checklist.toleranceMm = 0)],

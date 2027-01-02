@@ -163,5 +163,6 @@ properties nobody put on the list, so check it before you rely on `complete`.
 The script takes the survey's word for who measured what. It reads no image, PDF or DXF, and corrects nothing. Curved walls and rooms of
 other shapes are `cannot tell`. A survey has up to 524,288 characters, 500 objects, 50 views and 800 readings. Its
 `evidence` keeps [its own limits](../../quantity-review/README.md#what-comes-back). A draft has up to 65,536 characters
-of `.arch`, no `import` and up to 2000 elements. Lists are cut at 20 with a `LeftOut` count. The
+of `.arch`, no `import` and up to 2000 elements. Together they make
+up to 10,000 pairs of an object and an element. Lists are cut at 20 with a `LeftOut` count. The
 [tests](../../../test/interchange-compare-input.test.ts) try each row of this table.

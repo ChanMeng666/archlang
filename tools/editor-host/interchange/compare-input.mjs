@@ -13,6 +13,8 @@ const maxDraft = 262_144;
 const maxSurvey = 524_288;
 const maxName = 128;
 const maxElements = 2000;
+/** Pairs of an object and an element. Each one is looked at again from the other side. */
+const maxPairs = 10_000;
 const maxShown = 20;
 const limits = { views: 50, readings: 800, matches: 1000 };
 /** A wider tolerance would pass a window in the wrong place. */
@@ -386,6 +388,8 @@ function pair(survey, elements, known) {
     const there = other.storey === null ? "has no storey" : `is on storey ${other.storey}`;
     notes.set(o, `${other.id} ${there} in the draft, and the checklist has it on ${o.level}`);
   }
+  const pairs = [...links.values()].reduce((n, set) => n + set.size, 0);
+  check(pairs <= maxPairs, `more than ${maxPairs} pairs of an object and an element`);
   const holders = new Map();
   for (const [o, set] of links) for (const e of set) holders.set(e, [...(holders.get(e) ?? []), o]);
   const groups = new Map();
