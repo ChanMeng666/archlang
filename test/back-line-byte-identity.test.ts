@@ -1,17 +1,17 @@
 /**
  * `furniture <kind> back …`: the byte-identity law. A plan that writes no back line draws, describes, lints, diagnoses,
  * exports to Plan JSON and formats exactly as before the form existed. The digests here are from the source before the form
- * (`test/corpus-digests/back-line.ts`); one that moves is a finding to explain before it is a value to measure again.
+ * (`test/tables/back-line-digests.ts`); one that moves is a finding to explain before it is a value to measure again.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe as suite, expect, it } from "vitest";
 import { makeNodeWorld } from "../src/cli/io.js";
 import { compile } from "../src/index.js";
-import { BEFORE_BACK_LINE } from "./corpus-digests/back-line.js";
 import { corpusFiles, REPO_ROOT } from "./helpers/corpus.js";
 import { WHOLE } from "./corpus-digests/whole.js";
 import { everyOutputDigest, writtenBackDigest } from "./helpers/plain-plan-digest.js";
+import { BEFORE_BACK_LINE } from "./tables/back-line-digests.js";
 import { BACK_LINE_NAMES } from "./tables/back-line-names.js";
 
 const BACK_LINE = /\bback\s*\([^)]*\)\s*\([^)]*\).*\bdepth\b/s;
