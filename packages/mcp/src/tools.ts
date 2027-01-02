@@ -1575,10 +1575,10 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       title: "Validate (parse + resolve + lint)",
       annotations: { ...TOOL_ANNOTATIONS, title: "Validate (parse + resolve + lint)" },
       description:
-        'Check a plan in one pass without returning a drawing (parse, resolve and lint). `strict:true` fails on unexpected warnings. `graph` checks `{ room: [neighbours] }` via doors, cased openings, stairs and lifts. Write `L1/hall` for a repeated id. A mismatch, shared label or connection to the same room fails the check. Use an id from `graph.ambiguous_rooms[].write`. Optional `intent` (a brief, such as { "rooms": 2, "roomsInclude": [{ "concept": "bath" }] }; its schema: `archlang://intent-schema`) is checked against the plan: a missed gating assertion (room count, existence, area, total area, windows) fails, while adjacency and reachability are advisory and only score; `intent.measures` gives figures. `profile` lints under a named ruleset as well, and its warnings are the ones reported; `taste` scores the plan under a taste profile, which never fails it. `next` is the one item to fix first, chosen in a fixed order (an error, a compile warning, a validity warning, a drafting warning, the brief and the graph, a broken `soft` keep, a profile-only warning, then the lowest taste score), or null when nothing is left; its `see`, when present, names the `reference` topics that teach its code. A broken hard `keep` is `W_KEEP_VIOLATED` in `diagnostics`. Returns { ok, diagnostics, graph?, intent?, next }. ' +
+        'Check a plan in one pass without returning a drawing (parse, resolve and lint). `strict:true` fails on unexpected warnings and lists in `skipped_checks` what was not checked. `graph` checks `{ room: [neighbours] }` via doors, cased openings, stairs and lifts. Write `L1/hall` for a repeated id. A mismatch, shared label or connection to the same room fails the check. Use an id from `graph.ambiguous_rooms[].write`. Optional `intent` (a brief, such as { "rooms": 2, "roomsInclude": [{ "concept": "bath" }] }; its schema: `archlang://intent-schema`) is checked against the plan: a missed gating assertion (room count, existence, area, total area, windows) fails, while adjacency and reachability are advisory and only score; `intent.measures` gives figures. `profile` lints under a named ruleset as well, and its warnings are the ones reported; `taste` scores the plan under a taste profile. `next` is the one item to fix first, chosen in a fixed order (an error, a compile warning, a validity warning, a drafting warning, the brief and the graph, a broken `soft` keep, a profile-only warning, then the lowest taste score), or null when nothing is left; its `see`, when present, names the `reference` topics that teach its code. A broken hard `keep` is `W_KEEP_VIOLATED` in `diagnostics`. Returns { ok, diagnostics, graph?, intent?, next }. ' +
         "Use it as the gate before export; `lint` lists the warnings alone, `describe` the facts, and `score` measures a brief without failing. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }", "strict": true }. ' +
-        '`ok:false` without `error_kind` is the verdict: the plan does not pass, and `next` names what to fix first. `ok:false` with `error_kind` "arguments" means the call was wrong and no verdict is given: a malformed intent (`intentErrors`) or an unknown profile or taste (`error`, with the real names). The same call returns the same result, so change the plan or the call before calling again.',
+        '`ok:false` without `error_kind` is the verdict: the plan does not pass, and `next` names what to fix first. `ok:false` with `error_kind` "arguments" means the call was wrong and no verdict is given: a malformed intent (`intentErrors`) or an unknown profile or taste (`error`, with the real names). The same call returns the same result.',
       inputSchema: {
         source: z.string().describe("ArchLang source."),
         strict: z.boolean().optional().describe("Fail on unexpected warnings."),
@@ -1616,7 +1616,13 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           lintForValidation?: (
             s: string,
             opts: { profile?: string; taste?: string },
-          ) => { lint: Diagnostic[]; profileLint?: Diagnostic[]; taste?: ReturnType<typeof taste>; coverage?: unknown };
+          ) => {
+            lint: Diagnostic[];
+            profileLint?: Diagnostic[];
+            taste?: ReturnType<typeof taste>;
+            coverage?: unknown;
+            skippedChecks?: unknown;
+          };
         }
       ).lintForValidation;
       const score = errorCount(compiled.diagnostics) === 0 ? tasteProfile : undefined;
@@ -1625,6 +1631,8 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         profileLint,
         taste: tasteReport,
         coverage,
+        // Absent on an older core, which does not say what it skipped.
+        skippedChecks,
       } = together
         ? together(source, { profile, taste: score })
         : {
@@ -1686,6 +1694,8 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         strict: strict ?? false,
         diagnostics: toJsonWithRule(source, all),
         ...(coverage ? { coverage } : {}),
+        // As `validate --strict --json`: what a strict pass did not check (RM9.998).
+        ...(strict && skippedChecks ? { skipped_checks: skippedChecks } : {}),
         ...(graph ? { graph: graphReport } : {}),
         ...(intentBlock ? { intent: intentBlock } : {}),
         // Last, as `validate --json` puts it: the item to fix first, or null, with the spec topics

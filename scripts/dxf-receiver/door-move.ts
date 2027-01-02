@@ -252,7 +252,6 @@ export function familyOf(w: Pick<Where, "layers" | "blocks">): Family {
   return on("A-WALL") ? "wall" : null;
 }
 
-/** The first reader: ASCII group codes. `door_change.py --move` takes the same facts with ezdxf. */
 /** Take out the entities with a coordinate that is no finite number, and say so once for each. */
 function onlyFinite<T extends Where>(entities: readonly T[], numbers: (e: T) => number[], said: Set<string>): T[] {
   return entities.filter((e) => {
@@ -264,6 +263,7 @@ function onlyFinite<T extends Where>(entities: readonly T[], numbers: (e: T) => 
 const strokeNumbers = (s: Stroke) => s.ends.flat();
 const arcNumbers = (a: Arc) => [...a.centre, a.radius, ...a.ends.flat(), ...a.middle];
 
+/** The first reader: ASCII group codes. `door_change.py --move` takes the same facts with ezdxf. */
 export function draw(dxf: string): Drawn {
   const text = dxf.replaceAll("\r\n", "\n");
   const pairs = dxfPairs(text);

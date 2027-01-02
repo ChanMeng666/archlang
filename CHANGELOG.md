@@ -136,8 +136,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `archlang validate --strict --json` lists in `skipped_checks` the rule families that did not fully run, and why, so
-  a pass is not read as more than was checked. [What lint did not check](https://archlang.uk/analysis#coverage-what-lint-did-not-check).
+- `archlang validate --strict --json` and the MCP `validate` tool with `strict: true` list in `skipped_checks` the rule
+  families that did not fully run, and why, so a pass is not read as more than was checked. With a `profile` the list is that ruleset's.
+  The library's `lintForValidation()` returns the same list as `skippedChecks`, and exports its row type, `SkippedCheck`.
+  [What lint did not check](https://archlang.uk/analysis#coverage-what-lint-did-not-check).
 - In the repository only: the sources of the short npm names `archlang-mcp` and `archlang-3d`, in `short-names/`,
   as published, with a test that holds them to those files and runs each one offline.
 - In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/README.md#the-detail-of-one-door)

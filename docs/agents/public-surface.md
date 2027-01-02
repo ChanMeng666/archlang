@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 837 exports (274 values, 563 types), 492 flagged (64 values).
+Totals: 838 exports (274 values, 564 types), 493 flagged (64 values).
 
 ## `src/algebra/d4.ts`
 
@@ -1005,6 +1005,7 @@ Totals: 837 exports (274 values, 563 types), 492 flagged (64 values).
 | `LintFamily` | type | none |
 | `LintSkipReason` | type | none |
 | `LintUnclassifiedRoom` | type | none |
+| `SkippedCheck` | type | none |
 
 ## `src/lint/overprint-ref.ts`
 

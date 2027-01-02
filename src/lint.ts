@@ -127,6 +127,7 @@ export type {
   LintCoverage,
   LintCoverageFamily,
   LintCoverageSkip,
+  SkippedCheck,
   LintFamily,
   LintSkipReason,
   LintUnclassifiedRoom,
@@ -251,6 +252,8 @@ function lintRun(
   additional?: Map<string, Diagnostic[]>,
   standalone = false,
   resolved?: ReturnType<typeof resolvePlan>,
+  /** Filled with the coverage of each report in `additional` that ran. */
+  coverages?: Map<string, LintCoverage>,
 ): { diagnostics: Diagnostic[]; coverage: LintCoverage | null; layers: Readonly<Record<string, LintLayer>> } {
   const { rules, refused: bad } = lintRulesOf(opts);
   if (bad.length > 0) return { diagnostics: bad, coverage: null, layers: LINT_CODE_LAYERS };
@@ -275,10 +278,15 @@ function lintRun(
   // A caller override is not itself a built-in profile. It cannot stand in for the
   // unmodified profile if a declaration remains unresolved.
   const reports = new Map<string | undefined, Diagnostic[]>();
+  /** What each additional report skipped, and its unclassified rooms: its own coverage, not the primary's. */
+  const extra: { name: string; notes: SkipNote[]; unclassified: LintUnclassifiedRoom[] }[] = [];
   if (additional) {
     for (const [name, diagnostics] of additional) {
       if (diagnostics.length) continue; // validateProfile rejected it
-      pushAll(diagnostics, lintResolved(ir, levels, builtin(name), work, plan, runtime, notes).diagnostics);
+      const from = notes.length;
+      const run = lintResolved(ir, levels, builtin(name), work, plan, runtime, notes);
+      pushAll(diagnostics, run.diagnostics);
+      extra.push({ name, notes: notes.slice(from), unclassified: run.coverage?.unclassifiedRooms ?? [] });
       stampRuleProfile(diagnostics, name);
       reports.set(name, diagnostics);
     }
@@ -322,14 +330,21 @@ function lintRun(
       }
     },
   );
+  const unjudged: SkipNote[] = unchecked
+    ? [
+        {
+          rule: expectUnfulfilled.name,
+          family: expectUnfulfilled.family,
+          reason: "plan-budget",
+          codes: [...expectUnfulfilled.codes, ...unchecked],
+        },
+      ]
+    : [];
+  for (const e of extra)
+    coverages?.set(e.name, foldCoverage(LINT_RULES, [...e.notes, ...unjudged], e.unclassified, levels.length || 1));
   if (unchecked && out.coverage) {
     notes.length = reported;
-    notes.push({
-      rule: expectUnfulfilled.name,
-      family: expectUnfulfilled.family,
-      reason: "plan-budget",
-      codes: [...expectUnfulfilled.codes, ...unchecked],
-    });
+    pushAll(notes, unjudged);
     out.coverage = foldCoverage(LINT_RULES, notes, out.coverage.unclassifiedRooms, levels.length || 1);
   }
   for (const ds of reports.values()) protectFixes(source, plan, ds, carry, ir.sheet?.drawingFits);
@@ -440,8 +455,9 @@ function lintResolved(
 export function lintWithProfiles(source: string, opts: Pick<LintOptions, "world">, names: (string | undefined)[]) {
   const profiles = new Map<string, Diagnostic[]>();
   for (const name of names) if (name !== undefined && !profiles.has(name)) profiles.set(name, validateProfile(name));
-  const base = lintRun(source, opts, newLintWork(), profiles);
-  return { ...base, profiles };
+  const coverages = new Map<string, LintCoverage>();
+  const base = lintRun(source, opts, newLintWork(), profiles, false, undefined, coverages);
+  return { ...base, profiles, coverages };
 }
 
 /** {@link lintWithCoverage}'s report alone; `null` when no rule ran: the plan does not resolve, or

@@ -547,6 +547,7 @@ export type {
   LintCoverage,
   LintCoverageFamily,
   LintCoverageSkip,
+  SkippedCheck,
   LintFamily,
   LintSkipReason,
   LintUnclassifiedRoom,

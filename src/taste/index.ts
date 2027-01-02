@@ -131,7 +131,8 @@ export function lintForValidation(
   profileLint?: Diagnostic[];
   taste?: TasteReport;
   coverage?: Pick<LintCoverage, "families">;
-  /** Every rule family that did not fully run; absent when no rule ran. */
+  /** Every rule family that did not fully run, under `profile` when one is given, as `profileLint` is;
+   *  absent when no rule ran. */
   skippedChecks?: SkippedCheck[];
 } {
   const { world, profile, taste } = opts;
@@ -142,10 +143,12 @@ export function lintForValidation(
   const skip = annotations?.skipped?.find(
     (s) => s.reason === "plan-budget" && s.codes?.includes("W_EXPECT_UNFULFILLED"),
   );
+  // The warnings reported are the profile's, so what was not checked is the profile's too.
+  const checked = profile !== undefined ? reports.coverages.get(profile) : reports.coverage;
   return {
     lint: reports.diagnostics,
     ...(annotations && skip ? { coverage: { families: [{ ...annotations, skipped: [skip] }] } } : {}),
-    ...(reports.coverage ? { skippedChecks: skippedChecks(reports.coverage) } : {}),
+    ...(checked ? { skippedChecks: skippedChecks(checked) } : {}),
     ...(profile !== undefined ? { profileLint: reports.profiles.get(profile)! } : {}),
     ...(taste !== undefined
       ? { taste: scoreFromReports(source, { world, profile: taste }, TASTE_BUDGET, reports) }
