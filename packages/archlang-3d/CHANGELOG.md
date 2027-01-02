@@ -11,6 +11,9 @@
 
 ### Fixed
 
+- `archlang3d --help` and `-h` print the commands with their flags and exit 0. They were an unknown command, exit 3.
+  With no command at all the exit is still 3.
+- `archlang3d <command> --help` and `-h` print what each flag of that command does and exit 0. They were an unknown flag.
 - While an inspection state is applied, the viewer keeps its own roof when the inspection mesh has none. It was hidden
   with nothing drawn in its place, even with the roof shown. A mesh with a roof is inspected as before.
 - A roof plan writes the level of a mono-pitch roof's high side when that side is written `wall` too
