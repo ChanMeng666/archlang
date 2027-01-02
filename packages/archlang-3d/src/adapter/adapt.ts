@@ -24,13 +24,16 @@ import { um, umPoint } from "../units.js";
 /** A warning of the package's own, on one storey. */
 export type Warning3D = (MixedHeightJoint | FloorOverlap | TerrainTooLarge | TerrainIncomplete) & { level: number };
 
+/** A core diagnostic with the line and column (from 1) its `span` starts at, in `file` when it names one. */
+export type LocatedDiagnostic = Diagnostic & { line?: number; col?: number };
+
 export type RefusalCode = "E3D_CORE_TOO_OLD" | "E3D_PLAN_ERRORS" | "E3D_NO_WALLS";
 
 export interface Refusal {
   code: RefusalCode;
   message: string;
-  /** The core's error diagnostics, for `E3D_PLAN_ERRORS`. */
-  diagnostics?: Diagnostic[];
+  /** The core's error diagnostics, for `E3D_PLAN_ERRORS`, each with its place where it has one. */
+  diagnostics?: LocatedDiagnostic[];
 }
 
 export type AdaptResult =
@@ -331,6 +334,31 @@ export function writtenStoreyHeights(plan: PlanNode, storeys: readonly Storey[])
   return storeys.map((s) => (blocks.get(s.level)?.height ?? plan.height) !== undefined);
 }
 
+/** `d` with the line and column of its place. A place in an imported module is counted in that module's text. */
+function located(source: string, world: World | undefined, d: Diagnostic): LocatedDiagnostic {
+  if (!d.span) return d;
+  const text = d.file === undefined ? source : world?.read(d.file);
+  if (typeof text !== "string") return d;
+  const at = core.offsetToLineCol(text, d.span.start);
+  return { ...d, ...at };
+}
+
+/** Where a diagnostic stands, after `entry` (the plan's own file) when a caller has one: `b.arch:2:3`, or `2:3`. */
+export function placeOf(d: LocatedDiagnostic, entry?: string): string {
+  return [d.file ?? entry, d.line, d.col].filter((part) => part !== undefined).join(":");
+}
+
+/** The first error in words with its place, and how many more there are. */
+export function planErrorsMessage(errors: readonly LocatedDiagnostic[], entry?: string): string {
+  const [first] = errors;
+  if (!first) return "The plan does not resolve.";
+  const place = placeOf(first, entry);
+  const more = errors.length - 1;
+  return `The plan does not resolve. ${place ? `${place}: ` : ""}${first.message}${first.code ? ` (${first.code})` : ""}${
+    more ? `, and ${more} more error${more === 1 ? "" : "s"}` : ""
+  }.`;
+}
+
 export function adaptPlan(source: string, opts: AdaptOptions = {}): AdaptResult {
   return adaptForDrawing(source, opts);
 }
@@ -354,15 +382,8 @@ export function adaptForDrawing(source: string, opts: AdaptOptions, sheet?: Shee
   const res = resolvePlan(source, opts.world ? { world: opts.world } : {});
   const errors = res.diagnostics.filter((d) => d.severity === "error");
   if (!res.ir || errors.length > 0) {
-    const codes = [...new Set(errors.map((d) => d.code))].join(", ");
-    return {
-      ok: false,
-      refusal: {
-        code: "E3D_PLAN_ERRORS",
-        message: `The plan does not resolve (${codes || "no IR"}); fix it with \`arch validate\` first.`,
-        diagnostics: errors,
-      },
-    };
+    const diagnostics = errors.map((d) => located(source, opts.world, d));
+    return { ok: false, refusal: { code: "E3D_PLAN_ERRORS", message: planErrorsMessage(diagnostics), diagnostics } };
   }
   const storeys: Storey[] =
     res.levels.length > 0

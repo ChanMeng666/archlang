@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**214 errors** · **154 warnings**
+**214 errors** · **155 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -261,6 +261,7 @@ is the kind `open-boundary` and has no `id`. `side` is a word, not a number.
 | [`W_CIRCUITOUS_PATH`](#w_circuitous_path) | warning | A room is reached by a very roundabout path. |
 | [`W_CJK_FONT_MISSING`](#w_cjk_font_missing) | warning | PDF or PNG text needs glyphs from the missing optional CJK font package. |
 | [`W_CLEAR_HEIGHT_MISMATCH`](#w_clear_height_mismatch) | warning | A storey's written clear height disagrees with the one its heights give. |
+| [`W_COMPILE_OPTION`](#w_compile_option) | warning | `compile()` was given an option it cannot use. |
 | [`W_CONNECTOR_AMBIGUOUS`](#w_connector_ambiguous) | warning | A door or cased opening does not join two rooms cleanly. |
 | [`W_CORRIDOR_DRAWN_INSIDE`](#w_corridor_drawn_inside) | warning | The only way in reads as the balcony: a corridor, hall or entry with no door out opens only into the dwelling. |
 | [`W_DATUM_LOWEST_STOREY`](#w_datum_lowest_storey) | warning | A terrain, an absolute datum or a ground level is measured from a basement's floor. |
@@ -4716,6 +4717,27 @@ level 1 height 3000 clear 2400 { }
 ```arch static
 level 1 height 3000 clear 2700 { }
   level 2 slab 300 { }   # fixed: 3000 - 300 = 2700
+```
+
+## W_COMPILE_OPTION
+
+*warning* — `compile()` was given an option it cannot use.
+
+**Expect.** This warning cannot be expected.
+
+**Cause.** The options object of `compile(source, options)` has a name `compile()` does not know, or a value of the wrong kind: `theme` is an object of colours and sizes and not a theme's name, `overlays` is an array, `onError` is `"svg"` or left out. The plan is still drawn. The report stands at source offset 0, since the fault is the option and not the source, and names at most ten options. TypeScript refuses these while you write; this warning is for a program in plain JavaScript. A value of `null` or `undefined` counts as left out. A wrong `plugins` is `E_PLUGIN_SHAPE`. Only the library gives this warning: the command line checks its flags itself.
+
+**Fix.** Correct the name or the value as the message says. For a built-in theme pass `theme: THEMES.blueprint` (import `THEMES` from the same package), or write `theme blueprint` in the plan.
+
+```arch static
+room id=a at (0,0) size 4000x3000   # compile(source, { "theme": "blueprint" }) — warning: `theme` is an object
+```
+
+**Fixed.**
+
+```arch static
+theme blueprint
+room id=a at (0,0) size 4000x3000   # compile(source)
 ```
 
 ## W_CONNECTOR_AMBIGUOUS

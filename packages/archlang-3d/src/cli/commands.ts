@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as core from "@chanmeng666/archlang";
 import { writeArtifact } from "../artifact.js";
-import { adaptPlan } from "../adapter/adapt.js";
+import { adaptPlan, type LocatedDiagnostic, planErrorsMessage } from "../adapter/adapt.js";
 import {
   type CheckResult,
   checkGlb,
@@ -156,6 +156,25 @@ function onePlan(cmd: string, p: Parsed): string {
 
 const readInput = (input: string): Buffer => readFileSync(input === "-" ? 0 : input);
 
+/**
+ * A refusal as stderr says it. The plan's own errors give the file with the line, and the core's command that lists
+ * them all: this package brings no such command of its own, and `npx` finds it with nothing installed.
+ */
+export function refusalText(
+  refusal: { code: string; message: string; diagnostics?: LocatedDiagnostic[] },
+  input: string,
+): string {
+  const errors = refusal.diagnostics;
+  if (!errors?.length) return `${refusal.code}: ${refusal.message}`;
+  const message = planErrorsMessage(errors, input === "-" ? undefined : input);
+  // A name a shell would read as more than one word, or as anything but text, goes in quotes; one that quotes do not
+  // hold in every shell is left to the reader.
+  const plain = /^(?!-)[\p{L}\p{N}_@%+=:,./\\-]+$/u.test(input);
+  const file =
+    plain || input === "-" ? input : /^(?!-)[^"$`!%\p{C}]+(?<!\\)$/u.test(input) ? `"${input}"` : "<plan.arch>";
+  return `${refusal.code}: ${message} For every error with its fix, run \`npx archlang validate ${file}\`.`;
+}
+
 type Built =
   | { ok: true; scene: Scene3D; mesh: Mesh3D; warnings: Array<{ code: string; level: number; message: string }> }
   | { ok: false; code: 2; refusal: unknown; message: string };
@@ -167,7 +186,7 @@ function buildFrom(input: string, source: string, tol: number | undefined, doors
     coreVersion: coreVersion(),
     ...(tol !== undefined ? { curveTolMm: tol } : {}),
   });
-  if (!r.ok) return { ok: false, code: 2, refusal: r.refusal, message: `${r.refusal.code}: ${r.refusal.message}` };
+  if (!r.ok) return { ok: false, code: 2, refusal: r.refusal, message: refusalText(r.refusal, input) };
   const mesh = buildMesh(r.scene, { doors });
   return {
     ok: true,
@@ -459,7 +478,7 @@ function drawn(cmd: "section" | "elevation" | "roof-plan", p: Parsed, ask: ViewA
   });
   if (!r.ok) {
     if (json) emit({ ok: false, refusal: r.refusal });
-    say(`archlang3d: ${r.refusal.code}: ${r.refusal.message}`);
+    say(`archlang3d: ${refusalText(r.refusal, input)}`);
     return 2;
   }
   const out = asked ?? `${input.replace(/\.arch$/i, "")}.${r.name}.svg`;

@@ -1,5 +1,6 @@
 /** Hand-written lexer for ArchLang. Tracks line and column. */
 
+import { an } from "./article.js";
 import { TOKEN_TEXT } from "./grammar/tokens.js";
 import { fnv1a } from "./hash.js";
 import { imperialToMm } from "./num-format.js";
@@ -147,7 +148,23 @@ const lexCache = new Map<string, { src: string; out: LexResult }>();
 const LEX_CACHE_MAX = 32;
 
 /** Lex a whole source; `fragment` reads a piece of one (a `{…}` interpolation), where a leading {@link BOM} is no mark. */
+/** A caller's source that is no text is refused in words, before anything reads it (RM9.1068). Usually it is a file
+ *  read as bytes. It is the caller's mistake and not the plan's, so it throws, as it always has. */
+export function requireText(src: unknown): asserts src is string {
+  if (typeof src === "string") return;
+  const bytes = ArrayBuffer.isView(src) || src instanceof ArrayBuffer;
+  const what = bytes
+    ? "bytes"
+    : src === null || src === undefined
+      ? String(src)
+      : an(Array.isArray(src) ? "array" : typeof src);
+  throw new TypeError(
+    `The source must be a string, not ${what}.${bytes ? ' Read the file as text, for example `readFileSync(path, "utf8")`.' : ""}`,
+  );
+}
+
 export function lex(src: string, fragment = false): LexResult {
+  requireText(src);
   const key = fragment ? `${fnv1a(src)}|fragment` : fnv1a(src);
   const hit = lexCache.get(key);
   if (hit && hit.src === src) return hit.out;

@@ -20,6 +20,10 @@
 
 ### Fixed
 
+- A plan with errors is refused with the file, the line and the mistake in words, by every command that reads a plan:
+  `b.arch:2:3: Room "a" must have a positive size (E_ROOM_SIZE)`. The advice names a command that exists,
+  `npx archlang validate b.arch`. With `--json`, and from `adaptPlan`, each of `refusal.diagnostics` has a new `line` and
+  `col` beside its `span` (card RM9.1068).
 - `assumptions` lists the reveal round a window (`window-reveal-lining`) as it is built. It gave a head piece (`head: true`) to
   a window too narrow to have one, and in a curved wall just over 62 mm thick where the head, or all of the reveal, was
   too thin to build (card RM9.1049).

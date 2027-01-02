@@ -163,6 +163,13 @@ def compile(source: str, *, level: Optional[int] = None, timeout: Optional[float
     Raises :class:`ArchLangError`, with the diagnostics as its text, when the plan has an error,
     ArchLang cannot run or `timeout` passes. An ``import`` in the source is read from the current folder.
     """
+    if not isinstance(source, str):
+        raise TypeError(
+            "source must be a str, not {}{}".format(
+                type(source).__name__,
+                '; decode it first, for example source.decode("utf-8")' if isinstance(source, (bytes, bytearray)) else "",
+            )
+        )
     args = ["compile", "-", "-o", "-"]
     if level is not None:
         args.append("--level={}".format(int(level)))

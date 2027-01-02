@@ -58,7 +58,7 @@ The site serves the element in two builds. Load one of them, not both:
 | File | Size | The compiler |
 | --- | --- | --- |
 | `/arch-plan.js` | a few KB | Slim: imported from the pinned jsDelivr URL above on the first render, once per page and shared by every element. |
-| `/arch-plan.standalone.js` | about 1.5 MB (about 520 KB gzipped) | Standalone: inlined, built from the same source as this site. No CDN dependency. |
+| `/arch-plan.standalone.js` | megabytes, since the whole compiler is inside | Standalone: inlined, built from the same source as this site. No CDN dependency. |
 
 The slim build depends on jsDelivr at run time. If jsDelivr cannot be reached, or the page's
 Content-Security-Policy does not allow `cdn.jsdelivr.net` in `script-src`, every element shows
@@ -117,6 +117,7 @@ example. What the bundler needs for a browser build:
 | Vite, webpack, Next.js (Turbopack or webpack) | none |
 | Rollup | the `@rollup/plugin-node-resolve` plugin, as for any npm package |
 | esbuild | `--external:fs --external:url` |
+| Cloudflare Worker (Wrangler) | `compatibility_flags = ["nodejs_compat"]` in `wrangler.toml` (`"compatibility_flags": ["nodejs_compat"]` in `wrangler.jsonc`) |
 
 ```bash
 npx esbuild main.js --bundle --format=esm --external:fs --external:url --outfile=dist/main.js
@@ -124,8 +125,10 @@ npx rollup main.js --format es --plugin node-resolve --dir dist
 ```
 
 esbuild stops at the two Node modules the PNG and PDF exporters load, and the flags tell it to leave
-them alone. A page that draws SVG never loads them. Checked with Vite 8.4.6, webpack 5.114.5,
-Next.js 16.5.3, Rollup 5.2.1 and esbuild 0.28.2.
+them alone. A page that draws SVG never loads them. Without its flag, Wrangler stops
+at the same two (`Could not resolve "fs"`) under an older `compatibility_date`. In a Worker, `compile`,
+`describe`, `lint` and `toDxf` run; `toPdf` and `renderPng` need Node.js itself and do not. Checked with Vite 8.4.6, webpack 5.114.5,
+Next.js 16.5.3, Rollup 5.2.1, esbuild 0.28.2 and Wrangler 4.177.0.
 
 - The package is an ES module: write `import`, since `require()` finds no entry point.
 - Import everything, Plan JSON included, from `@chanmeng666/archlang`. There is no

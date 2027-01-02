@@ -12,7 +12,7 @@
 import { siteKeepReader } from "./keep-site.js";
 import { memoised } from "./compile-memo.js";
 import { compileUncached } from "./compile-uncached.js";
-import { checkedOptions, keepsIdentity } from "./plugin-input.js";
+import { checkedOptions, keepsIdentity, readCompileOptions } from "./plugin-input.js";
 import type { CompileOptions, CompileResult } from "./types.js";
 
 /**
@@ -43,7 +43,15 @@ import type { CompileOptions, CompileResult } from "./types.js";
 export function compile(source: string, opts: CompileOptions = {}): CompileResult {
   // The reader `compileUncached` hands the resolver, named for the memo: a plan whose site keeps
   // were read is kept apart from the same plan compiled with no reader (`compileWithoutErrorCard`).
-  const read = checkedOptions(opts, true);
+  const { opts: usable, wrong } = readCompileOptions(opts);
+  const read = checkedOptions(usable, true);
   const kept = keepsIdentity(read.plugins) ? read : { ...read, noCache: true };
-  return memoised(source, kept, compileUncached, "", siteKeepReader);
+  const result = memoised(source, kept, compileUncached, "", siteKeepReader);
+  // Beside the memo, never in it: the same drawing is another call's whole answer.
+  if (!wrong.length) return result;
+  return {
+    ...result,
+    diagnostics: [...wrong, ...result.diagnostics],
+    warnings: [...wrong.map((d) => ({ message: d.message, line: 1, col: 1 })), ...result.warnings],
+  };
 }
