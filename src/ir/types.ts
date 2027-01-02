@@ -469,6 +469,8 @@ export interface RDoor extends RBase {
   hinge: DoorHinge;
   swing: DoorSwingDir;
   host: WallSegment | null;
+  /** Written `wall <id>` and standing off that wall (`W_DOOR_OFF_WALL`, `W_OPENING_OFF_WALL`). Internal. */
+  _hostNamed?: true;
   /** The author wrote this door's `id=` (set only then). Read by lint's door–door hint, which
    *  quotes an id only when the author wrote one. Internal. */
   _idAuthored?: true;
@@ -651,6 +653,8 @@ export interface ROpening extends RBase {
   at: Point;
   width: number;
   host: WallSegment | null;
+  /** Written `wall <id>` and standing off that wall (`W_DOOR_OFF_WALL`, `W_OPENING_OFF_WALL`). Internal. */
+  _hostNamed?: true;
   /** `attached` vs `absolute` — see {@link RDoor._placement}. */
   _placement?: OpeningPlacement;
   /** The point its statement gives, on the plan's grid, where that is beside the wall's line and `at`

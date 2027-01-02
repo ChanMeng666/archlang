@@ -262,7 +262,7 @@ function pasteSetOf(
       }
       if (paste.slidable) tries.push({ w, fp, slide: true });
       // A place left unchecked for a later word outweighs "no room" for an earlier one.
-      if (!first || (first.failure === "no-room" && paste.failure === "unverified"))
+      if (!first || ((first.failure === "no-room" || first.failure === "side-wall") && paste.failure === "unverified"))
         first = { footprint: fp, failure: paste.failure };
     }
     if (!placed)

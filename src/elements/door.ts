@@ -23,7 +23,17 @@ import type { RDoor, RRoom } from "../ir.js";
 import type { Value } from "../expr.js";
 import type { DoorSwing, WallSegment } from "../geometry.js";
 import { cadTurnOf, doorLeafPen, weightWidth } from "../scene.js";
-import { add, doorLeaves, mul, normal, segmentDirAt, sub, tangentDoorLeaves, onWallReach } from "../geometry.js";
+import {
+  add,
+  distPointToWallSegment,
+  doorLeaves,
+  mul,
+  normal,
+  segmentDirAt,
+  sub,
+  tangentDoorLeaves,
+  onWallReach,
+} from "../geometry.js";
 import { settledPoint, standingPoint } from "../geometry/band.js";
 import { pointInPolygon, pointOnPolygonEdge, VERTEX_EPS } from "../geometry/polygon.js";
 import { costedOverlapIndex } from "../geometry/grid-index.js";
@@ -784,6 +794,13 @@ export const door: ElementDef = {
       hinge,
       swing,
       host,
+      ...(!lead &&
+      n.wall !== undefined &&
+      n.wall !== "partition" &&
+      host &&
+      distPointToWallSegment(at, host) > onWallReach(host.thickness)
+        ? { _hostNamed: true as const }
+        : {}),
       ...heads,
       span: n.span,
       ...(flipText ? { _flipHingeText: flipText } : {}),

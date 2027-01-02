@@ -21,8 +21,8 @@ import type { Point } from "../../ast.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { chargeSteps, elementSite, MAX_EVAL_STEPS } from "../../expr.js";
 import { isTallUnit } from "../../fixtures-catalog-facts.js";
-import type { DeclaredObstacle, DeclaredWorld, Obstacle } from "../../furniture-relation.js";
-import { measureStrip, measureStripToColumns } from "../../furniture-strips.js";
+import type { DeclaredObstacle, DeclaredWorld } from "../../furniture-relation.js";
+import { measureStripToColumns } from "../../furniture-strips.js";
 import type { GridBox } from "../../geometry/grid-index.js";
 import type { BBox } from "../../geometry/rect.js";
 import type { RColumn, RFurniture } from "../../ir.js";
@@ -41,13 +41,15 @@ import {
   isShort,
   isWc,
   lowUnitCover,
+  labelSaysAccessible,
   measureWcSides,
+  nearerSideWall,
   pieceHobCover,
   roomOf,
+  SIDE_WALL_REACH_MM,
   type WcSide,
   type WcSides,
   wcHalf,
-  wcStrips,
   wcWorld,
   type WindowBand,
   windowBands,
@@ -202,27 +204,6 @@ function drawnInto(rect: BBox, ctx: LintContext): ReadonlySet<RColumn> {
   return new Set(stop ? [] : parts.filter((p) => intoColumn(rect, p)).map((p) => p.column));
 }
 
-/** The words that say a room is accessible: "Accessible WC", "Wheelchair WC", "Disabled toilet". */
-const ACCESSIBLE_RE = /\b(?:accessible|wheelchair|disabled)\b/gi;
-
-/** A word that negates the one after it: "Non-accessible", "non accessible", "Not accessible". */
-const NEGATED_RE = /\b(?:non|not)[\s-]*$/i;
-
-/**
- * Does a room's label say it is accessible? One of {@link ACCESSIBLE_RE}'s words, as a whole word
- * (so "Inaccessible" is not one) and not negated ({@link NEGATED_RE}: "Non-accessible store"). The
- * language has no `uses` word for it, so the label is what says it.
- */
-export function labelSaysAccessible(label: string | undefined): boolean {
-  if (label === undefined) return false;
-  for (const m of label.matchAll(ACCESSIBLE_RE)) if (!NEGATED_RE.test(label.slice(0, m.index))) return true;
-  return false;
-}
-
-/** How far each side is looked along for a wall: past the figure, so the message can say how
- *  far the nearer wall is. */
-const SIDE_WALL_REACH_MM = 10_000;
-
 /**
  * A WC in an accessible room whose centreline is farther than
  * {@link LintRuleset.wcAccessibleSideWallMaxMm} (500 mm) from the face of every side wall
@@ -255,26 +236,12 @@ export const accessibleWcSideWall: LintRule = {
     const world = wcWorld([], ctx);
     const out: Diagnostic[] = [];
     for (const f of wcs) {
-      const half = wcHalf(rectOf(f), f.rotate);
-      if (half > max + VERTEX_EPS) {
-        // A pan more than twice the figure wide: no side wall can stand within the figure.
-        ctx.skip("wide-wc-pan");
+      const side = nearerSideWall(ctx, world, f, max);
+      if (typeof side === "string") {
+        ctx.skip(side);
         continue;
       }
-      // A pan of exactly twice the figure is judged: a wall flush with its side is at the figure.
-      const strips = wcStrips(rectOf(f), f.rotate, Math.max(0, max - half));
-      if (curvedNear(ctx.wallSegs, strips)) {
-        ctx.skip("curved-wc-wall");
-        continue;
-      }
-      // Each side is looked along out to SIDE_WALL_REACH_MM, so a wall exactly at the figure is
-      // found (a strip capped at the figure records nothing at its own depth) and the hint can
-      // say how far the nearer wall is.
-      let far: { measured: number; by: Obstacle } | null = null;
-      for (const strip of strips) {
-        const r = measureStrip({ ...strip, depth: SIDE_WALL_REACH_MM }, world, f);
-        if (r.by !== null && (far === null || r.measured < far.measured)) far = { measured: r.measured, by: r.by };
-      }
+      const { half, far } = side;
       if (far !== null && half + far.measured <= max + VERTEX_EPS) continue;
       const name = subject(f, wcName(f), ctx);
       const figure = `the ruleset's \`wcAccessibleSideWallMaxMm\` is ${mm(max)} mm, centreline to a side wall's face`;

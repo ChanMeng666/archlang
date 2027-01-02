@@ -1462,9 +1462,14 @@ export function nameHints(name: string, candidates: string[] | Env, want?: HintT
   return hint ? [`did you mean "${hint}"?`] : undefined;
 }
 
-/** Nearest candidate within a small edit distance, for "did you mean" hints. */
+const closeLimit = (name: string): number => Math.max(2, Math.floor(name.length / 3)) + 1;
+
+/** Nearest candidate within a small edit distance, for "did you mean" hints. Never a {@link numbered} neighbour,
+ *  nor one of several things of a series written without its number. */
 export function closest(name: string, candidates: string[] | Env, want: HintTarget = "fn"): string | null {
-  return nearest(name, candidates, Math.max(2, Math.floor(name.length / 3)) + 1, want)?.word ?? null;
+  const word = nearest(name, candidates, closeLimit(name), want)?.word;
+  if (word === undefined) return null;
+  return severalNumbered(name, Array.isArray(candidates) ? candidates : candidates.keys()).includes(word) ? null : word;
 }
 
 /**
@@ -1472,7 +1477,8 @@ export function closest(name: string, candidates: string[] | Env, want: HintTarg
  * `getSpellingSuggestion`: a candidate is at most `max(2, ⌊0.34·|name|⌋)` letters longer or
  * shorter, under `⌊0.4·|name|⌋ + 1` added or dropped letters ({@link indelDistance}: a changed
  * letter is two, as in TypeScript; another case is none), and one under 3 letters only in
- * another case (two-letter words are all close). A name in the set is spelled right, so it gets
+ * another case (two-letter words are all close). A {@link numbered} neighbour is never one. `tie` is a second
+ * candidate exactly as near. A name in the set is spelled right, so it gets
  * none. Ties keep the first candidate in the set's own order. `unique` says no other candidate
  * is at or under the limit, the one case a fix may be `machine-applicable`. `exclude` is a
  * candidate never offered (a room is no reference of its own). Charged per candidate and per
@@ -1484,7 +1490,7 @@ export function spelling(
   candidates: readonly string[],
   exclude?: string,
   budget?: { steps: number },
-): { word: string; unique: boolean } | null {
+): { word: string; unique: boolean; tie?: string } | null {
   if (!pay(budget, candidates.length) || candidates.includes(name)) return null;
   const near = [...new Set(candidates)].filter(
     (c) =>
@@ -1493,6 +1499,72 @@ export function spelling(
       (c.length >= 3 || c.toLowerCase() === name.toLowerCase()),
   );
   return nearest(name, near, Math.floor(name.length * 0.4) + 1, undefined, budget);
+}
+
+/** The name less its numbers, and its numbers. */
+const unnumbered = (s: string): string => s.toLowerCase().replace(/[_-]?\d+/g, "");
+const numbersOf = (s: string): string => (s.match(/\d+/g) ?? []).join(" ");
+
+/**
+ * Is `c` another thing of the series the written `name` belongs to: the same name but for its numbers, with other
+ * numbers or none? `r_bed1` and `r_bed` are for `r_bed2`. A name written with no number has no series here.
+ */
+export const numbered = (name: string, c: string): boolean =>
+  /\d/.test(name) && numbersOf(name) !== numbersOf(c) && unnumbered(name) === unnumbered(c);
+
+/** The numbered names of the series written without its number, where there are two or more (`hall1`, `hall2` for `hall`). */
+export function severalNumbered(name: string, names: Iterable<string>): string[] {
+  if (/\d/.test(name)) return [];
+  const all = [...names].filter((c) => /\d/.test(c) && unnumbered(c) === name.toLowerCase());
+  return all.length > 1 ? all : [];
+}
+
+/** Why no name is offered for `name`, which names nothing: `why` says what was found instead. */
+export const notOffered = (name: string, why: string): string =>
+  `"${name}" may have been deleted or renamed: ${why}, so none is offered. Write it back, or name what took its place`;
+/** {@link notOffered}'s reason where two names are as near as each other, and where one is only like it. */
+export const asNear = (a: string, b: string): string => `"${a}" and "${b}" are as near to it as each other`;
+export const onlyLike = (a: string): string => `"${a}" is like it in spelling but may be another element`;
+
+/**
+ * The hint for a room or other id that names nothing (RM9.952). It asks whether a name was meant only where
+ * that name is the one nearest, is within two fifths of the letters (one letter in a short name), is not a
+ * {@link numbered} neighbour, is not `taken` (a name the statement holds already) and is not `unfit`, which says
+ * why the statement would refuse it. Where a name is found that fails this, the thing meant may have been deleted
+ * or renamed, and the hint says so without a name to paste. Charged as {@link closest} is, twice where it
+ * offers nothing.
+ */
+export function idHint(
+  name: string,
+  candidates: readonly string[],
+  ask: (word: string) => string,
+  taken: (c: string) => boolean = () => false,
+  unfit: (c: string) => string | undefined = () => undefined,
+): string | undefined {
+  let least = Math.max(1, Math.floor(name.length * 0.4)) + 1;
+  let near: string[] = [];
+  for (const c of candidates) {
+    chargeSteps((name.length + 1) * (c.length + 1));
+    if (numbered(name, c) || taken(c)) continue;
+    const d = indelDistance(name.toLowerCase(), c.toLowerCase());
+    if (d < least) near = [];
+    else if (d > least || near.length === 0) continue;
+    least = d;
+    if (near.length < 2) near.push(c);
+  }
+  if (near.length === 1) {
+    const series = severalNumbered(name, candidates);
+    if (series.includes(near[0]!)) near = series;
+  }
+  if (near.length === 1) {
+    const why = unfit(near[0]!);
+    return why === undefined ? ask(near[0]!) : notOffered(name, `"${near[0]}" is like it in spelling but ${why}`);
+  }
+  // The error itself echoes a longer name.
+  if (name.length > 64) return undefined;
+  if (near.length) return notOffered(name, asNear(near[0]!, near[1]!));
+  const other = nearest(name, [...candidates], closeLimit(name), "fn", undefined, true);
+  return other ? notOffered(name, onlyLike(other.word)) : undefined;
 }
 
 /** Charge the optional hint budget and the evaluator together. */
@@ -1511,6 +1583,7 @@ function nearest(
   limit: number,
   want?: HintTarget,
   budget?: { steps: number },
+  series = false,
 ) {
   // Charge even the names ruled out by type, before allocating a distance row.
   const names = () => (Array.isArray(candidates) ? candidates : candidates.keys());
@@ -1521,7 +1594,9 @@ function nearest(
   let best: string | null = null;
   let bestDist = limit;
   let within = 0;
+  let tie: string | undefined;
   for (const c of names()) {
+    if (!series && numbered(name, c)) continue;
     if (!Array.isArray(candidates)) {
       const v = candidates.get(c)!;
       if (c === name || isBooleanLiteral(c) || v === POISON || v === BUDGET_SUBSTITUTE) continue;
@@ -1535,9 +1610,14 @@ function nearest(
     if (d < bestDist) {
       bestDist = d;
       best = c;
-    }
+      tie = undefined;
+    } else if (d === bestDist && best !== null) tie ??= c;
   }
-  return best === null ? null : { word: best, unique: within === 1 };
+  if (best === null) return null;
+  tie ??= severalNumbered(name, names()).includes(best)
+    ? severalNumbered(name, names()).find((c) => c !== best)
+    : undefined;
+  return { word: best, unique: within === 1, ...(tie !== undefined ? { tie } : {}) };
 }
 
 /** The steps the current resolution has spent (0 outside one): a search that must stay within a
