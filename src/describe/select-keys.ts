@@ -10,6 +10,10 @@ import { closest } from "../expr.js";
  */
 const DESCRIBE_ENVELOPE: readonly string[] = ["ok", "plan", "units", "diagnostics"];
 
+/** The key that an option of its own asks for (`sources: true`, `--sources`): a summary that has it was asked for it, so
+ *  {@link describeKeys} keeps it whatever is named. */
+export const SOURCES_KEY = "sources";
+
 /**
  * Every top-level key of a {@link SceneSummary} (envelope + selectable). `--select`
  * validates against this; `test/cli-narrow.test.ts` pins it to the real key set of a
@@ -87,12 +91,14 @@ export const DESCRIBE_KEYS: readonly string[] = [
   "walls",
   "provenance",
   "egress",
+  // Opt-in by its own option (RM9.1033): present only under `--sources`.
+  SOURCES_KEY,
 ];
 
-/** `describe --select k1,k2` and the MCP `describe` tool's `select` — keep the envelope plus the named keys, in the summary's own key
- *  order (so a selected object is a strict subset of the full one, never a reshuffle). */
+/** `describe --select k1,k2` and the MCP `describe` tool's `select` — keep the envelope, the element sources when
+ *  the summary has them, and the named keys, in the summary's own key order (so a selected object is a strict subset of the full one, never a reshuffle). */
 export function describeKeys(obj: Record<string, unknown>, keys: readonly string[]): Record<string, unknown> {
-  const want = new Set([...DESCRIBE_ENVELOPE, ...keys]);
+  const want = new Set([...DESCRIBE_ENVELOPE, SOURCES_KEY, ...keys]);
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(obj)) if (want.has(k)) out[k] = v;
   return out;

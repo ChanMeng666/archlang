@@ -126,7 +126,6 @@ suite("over no lower storey's rooms", () => {
     ["nor a higher one", { mid: roof("eaves 2900") }, 1],
     ["nor one that comes out", { mid: roof("eaves 2400 status demolish") }, 1],
     ["nor one beside the landing", { mid: roof("eaves 2400", [-3000, 0, 3400, 1000]) }, 1],
-    ["nor one at a level no storey height confirms", { mid: roof("eaves 2400"), heights: ["3000", "", "3000"] }, 1],
   ])("%s", (_, parts, count) => {
     const found = landings(house(parts));
     expect(found).toHaveLength(count);
@@ -134,6 +133,35 @@ suite("over no lower storey's rooms", () => {
       expect(d.message).toContain("there is no floor, where");
       expect(d.hints).toHaveLength(1);
     }
+  });
+});
+
+suite("over no lower storey's rooms, a roof at no known height (RM9.1001)", () => {
+  it.each<[string, Parts, number]>([
+    ["an outline with no height", { mid: roof("") }, 0],
+    ["a pitched roof", { mid: roof("ridge x pitch 20 eaves 1000") }, 0],
+    ["a pitched roof, no storey height written", { mid: roof("ridge x pitch 20 eaves 1000"), heights: [] }, 0],
+    ["an outline two storeys down", { low: roof("") }, 0],
+    ["an outline beside a lower flat roof", { mid: roof("eaves 1000") + roof("") }, 0],
+    // Reported until RM9.1001: with a storey's height left out the roof may be level with the lawn, so nothing is known.
+    ["a flat roof on a storey with no height", { mid: roof("eaves 2400"), heights: ["3000", "", "3000"] }, 0],
+    ["such a storey between it and the lawn", { low: roof("eaves 5400"), heights: ["3000", "", "3000"] }, 0],
+    ["a storey with no height below the roof's is not asked", { mid: roof("eaves 2000"), heights: ["", "2400"] }, 1],
+    ["an outline that comes out", { mid: roof("status demolish") }, 1],
+    ["an outline beside the landing", { mid: roof("", [-3000, 0, 3400, 1000]) }, 1],
+    ["an outline on the lawn's own storey", { top: roof("") }, 1],
+  ])("%s", (_, parts, count) => {
+    expect(landings(house(parts))).toHaveLength(count);
+  });
+
+  it("its eaves written in, it is judged by them", () => {
+    expect(landings(house({ mid: roof("eaves 2400") }))).toHaveLength(0);
+    expect(landings(house({ mid: roof("eaves 2000") }))).toHaveLength(1);
+  });
+
+  it("says nothing of a lawn beside the paving at the landing's middle", () => {
+    const lawn = "outdoor paving at (0,400) size 1000x600\n    outdoor lawn at (0,0) size 1000x400";
+    expect(landings(house({ mid: roof(""), lawn }))).toHaveLength(1);
   });
 });
 

@@ -270,3 +270,62 @@ export function buildManifest() {
     },
   };
 }
+
+const flagOf = (f: Flag): string => `${f.flag}${f.alias ? `, ${f.alias}` : ""}${f.arg ? ` ${f.arg}` : ""}`;
+/** The manifest's exit codes, as the core's help prints its own. */
+const exitCodeLine = (): string =>
+  `exit codes: ${Object.entries(buildManifest().exitCodes)
+    .map(([code, meaning]) => `${code} ${meaning}`)
+    .join(" · ")}`;
+/** The npm package whose command someone without an install types: `npx archlang-3d …` (`short-names/`). */
+const NPX = "npx archlang-3d";
+const operand = (c: Command): string => (c.input === "none" ? "" : ` ${c.input}`);
+
+/** `archlang3d <command> --help`: that command's entry in the manifest as text. */
+export function renderCommandHelp(c: Command): string {
+  return [
+    `archlang3d ${c.name}: ${c.summary}`,
+    "",
+    `usage: archlang3d ${c.name}${operand(c)} [flags]`,
+    `without an install: ${NPX} ${c.name}${operand(c)} [flags]`,
+    "",
+    "flags:",
+    ...c.flags.flatMap((f) => [`  ${flagOf(f)}`, `      ${f.description}`]),
+    "",
+    `output: ${c.output}`,
+    "",
+    "examples:",
+    ...c.examples.flatMap((e) => [`  ${e.cmd}`, `      ${e.note}`]),
+    "",
+    exitCodeLine(),
+    "",
+  ].join("\n");
+}
+
+/** `archlang3d --help`: the manifest as text, so it lists what the commands take. */
+export function renderHelp(): string {
+  const m = buildManifest();
+  const commands = m.commands.flatMap((c) => [
+    `  ${c.name}${operand(c)}`,
+    `      ${c.summary}`,
+    `      flags: ${c.flags.map(flagOf).join(" · ")}`,
+  ]);
+  return [
+    `${m.name} ${m.version}`,
+    m.description,
+    "",
+    `usage: ${m.invoke} <command> [input] [flags]`,
+    `without an install: ${NPX} <command> [input] [flags]`,
+    "",
+    "commands:",
+    ...commands,
+    "",
+    "examples:",
+    ...m.commands.slice(0, 3).map((c) => `  ${c.examples[0]!.cmd}`),
+    "",
+    exitCodeLine(),
+    `${m.invoke} <command> --help says what each flag does; ${m.invoke} --version | -V prints the version.`,
+    "Documentation: https://archlang.uk/3d",
+    "",
+  ].join("\n");
+}

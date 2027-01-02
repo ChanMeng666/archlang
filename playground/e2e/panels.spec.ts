@@ -4,7 +4,9 @@ import { describe } from "../../src/index.js";
 import { splitLabel } from "../src/plan-label.js";
 import {
   BROKEN_PLAN,
+  countCompiles,
   DEFAULT_PLAN,
+  enterEdit,
   gotoEdit,
   openMore,
   openShare,
@@ -543,6 +545,49 @@ test.describe("output tabs", () => {
     await expect(page.locator("#suggestPanel")).toBeVisible();
     // Advisory, never applied: it proposes statements you choose to insert.
     await expect(page.locator("#suggestPanel")).not.toBeEmpty();
+  });
+
+  // The default rules read the staff room as no home's, the pre-selected profile does not: the kitchen's list differs.
+  const CANTEEN = `plan "E2E" {
+  walls from rooms exterior 200 partition 100
+  room id=a at (0,0) size 5000x4000 label "Kitchen" uses kitchen
+  room id=b at (5000,0) size 4000x4000 label "Staff room"
+  door on a.top at center width 900
+}`;
+
+  for (const width of [1280, 390]) {
+    test(`Suggest answers a room with no door at all, and Lint reads the profile picked for the visitor, at ${width} px (RM9.1017)`, async ({
+      page,
+    }) => {
+      await gotoEdit(page, await shareHash(CANTEEN));
+      // After the editor is on the page: a narrow page opens on the plan, with the editor hidden.
+      await page.setViewportSize({ width, height: 844 });
+      await page.locator(width < 500 ? '.mview[data-mview="checks"]' : "#tab-checks").click();
+      await expect(page.locator("#lintProfile")).toHaveValue("residential-basic");
+      // Only that profile reports the kitchen's window here, and nothing has been typed or picked since.
+      await expect(page.locator("#lintOutput")).toContainText("W_HABITABLE_NO_WINDOW");
+      await expect(page.locator("#lintOutput")).toContainText("W_ROOM_DISCONNECTED");
+      await page.locator("#suggest").click();
+      const first = page.locator("#suggestPanel .sug-insert").first();
+      await first.click();
+      await expect(page.locator("#lintOutput")).not.toContainText("W_ROOM_DISCONNECTED");
+      await expect(page.locator("#suggest")).toBeHidden();
+    });
+  }
+
+  test("opening the editor on a drawn plan asks for one Lint list, of the profile it picks (RM9.1017)", async ({
+    page,
+  }) => {
+    const compiles = await countCompiles(page);
+    await page.goto(`/${await shareHash(CANTEEN)}`);
+    await waitForPlan(page);
+    await compiles.reset();
+    await enterEdit(page);
+    await waitForPlan(page);
+    await page.locator("#tab-checks").click();
+    await expect(page.locator("#lintOutput")).toContainText("W_HABITABLE_NO_WINDOW");
+    // One for the editor, and one the Checks tab asks for as it opens.
+    expect(await compiles()).toBeLessThanOrEqual(2);
   });
 
   // B and C open into each other, and no door leads to them. `uses` decides whether the plan reads as a home.

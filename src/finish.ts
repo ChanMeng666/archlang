@@ -158,7 +158,8 @@ export interface FinishNote {
    */
   scope?: "outside-table";
   reason: string;
-  /** The authored statement the note points at, when there is one. */
+  /** The authored statement the note points at, when there is one in this source. Absent on a room
+   *  whose statement is in an imported file. */
   span?: Span;
 }
 

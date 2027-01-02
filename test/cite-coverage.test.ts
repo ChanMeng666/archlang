@@ -35,6 +35,7 @@ const GAPS: Readonly<Record<string, readonly string[]>> = {
  * runs too: one nearer the limit could move a code to GAPS.
  */
 const NONE_ALONE: readonly string[] = [
+  "W_ACCESSIBLE_WC_NO_SEAT",
   "W_ANNOTATION_OVERLAP",
   "W_BATH_VIA_BEDROOM",
   "W_BED_UNDERSIZED",

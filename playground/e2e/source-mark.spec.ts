@@ -104,7 +104,7 @@ test.describe("the marked statement (RM9.64)", () => {
     await expect(page.locator("#status")).not.toHaveClass(/err/);
   });
 
-  test("a caret on a furniture line outlines that piece, and only it", async ({ page }) => {
+  test("a caret on a furniture line outlines that piece, and only it", { tag: "@engines" }, async ({ page }) => {
     await expect(marked(page)).toHaveCount(0);
     await caretOn(page, SOFA);
     await expectOutlined(page, spanOf(SOFA));
@@ -124,6 +124,22 @@ test.describe("the marked statement (RM9.64)", () => {
     await caretOn(page, COMMENT);
     await expect(marked(page)).toHaveCount(0);
     await expect(band(page)).toHaveCount(0);
+  });
+
+  // At a phone's width too (RM9.240 (11)). Not in Firefox yet: the width reads 0 px there, and nobody has found out why.
+  test("a tap on a shape at 390 px outlines it at 3 px, and bands its statement in Code", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator('.mview[data-mview="plan"]').click();
+    const span = spanOf(BED);
+    await page.locator(`.pz-stage svg [data-span="${span}"][data-arch-primary]`).click({ force: true });
+    await expectOutlined(page, span);
+    const look = await outlineLook(page);
+    expect(look.stroke).toBe(look.plum);
+    await expectThreePxAtRest(page);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+    await page.locator('.mview[data-mview="code"]').click();
+    await expect(band(page)).toBeVisible();
+    await expect(band(page)).toContainText(BED);
   });
 
   test("a click on a shape marks its statement, centred, and the shape looks selected", async ({ page }) => {

@@ -315,10 +315,11 @@ describe("ci-push-range: a chain of records runs is read back to its anchor, at 
 describe("ci-push-range --recheck: the end-of-run read fails closed", () => {
   const env = { GITHUB_REPOSITORY: REPO, GITHUB_TOKEN: "t", PUSH_BEFORE: BEFORE, PUSH_ANCHOR: "41:7" };
 
-  it("tries a 5xx or a timeout twice more, and nothing else", async () => {
+  it("tries a 5xx, a timeout, a reset connection or a busy resolver twice more, and nothing else", async () => {
     const http = (status: number) => Object.assign(new Error(`HTTP ${status}`), { status });
     const slow = Object.assign(new Error("slow"), { name: "TimeoutError" });
     const connect = Object.assign(new TypeError("fetch failed"), { cause: { code: "UND_ERR_CONNECT_TIMEOUT" } });
+    const network = (code: string) => Object.assign(new TypeError(`fetch failed (${code})`), { cause: { code } });
     /** The end over an API whose every path fails `times` times first: its code, its calls per path, its waits. */
     const flaky = async (error: Error, times: number) => {
       const calls: Record<string, number> = {};
@@ -332,13 +333,13 @@ describe("ci-push-range --recheck: the end-of-run read fails closed", () => {
       const { code, text } = await quiet(() => recheckMain(env, () => get, RECHECK_MS, wait));
       return { code, text, calls: calls[runsPath], waits };
     };
-    for (const e of [http(502), http(599), slow, connect]) {
+    for (const e of [http(502), http(599), slow, connect, network("ECONNRESET"), network("EAI_AGAIN")]) {
       expect(await flaky(e, 2), e.message).toMatchObject({ code: 0, calls: 3, waits: [2000, 4000, 2000, 4000] });
       const failed = await flaky(e, 3);
       expect(failed, e.message).toMatchObject({ code: 1, calls: 3 });
       expect(failed.text).toContain("Re-run this job when GitHub answers.");
     }
-    for (const e of [http(404), http(403), http(600), new Error("x")])
+    for (const e of [http(404), http(403), http(600), network("ENOTFOUND"), network("ECONNREFUSED"), new Error("x")])
       expect(await flaky(e, 1), e.message).toMatchObject({ code: 1, calls: 1, waits: [] });
   });
 

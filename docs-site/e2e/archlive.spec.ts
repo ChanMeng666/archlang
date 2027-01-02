@@ -98,6 +98,113 @@ test("the reference fence opens, draws and describes level 2", async ({ page }) 
   expect(await srcFromHash(hash)).toContain("Entry hall");
 });
 
+test.describe("the language reference draws its plans before it compiles them", () => {
+  /** Every plan is shown by its drawing or its live copy, none by an empty box. */
+  const undrawn = (page: Page) =>
+    page
+      .locator(".archlive")
+      .evaluateAll((els) => els.filter((el) => !el.querySelector(".archlive-svg :is(img, svg)")).length);
+  const waiting = (page: Page) => page.locator(".archlive:has(.archlive-plain)");
+
+  test.describe("without JavaScript", () => {
+    test.use({ javaScriptEnabled: false });
+    test("each plan ships its source, drawing, facts and link", async ({ page, request }) => {
+      await page.goto("/reference", { waitUntil: "domcontentloaded" });
+      const plans = await page.locator(".archlive").evaluateAll((els) =>
+        els.map((el) => ({
+          source: el.querySelector("code")?.textContent ?? "",
+          image: el.querySelector(".archlive-svg img")?.getAttribute("src") ?? "",
+          facts: el.querySelector(".archlive-facts")?.textContent,
+          href: el.querySelector(".archlive-open")?.getAttribute("href") ?? "",
+        })),
+      );
+      expect(plans.length).toBeGreaterThan(40);
+      for (const plan of plans) {
+        expect(plan.facts, plan.source).toMatch(/^\d+ rooms? · /);
+        expect(await srcFromHash(new URL(plan.href).hash)).toBe(plan.source.trim());
+        const drawing = await request.get(plan.image);
+        expect(drawing.status(), plan.image).toBe(200);
+        expect(await drawing.text()).toContain("<svg");
+      }
+    });
+  });
+
+  test("an in-site visit compiles only what the reader comes near", async ({ page }) => {
+    const problems = watchForProblems(page);
+    await page.goto(EXPLICIT_PAGE);
+    await hydrated(page);
+    await page.locator('.vp-doc a[href="/reference"]').first().click();
+    await expect(page).toHaveURL(/\/reference$/);
+    await expect.poll(() => waiting(page).count()).toBeGreaterThan(40);
+    expect(await undrawn(page)).toBe(0);
+    const last = page.locator(".archlive").last();
+    await expect(last.locator(".archlive-plain")).toHaveCount(1);
+    const facts = (await last.locator(".archlive-facts").textContent())!;
+    await last.scrollIntoViewIfNeeded();
+    await expect(last.locator("textarea")).toBeVisible();
+    await expect(last.locator(".archlive-svg svg")).toBeVisible();
+    await expect(last.locator(".archlive-facts")).toHaveText(facts);
+    await expect(last.locator(".archlive-open")).toHaveAttribute("href", /#z=/);
+    // Going to the last plan woke none of the many it passed over.
+    expect(await waiting(page).count()).toBeGreaterThan(40);
+    expect(problems.consoleErrors).toEqual([]);
+    expect(problems.pageErrors).toEqual([]);
+  });
+
+  test("Tab into a plan's source lands in its editor", async ({ page }) => {
+    await page.goto("/reference");
+    await hydrated(page);
+    const last = page.locator(".archlive").last();
+    const source = last.locator(".archlive-plain pre");
+    await expect(source).toHaveCount(1);
+    await source.focus();
+    await expect(last.locator("textarea")).toBeFocused();
+  });
+
+  for (const width of [1280, 390])
+    test(`a plan keeps its height when it wakes, and a linked heading its place, at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto("/reference", { waitUntil: "domcontentloaded" });
+      // The plan that stands closest under its heading, with many plans above it that could move it.
+      const { id, nth } = await page.locator(".archlive").evaluateAll((els) => {
+        const under = els.map((el, nth) => {
+          let at = el.previousElementSibling;
+          while (at && !/^H[234]$/.test(at.tagName)) at = at.previousElementSibling;
+          const gap = at ? el.getBoundingClientRect().top - at.getBoundingClientRect().top : Infinity;
+          return { id: at?.id ?? "", nth, gap };
+        });
+        return under.slice(15, 40).sort((a, b) => a.gap - b.gap)[0]!;
+      });
+      expect(id).toBeTruthy();
+      await page.goto("about:blank");
+      await page.goto(`/reference#${id}`);
+      await hydrated(page);
+      await page.evaluate(() => document.fonts.ready.then(() => true));
+      await expect(page.locator(".archlive").nth(nth).locator("textarea")).toBeVisible();
+      await expect(page.locator(`[id="${id}"]`)).toBeInViewport();
+      for (const i of [5, 45]) {
+        const plan = page.locator(".archlive").nth(i);
+        const height = () => plan.evaluate((el) => el.getBoundingClientRect().height);
+        await expect(plan.locator(".archlive-plain")).toHaveCount(1);
+        const before = await height();
+        await plan.scrollIntoViewIfNeeded();
+        await expect(plan.locator("textarea")).toBeVisible();
+        expect(Math.abs((await height()) - before)).toBeLessThan(0.5);
+      }
+    });
+
+  test("printing loads every drawing", async ({ page }) => {
+    await page.goto("/reference");
+    await hydrated(page);
+    await page.pdf({ format: "A4" });
+    const missing = await page
+      .locator(".archlive-svg img")
+      .evaluateAll((els) => (els as HTMLImageElement[]).filter((img) => !img.complete || !img.naturalWidth).length);
+    expect(missing).toBe(0);
+    expect(await undrawn(page)).toBe(0);
+  });
+});
+
 test.describe("the /examples gallery without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 

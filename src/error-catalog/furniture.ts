@@ -86,8 +86,8 @@ export const FURNITURE_ENTRIES = defineEntries({
   ),
   E_FACING_TIE: e(
     "Two fronts of the piece point at its `facing` target equally near.",
-    "Two pieces whose footprints do not overlap can have at most one turn whose front ray enters the other, so a tie means the piece overlaps its target (ADR 0029 §3). The compiler will not choose between the turns.",
-    "Move the piece off its target so that one side faces it.",
+    "Against a rectangle, at most one turn's front ray enters a target the piece does not overlap, so a tie means the piece overlaps its target (ADR 0029 §3). Against an outline (`polygon`), a piece in the inside corner of an L can also stand equally far from both arms. The compiler will not choose between the turns.",
+    "Move the piece off its target so that one side faces it; in the corner of an outline, move it nearer one arm or write `rotate` in place of `facing`.",
     "furniture id=t table at (0,0) size 800x800\nfurniture chair at (175,175) size 450x450 facing t   # error: the chair stands inside the table",
     "furniture id=t table at (0,0) size 800x800\nfurniture chair at (175,850) size 450x450 facing t   # fixed: the chair stands south of the table",
   ),
