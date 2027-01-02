@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The MCP `lint` tool says which checks did not run on the plan, and why, in a new `skipped_checks` field (the same
+  rows as `validate` gives with `strict`). Without it an empty list read as a clean plan.
+- The MCP `edit` tool gives an `error` with each refusal: a sentence on what stopped it and the next step. It gave
+  only the `reason` code.
+- The hints, fixes and reasons the MCP servers return are in the words of their own tools, `explain` included. They
+  named commands and flags of the command line, which an MCP client may not have. The command line's own words, and
+  every code, position and edit, are unchanged.
 - Drawing a plan, finding where a label stands on a polygon, and indexing the walls and lines the labels keep
   off, are now bounded work: they count toward the room labels' existing limit, before they are done. No limit
   is raised, and no shipped example draws differently. Past the limit the plan still draws and warns

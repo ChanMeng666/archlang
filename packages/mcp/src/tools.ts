@@ -57,9 +57,11 @@ import { type CallToolResult, ErrorCode, McpError } from "@modelcontextprotocol/
 import type { webcrypto } from "node:crypto";
 import { z } from "zod";
 import { canonicalJson } from "./canonical-json.js";
+import { editRefusal } from "./edit-refusals.js";
 import { jsonBytesOver } from "./json-bytes.js";
 // The compiler's own bounded quote, cut between whole letters. Bundled from its source: no package export names it.
 import { ECHO_NAME_MAX, echoName } from "../../../src/element-name.js";
+import { skippedChecks } from "../../../src/lint/coverage.js";
 import libraryPayloads from "./playground-libs.json" with { type: "json" };
 import {
   compilePngSentence,
@@ -70,6 +72,7 @@ import {
   pngUnavailable,
   svgPageBox,
 } from "./png.js";
+import { replyText } from "./wording.js";
 
 /**
  * Core exports newer than the oldest core this server may find installed, read through the
@@ -346,7 +349,7 @@ export interface ToolOptions {
 
 /** Wrap a value as an MCP text-content tool result (pretty JSON). */
 function json(obj: unknown) {
-  return { content: [{ type: "text" as const, text: JSON.stringify(obj, null, 2) }] };
+  return { content: [{ type: "text" as const, text: replyText(obj, 2) }] };
 }
 
 /**
@@ -356,7 +359,7 @@ function json(obj: unknown) {
  * (AF44 step 3, RM-D290). {@link withHashFields} keeps a compact payload compact.
  */
 function jsonCompact(obj: unknown) {
-  return { content: [{ type: "text" as const, text: JSON.stringify(obj) }] };
+  return { content: [{ type: "text" as const, text: replyText(obj) }] };
 }
 
 /**
@@ -552,7 +555,7 @@ function selectRefusal(core: NarrowingCore, keys: readonly string[], cutsStoreys
   const optIn: readonly string[] = [...DESCRIBE_FACTS, "sources"];
   // Before the names are read: a core older than the option does not know this one.
   if (keys.includes("sources"))
-    return "`sources`, where each element is written, is an extra this tool does not compute; `archlang describe --sources` on the command line does";
+    return "`sources`, where each element is written, is an extra this tool does not compute; the command line's `describe` does";
   const bad = core.unknownDescribeKey(keys);
   if (bad) {
     // No hint towards a fact this tool would then refuse.
@@ -562,7 +565,7 @@ function selectRefusal(core: NarrowingCore, keys: readonly string[], cutsStoreys
   }
   const fact = keys.find((k) => optIn.includes(k));
   if (fact !== undefined)
-    return `\`${fact}\` is an extra fact this tool does not compute; \`archlang describe --facts ${fact}\` on the command line does`;
+    return `\`${fact}\` is an extra fact this tool does not compute; the command line's \`describe\` does`;
   if (cutsStoreys && keys.includes("levels"))
     return "`levels` is every storey: leave out `room` and `level` to select it";
   return undefined;
@@ -858,7 +861,7 @@ async function pngResult(
     return failed("source", { format: "png", ...meta, diagnostics: [...diagnostics, ...toJson(source, warnings)] });
   // The size the image actually has, read from its IHDR chunk rather than restated.
   const png = Buffer.from(bytes);
-  const text = JSON.stringify(
+  const text = replyText(
     {
       ok: true,
       format: "png",
@@ -868,7 +871,6 @@ async function pngResult(
       bytes: bytes.length,
       diagnostics: [...diagnostics, ...toJson(source, warnings)],
     },
-    null,
     2,
   );
   // Text first: a client that reads `content[0].text` gets the result; a host that shows images
@@ -1546,7 +1548,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
         'List advisory architectural-soundness warnings (`W_*` codes) as data: unreachable room, windowless bedroom, too-narrow door, blocked doorway, furniture through a wall, circuitous path, and more. `profile` selects a ruleset ("residential-basic", "accessibility-advisory", …). ' +
         "Use it for the warnings alone; `validate` runs compile and lint together and says pass or fail, and `suggest` proposes the doors and windows some warnings ask for. " +
         'Example: { "source": "plan \\"Room\\" { room at (0,0) size 4000x3000 label \\"Room\\" }", "profile": "residential-basic" }. ' +
-        'Returns { ok, diagnostics }; `ok:true` with an empty list means no warning. A plan that does not resolve is `ok:false` with `error_kind` "source" and its errors alone, as the CLI reports it; an unknown `profile` is `ok:false` with `error_kind` "arguments" and the real names. The same call returns the same result, so change the plan or the call before calling again.',
+        'Returns { ok, diagnostics, skipped_checks? }: an empty list means no warning from the checks that ran; `skipped_checks` lists the others and why. A plan that does not resolve is `ok:false` with `error_kind` "source" and its errors; an unknown `profile` is `ok:false` with `error_kind` "arguments" and the real names. The same call returns the same result, so change the plan or the call before calling again.',
       inputSchema: {
         source: z.string().describe("ArchLang source."),
         profile: z.string().optional().describe("Advisory ruleset name (default: the built-in ruleset)."),
@@ -1562,8 +1564,12 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
       // The CLI report includes spelling warnings from resolution. Keep the compact tool
       // envelope and the original projection on cores without the report or its metadata.
       if (newerCore.lintReport && newerCore.diagnosticRule && diagnosticOverprint) {
-        const { ok, diagnostics } = newerCore.lintReport(source, { profile });
-        return ok ? jsonCompact({ ok, diagnostics }) : failedCompact("source", { diagnostics });
+        const { ok, diagnostics, coverage } = newerCore.lintReport(source, { profile });
+        // As `validate` with `strict:true` lists them (RM9.998). Absent when every check ran.
+        const skipped = coverage ? skippedChecks(coverage) : [];
+        return ok
+          ? jsonCompact({ ok, diagnostics, ...(skipped.length > 0 ? { skipped_checks: skipped } : {}) })
+          : failedCompact("source", { diagnostics });
       }
       // `lint()` is silent on a plan that does not resolve: report the resolve errors alone, as `arch lint`
       // and `POST /check` do (`lintFindings`). Resolve, never compile: a drawing-budget error is not lint's.
@@ -2258,6 +2264,7 @@ export function registerTools(server: McpServer, opts: ToolOptions): void {
           failedCompact("arguments", { written: false, reason, error });
         const fields = {
           ...rest,
+          ...(ok ? {} : { error: editRefusal(rest.reason, { ...rest, side }) }),
           ...(!ok && rest.impact ? { impact: withoutEditedSpans(rest.impact) } : {}),
           ...(side !== undefined ? { side } : {}),
           // The edited text is not returned with a refusal, so its errors carry no span or fix that
