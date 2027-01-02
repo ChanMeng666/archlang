@@ -57,7 +57,7 @@ import { buildingOutlines } from "../../analyze/building-outlines.js";
 import { arcCurve, curvesOfLoop, lineBox } from "../../analyze/net-area.js";
 import { shellCrossings } from "../../analyze/shell-crossings.js";
 import { type AccessConnector, type RoomBox, pointInRoomBox, roomRing } from "../../analyze.js";
-import { edgeWallCover, type PerimeterSegment } from "../../analyze/edge-cover.js";
+import { edgeWallCover, type PerimeterSegment, sharedEndFaces, type WallBodyTest } from "../../analyze/edge-cover.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { roomUses } from "../../analyze/room-uses.js";
 import {
@@ -257,12 +257,12 @@ function gapsOf(covered: Array<[number, number]>, len: number): Array<[number, n
 
 /**
  * What {@link openStretches} measures a run against, built once per storey and rule run: the
- * wall segments (`wallSegs` order), the doors, cased openings and open runs (in that
- * order), and the corners of every closing counter, with an index over the first two.
+ * straight segments, connectors and corners of every closing counter. Curves only trim
+ * the ends of gaps left by these, so they are read separately when there is such a gap.
  *
- * The index is a filter only, and an exact one: every wall segment or connector that can put an
- * interval on a run lies within a bound of the run's line segment, so a box query returns all of
- * them, in their scan order. The box of an arc includes its swept extremes. A parallel
+ * The index is a filter only, and an exact one: every straight wall segment or connector
+ * that can put an interval on a run lies within a bound of the run's line segment, so a
+ * box query returns all of them, in their scan order. A parallel
  * wall counts when its line is within its half thickness,
  * the slack and half the gap of the run and its extent overlaps the run's; a crossing wall when
  * its body, clipped to the strip half the gap wide, lands inside the run; a connector when its
@@ -277,9 +277,10 @@ function gapsOf(covered: Array<[number, number]>, len: number): Array<[number, n
  * for `test/lint-index-superset.test.ts`.
  */
 export interface RunCandidates {
-  segments: PerimeterSegment[];
+  straight: PerimeterSegment[];
+  curves?: PerimeterSegment[];
   links: Array<RDoor | ROpening | AccessConnector>;
-  /** The positions in {@link segments} and {@link links} a run is measured against, ascending. */
+  /** The positions in {@link straight} and {@link links} a run is measured against, ascending. */
   hits(run: SharedRun): { segs: number[]; links: number[] };
   counters: Point[][];
   /** The closing counters drawn by an outline, which can cross a run more than once. */
@@ -299,7 +300,9 @@ export function runCandidates(ctx: LintContext, pad: number = RUN_BOX_PAD_MM): R
   // The storey's wall segments, connectors, open runs and furniture, each read once below; each
   // index's build and every query are charged by the index itself (`costedOverlapIndex`).
   chargeBoundaryReads(ctx.wallSegs.length + ctx.connectors.length + ctx.openRuns.length + ctx.furniture.length);
-  const segments = ctx.wallSegs;
+  const straight: PerimeterSegment[] = [];
+  const curves: PerimeterSegment[] = [];
+  for (const s of ctx.wallSegs) (s.arc ? curves : straight).push(s);
   const links = [...ctx.connectors, ...ctx.openRuns];
   const grow = (minX: number, minY: number, maxX: number, maxY: number, by: number): GridBox => ({
     minX: minX - by,
@@ -307,7 +310,7 @@ export function runCandidates(ctx: LintContext, pad: number = RUN_BOX_PAD_MM): R
     maxX: maxX + by,
     maxY: maxY + by,
   });
-  const segBoxes = segments.map((s) => segmentBox(s, s.thickness / 2 + WALL_BODY_SLACK_MM + pad));
+  const segBoxes = straight.map((s) => segmentBox(s, s.thickness / 2 + WALL_BODY_SLACK_MM + pad));
   const linkBoxes = links.map((c) =>
     grow(
       c.at.x,
@@ -321,7 +324,8 @@ export function runCandidates(ctx: LintContext, pad: number = RUN_BOX_PAD_MM): R
   const segsNear = costedOverlapIndex(segBoxes, chargeBoundaryReads, COLUMNS_TOO);
   const linksNear = costedOverlapIndex(linkBoxes, chargeBoundaryReads, COLUMNS_TOO);
   return {
-    segments,
+    straight,
+    curves,
     links,
     hits: (run) => {
       const box = runBox(run, pad);
@@ -463,10 +467,11 @@ export function openStretches(ctx: LintContext, run: SharedRun, near: RunCandida
       sortReads(2 * hit.segs.length + hit.links.length),
   );
   // If every candidate is parallel there is no return to index.
-  let canTurn = false;
+  const curves = near.curves ?? [];
+  let canTurn = curves.length > 0;
   const segments = hit.segs.map((i) => {
-    const s = near.segments[i]!;
-    if (s.arc || u.x * (s.b.y - s.a.y) !== u.y * (s.b.x - s.a.x)) canTurn = true;
+    const s = near.straight[i]!;
+    if (u.x * (s.b.y - s.a.y) !== u.y * (s.b.x - s.a.x)) canTurn = true;
     return s;
   });
   const links = hit.links.map((i) => near.links[i]!);
@@ -480,20 +485,19 @@ export function openStretches(ctx: LintContext, run: SharedRun, near: RunCandida
     if (hi >= len - EPS) finish = Math.min(finish, lo);
     return lo <= EPS || hi >= len - EPS;
   };
-  const covered = edgeWallCover(
-    p,
-    q,
-    segments,
-    ctx.rules.tolMm,
-    { halfGap: sep / 2, slack: WALL_BODY_SLACK_MM, endCover: canTurn ? endCover : undefined },
-    canTurn ? chargeBoundaryReads : undefined,
-  );
+  const outside: WallBodyTest["outside"] = [];
+  const covered = edgeWallCover(p, q, segments, ctx.rules.tolMm, {
+    halfGap: sep / 2,
+    slack: WALL_BODY_SLACK_MM,
+    endCover,
+    ...(canTurn ? { outside } : {}),
+  });
   // For separated rooms a crossing wall stands on the run where its body spans the gap
   // between the room edges: its body is clipped to that strip and its extent along the run
   // counts. One that only reaches the line from one side does not cross it.
   if (sep > 0) {
     for (const s of segments) {
-      if (s.arc || s.openRun) continue;
+      if (s.openRun) continue;
       const a = s.before && Math.abs(across(s.a)) <= sep / 2 + EPS ? s.before : s.a;
       const dx = s.b.x - a.x;
       const dy = s.b.y - a.y;
@@ -545,7 +549,16 @@ export function openStretches(ctx: LintContext, run: SharedRun, near: RunCandida
   }
   const bareRun = covered.length === 0 && counters.length === 0;
   const out: OpenStretch[] = [];
+  // End faces can only shorten an opening. Wait for the first gap the
+  // straight walls and connectors leave, including any trim at either end.
+  let checkEnds = curves.length > 0 || outside.length > 0;
   for (const [drawLo, drawHi] of gapsOf(covered, len)) {
+    if (checkEnds && Math.min(finish, drawHi) > Math.max(start, drawLo)) {
+      chargeBoundaryReads(BOUNDARY_SEGMENT_READS * curves.length + outside.length);
+      ctx.work.boundaryRunTests += curves.length;
+      sharedEndFaces(p, q, segments, curves, outside, endCover, chargeBoundaryReads);
+      checkEnds = false;
+    }
     const lo = Math.max(start, drawLo);
     const hi = Math.min(finish, drawHi);
     if (hi <= lo) continue;
@@ -619,7 +632,6 @@ function closingHint(s: OpenStretch, walls: ReadonlyMap<string, RWall>, stmt: st
   const across = (x: Point): number => (x.y - p.y) * u.x - (x.x - p.x) * u.y;
   let onLine = false;
   for (const seg of s.segs) {
-    if (seg.arc) continue;
     const [a, b] = [along(seg.a), along(seg.b)];
     const sl = Math.hypot(seg.b.x - seg.a.x, seg.b.y - seg.a.y);
     // Parallel to the run, and reaching some of it.

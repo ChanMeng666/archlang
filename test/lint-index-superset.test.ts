@@ -70,10 +70,10 @@ function contexts(): Array<{ key: string; ctx: LintContext }> {
 }
 
 /** An element measured on its own: the run's predicate with no box test. */
-const alone = (segments: RunCandidates["segments"], links: RunCandidates["links"]): RunCandidates => ({
-  segments,
+const alone = (straight: RunCandidates["straight"], links: RunCandidates["links"]): RunCandidates => ({
+  straight,
   links,
-  hits: () => ({ segs: segments.map((_, i) => i), links: links.map((_, i) => i) }),
+  hits: () => ({ segs: straight.map((_, i) => i), links: links.map((_, i) => i) }),
   counters: [],
 });
 
@@ -121,7 +121,7 @@ describe("the leaf and boundary filters are supersets of the rules' own predicat
           for (const run of sharedRuns(ctx, rooms[i]!, rooms[j]!)) {
             const hits = near.hits(run);
             const hitsTight = nearTight.hits(run);
-            near.segments.forEach((s, k) => {
+            near.straight.forEach((s, k) => {
               if (!covers(ctx, run, alone([s], []))) return;
               seg.accepted++;
               if (!hits.segs.includes(k)) seg.missed.push(`${key}: ${rooms[i]!.id}|${rooms[j]!.id} wall ${s.wallId}`);
