@@ -16,9 +16,10 @@ import { toDxf } from "../src/export/dxf.js";
 import { placedLines } from "../src/export/text-lines.js";
 import { drawnDigest } from "./byte-identity-baseline.js";
 import { exampleNames } from "./helpers/corpus.js";
-import { digestWith } from "./helpers/byte-identity-digest.js";
+import { allStoreysDigestWith } from "./helpers/byte-identity-digest.js";
 import { dxfEntities, type DxfEntity } from "./helpers/dxf.js";
 import { robotoWidth } from "./helpers/roboto.js";
+import { worldFor } from "./helpers/world.js";
 
 type Text = Extract<SceneNode["prim"], { t: "text" }>;
 type Pt = { x: number; y: number };
@@ -264,17 +265,22 @@ describe("a plan whose text all fits", () => {
     }) as unknown as typeof keepOnPage,
   };
 
-  it("every example draws, describes and lints as it did, and never reaches the pass", () => {
-    const names = exampleNames();
-    expect(names.length).toBeGreaterThan(30);
-    for (const name of names) {
-      const src = readFileSync(`examples/${name}.arch`, "utf8");
-      expect(digestWith({ compile, describe: summary, lint }, src), name).toBe(drawnDigest(name));
-      const drawn = () => compileDrawing(src, { noCache: true }, undefined, undefined, KEEP_MEASURES, closed);
-      expect(drawn, name).not.toThrow();
-    }
+  const names = exampleNames();
+  const world = worldFor("examples");
+  it("has examples to read", () => expect(names.length).toBeGreaterThan(30));
+  // So no example can change: what draws when the pass is not reached is what drew before it.
+  it.each(names)("%s never reaches the pass", (name) => {
+    const src = readFileSync(`examples/${name}`, "utf8");
+    const drawn = compileDrawing(src, { noCache: true, world }, undefined, undefined, KEEP_MEASURES, closed);
+    expect(drawn.errors).toEqual([]);
   });
-  it("is the check above able to fail", () => {
+  // Rows measured before this card. `test/iso-byte-identity.test.ts` holds every example's drawing, describe() and
+  // lint() to its own; these five print the most text.
+  it.each(["studio", "knob-flat", "furnished-flat", "bungalow", "aquarium"])("%s is byte for byte as it was", (name) => {
+    const src = readFileSync(`examples/${name}.arch`, "utf8");
+    expect(allStoreysDigestWith({ compile, describe: summary, lint }, src, { world })).toBe(drawnDigest(name));
+  });
+  it("the check above can fail", () => {
     const drawn = (src: string) => compileDrawing(src, { noCache: true }, undefined, undefined, KEEP_MEASURES, closed);
     expect(() => drawn(upright(LONG))).toThrow("the page cut a text");
     expect(drawn(upright("Hall")).errors).toEqual([]);
