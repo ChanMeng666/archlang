@@ -1,7 +1,8 @@
 # Where should the thick wall stop when three walls meet?
 
-**I recommend stopping the thick wall at the written point (x = 0) when the thin wall continues the line.**
-That would remove 25,000 mm² of wall in the 300 mm example from
+**The thick wall will stop at the written point (x = 0) when the thin wall continues the line.**
+On 2027-01-02 the coordinator made this decision (RM-D479) under authority delegated by the owner.
+The change will remove 25,000 mm² of wall in the 300 mm example from
 [#2822](https://github.com/ChanMeng666/archlang/issues/2822).
 
 ```text
@@ -16,13 +17,13 @@ That would remove 25,000 mm² of wall in the 300 mm example from
 ```
 
 Each cell is 50 × 50 mm. The y coordinate marks the top of a row. The divider marks x = 0.
-`#` is wall, `.` is clear and `x` is wall the proposal removes. The thin walls run left and down.
+`#` is wall, `.` is clear and `x` marks the wall to be removed. The thin walls run left and down.
 Only four of the ten removed cells lie in the room at bottom left.
 
-This would require a narrow amendment to
+The compiler used for this study follows
 [ADR 0027](../../../adr/0027-net-internal-area.md#corners-of-two-walls-owner-ruling-2026-12-23)
-for this right-angle junction. The current rule still gives three or more ends square caps.
-This proposal leaves that rule in force pending the owner's decision.
+and gives three or more ends square caps. The decision calls for a narrow amendment covering
+only the right-angle junction shown here.
 
 ## The two possible stops
 
@@ -114,14 +115,17 @@ and `w_east` runs through. In Drafting Sheets, `open between r_kitchen and r_liv
 25 mm past the corridor face across its full 150 mm width. The corridor wall has the same thickness on
 both sides, so both choices remove the same rectangle.
 
-## How far to extend the rule
+## Scope of the decision
 
-For a first change I would limit it to **three distinct straight ends, two opposite and one
-perpendicular**, with no other segment at the point. That covers every measured excess
-above. Use local directions so rotating or reflecting the plan, or reversing a wall, gives
-the same result.
+RM-D479 (2027-01-02) applies only where **exactly three straight wall ends meet at one point**.
+Two must point in opposite directions and the third must be perpendicular to both. No other
+wall segment may pass through or end at that point. The thicker of the two opposite walls
+stops at the written point. All other junctions of three or more ends keep their square caps.
 
-* On the continuous line, stop the thicker end at the point. Keep the thinner cap buried in it.
+This covers every measured excess above. Use local directions so rotating or reflecting the
+plan, or reversing a wall, gives the same result.
+
+* Keep the thinner cap buried in the thicker wall.
   If both are equally thick, leave that line alone. Limit the perpendicular cap to the smaller
   half thickness on the line if it sticks through. This also handles a thick branch on two thin
   walls. It preserves the usual overlap where no edge has to move. A corner at the point is still
@@ -134,22 +138,22 @@ the same result.
   for the whole junction together.
 * Resolve each storey separately. Group existing and new walls together. A `demolish` end must never
   turn a standing pair into a triple. Keep demolition separate, including its present contact rules
-  for standing walls beside it and exteriors below. I would leave demolition-only triples square
-  in this first change. They supply no floor area.
-* **Four or more ends** would keep their caps for now. The four-way crossing in Hillside Villa
-  already has the proposed outline. A cross with one 300 mm arm and three 100 mm arms would lose
-  two 100 × 100 mm squares if each adjacent pair met. There is no exposed back side on which to choose
-  a step. Consider that case separately, with tests for which wall owns the middle at different
-  heights and with different materials.
-* **Other angles** need a rule for each gap between neighbouring directions. In a later design,
-  order the rays around the point, intersect the two faces looking into each gap, and use the
-  written step for opposite rays. Check the whole ring for crossings and use the existing two-wall
-  mitre, range, short-segment and next-bend guards. Retain caps on ambiguous, too sharp or
-  unsupported cases pending a bevel and ownership rule. Do not pick a pair by source order.
+  for standing walls beside it and exteriors below. Demolition-only triples keep their square
+  caps. They supply no floor area.
+* **Four or more ends** keep their square caps. The four-way crossing in Hillside Villa
+  already has the same outline either way. A cross with one 300 mm arm and three 100 mm arms
+  would lose two 100 × 100 mm squares if each adjacent pair met. There is no exposed back side
+  on which to choose a step. Consider that case separately, with tests for which wall owns
+  the middle at different heights and with different materials.
+* **Other angles** keep their square caps. A future design could order the rays around the
+  point, intersect the two faces looking into each gap, and use the written step for opposite
+  rays. Check the whole ring for crossings and use the existing two-wall mitre, range,
+  short-segment and next-bend guards. Retain caps on ambiguous, too sharp or unsupported
+  cases pending a bevel and ownership rule. Do not pick a pair by source order.
 
 Here is why the last two cases deserve separate treatment. Each arm below runs 4,000 mm from
 the origin. Angles start at +x and turn towards +y. Areas are wall union in mm², rounded to
-the nearest mm². The last two columns are studies, including cases outside the recommendation.
+the nearest mm². The last two columns explore alternatives, including cases outside the decision.
 
 | Directions in degrees | Thicknesses in order, mm | Today | All ends flush at origin | Adjacent faces meet |
 |---|---|---:|---:|---:|
@@ -191,11 +195,14 @@ intersection is about 2,293 mm away. A local change there could consume most of 
 
 Across all eleven files the default lint results stayed unchanged.
 
-### Saved results to review if the rule changes
+### Saved results at merge time
 
-Allow for **about 60 digest rows** for the point option. This estimate comes from the saved keys
-and what each test hashes. The digest suites have yet to run against an implementation.
-Count a shared row once even if many tests read it.
+**Maintainers will review and update the saved results when merging the implementation.**
+Please leave them unchanged in the external pull request.
+
+Expect **about 60 digest rows** to change. This estimate comes from the saved keys and what
+each test hashes. The digest suites have yet to run against an implementation. Count a shared
+row once even if many tests read it.
 
 | Where | Likely rows | What they store |
 |---|---:|---|
