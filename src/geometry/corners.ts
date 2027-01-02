@@ -304,8 +304,15 @@ function clearThrees(
     const at = ends[0]!.at;
     const own = ends.map((e) => e.seg);
     const onLine = (p: Point): boolean => own.some((s) => distPointToWallSegment(p, s) <= SNAP_MM);
+    // One in a wall of the three, as far as that wall runs on straight: a point written along its line ends nothing.
+    const along = (p: Point): boolean =>
+      ends.some(
+        (e) =>
+          Math.abs(cross2(sub2(p, at), e.dir)) <= SNAP_MM &&
+          segs[e.wall]!.some((s) => distPointToWallSegment(p, s) <= SNAP_MM),
+      );
     const reaches = ({ at: p, width }: CornerOpening): boolean =>
-      distanceBetween(p, at) <= width / 2 + SNAP_MM && onLine(p);
+      distanceBetween(p, at) <= width / 2 + SNAP_MM && (onLine(p) || along(p));
     if (opened(around(at, SNAP_MM)).some((i) => reaches(cut[i]!))) return false;
     return cuts.every(({ end, reach }) => {
       // What would go, grown by the joinery's snap on every side but the one that stays.

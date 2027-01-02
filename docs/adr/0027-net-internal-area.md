@@ -281,14 +281,16 @@ else on it:
   the thickness of the wall that meets it.
 - All three keep their square caps when taking one off would part it from another wall it touches (one written
   to the line of any of the three still meets it there), when an opening reaches the point, and when one of the
-  three is no longer than the caps cover.
+  three is no longer than the caps cover. An opening counts where it stands on its wall's line, and a point
+  written along that line does not hide it.
 - Everything else keeps its caps as before: four ends or more, any other angle, ends folded onto one line, a
   wall ending halfway along another, a curved end, a run an `open between` clause voids, a measured change of
   thickness, and three walls to be demolished. Standing and demolished walls are two sets here too.
 
 At other angles and with four ends the ends would leave notches, or need a rule for which wall owns the middle.
 
-It is worked out with the two-wall corners, so every reader of a wall's band has it. Over the repository's plans
+It is worked out with the two-wall corners, so every reader of a wall's band has it. A copied Scene, which has
+lost what resolving recorded, works it out again before the joints of new and existing walls are moved. Over the repository's plans
 it changes 22 junctions in 8 files and takes 72,206.5 mm² of wall off them. Some net areas grow by 0.01 m². No
 outer box and no `lint` result moves there. On a plan whose third wall is the thicker one and stands on the edge,
 `bbox_outer` loses the cap that stood proud, and agrees with `dims auto`.

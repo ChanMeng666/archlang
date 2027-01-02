@@ -203,6 +203,7 @@ import {
   checkRoomOverlaps,
   checkFurnitureRooms,
 } from "./ir/checks.js";
+import { standingPoint } from "./geometry/band.js";
 import type { ResolveGroup, PlacedGroup } from "./ir/groups.js";
 import { storeySharedStatements } from "./ir/shared-statements.js";
 import {
@@ -2805,8 +2806,13 @@ function resolveBody(
         activeEntry = undefined;
       });
   }
-  // The walls hold their openings only from 3c on, and a junction of three asks whether one reaches it.
-  const cutBy = elements.filter((e) => e.kind === "door" || e.kind === "window" || e.kind === "opening");
+  // The walls hold their openings only from 3c on, and a junction of three asks whether one reaches it: each
+  // where it will stand by then.
+  const cutBy = elements.flatMap((e) =>
+    (e.kind === "door" || e.kind === "window" || e.kind === "opening") && e.host
+      ? [{ at: standingPoint(e), width: e.width }]
+      : [],
+  );
   for (const demolished of [false, true]) {
     const set = walls.filter((w) => (w.status === "demolish") === demolished);
     if (set.length > 0) elementSite(set[0]!);

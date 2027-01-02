@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { compile, describe as describePlan, joinWallSet, resolvePlan, toDxf } from "../src/index.js";
 import { type EdgeLoop, loopArea } from "../src/geometry/band.js";
 import { wallCorners } from "../src/geometry/corners.js";
+import { facesOf } from "../src/view/extrude.js";
 
 type Pt = readonly [number, number];
 interface W {
@@ -346,6 +347,111 @@ describe("every reader has the same junction", () => {
     expect(svg).toContain("-150,-150");
     const again = joinWallSet(structuredClone(scene!.walls!), [])!.result.outline;
     expect(again).toEqual(joinWallSet(scene!.walls!, [])!.result.outline);
+  });
+
+  /** The DXF's entities on the wall layers, without the handles the rest of the file numbers. */
+  const wallEntities = (dxf: string): string[] =>
+    dxf
+      .slice(dxf.indexOf("\nENTITIES\n"))
+      .split(/\n {0,2}0\n/)
+      .filter((e) => /\n {0,2}8\nA-WALL/.test(e))
+      .map((e) => e.replace(/\n {0,2}(5|330)\n[0-9A-F]+(?=\n)/g, ""));
+  /** Draws a plan, and checks that a copy of its scene gives the same walls on the same layers. */
+  const copyAgrees = (source: string): string => {
+    const { scene, svg, diagnostics } = compile(source);
+    expect(diagnostics.filter((x) => x.severity === "error")).toEqual([]);
+    const own = wallEntities(toDxf(scene!));
+    expect(own.length).toBeGreaterThan(0);
+    expect(own.filter((e) => /\nA-WALL\n/.test(e))).toEqual([]);
+    expect(wallEntities(toDxf(structuredClone(scene!)))).toEqual(own);
+    return svg;
+  };
+  const walls = (...lines: string[]) => `plan "w" {\n units mm\n ${lines.join("\n ")}\n}`;
+
+  const three = [
+    "wall id=down exterior thickness 100 { (0,0) (0,4000) }",
+    "wall id=right exterior thickness 300 { (0,0) (5000,0) }",
+    "wall id=on exterior thickness 100 { (-3000,0) (0,0) }",
+  ];
+
+  it("a door written a little off the line is read where it stands", () => {
+    for (const y of [0, 1, -1, 40]) {
+      const svg = copyAgrees(walls(...three, `door id=d at (450,${y}) width 900 wall right`));
+      expect(svg, `${y} mm off the line`).toContain("-150,-150");
+    }
+  });
+
+  it("an existing and a new wall in line, whichever of the three is new or thicker", () => {
+    for (const [a, b, c] of [
+      ["existing", "new", ""],
+      ["new", "existing", ""],
+      ["existing", "new", "status new"],
+      ["existing", "existing", "status new"],
+    ])
+      for (const [old, fresh, third] of [
+        [100, 100, 300],
+        [100, 300, 300],
+        [300, 100, 100],
+        [100, 300, 100],
+      ]) {
+        const svg = copyAgrees(
+          walls(
+            `wall id=old exterior thickness ${old} status ${a} { (-3000,0) (0,0) }`,
+            `wall id=new exterior thickness ${fresh} status ${b} { (0,0) (5000,0) }`,
+            `wall id=third exterior thickness ${third} ${c} { (0,0) (0,4000) }`,
+          ),
+        );
+        if (third === 300 && fresh === 100) expect(svg).not.toContain(",-150");
+      }
+  });
+
+  it("a door in a wall to be demolished, which the new wall in its place is cut by", () => {
+    const svg = copyAgrees(
+      walls(
+        "wall id=gone exterior thickness 300 status demolish { (0,0) (5000,0) }",
+        "wall id=right exterior thickness 300 status new { (0,0) (5000,0) }",
+        "wall id=on exterior thickness 100 { (-3000,0) (0,0) }",
+        "wall id=down exterior thickness 100 { (0,0) (0,4000) }",
+        "door id=d at (450,0) width 900",
+      ),
+    );
+    // Cut into the new wall where the old one stood, so it reaches the junction there too.
+    expect(svg).toContain("-150,-150");
+  });
+
+  it("a point written along a wall's line hides no door that reaches the junction", () => {
+    const bent = walls(...three, "door id=d at (450,0) width 900 wall right").replace(
+      "(0,0) (5000,0)",
+      "(0,0) (400,0) (5000,0)",
+    );
+    expect(copyAgrees(bent)).toContain("-150,-150");
+    // One that stands clear of the junction, past the same point, keeps nothing.
+    expect(copyAgrees(bent.replace("(450,0) width", "(900,0) width"))).not.toContain("-150,-150");
+  });
+
+  it("the 3D solid stands on the drawn outline", () => {
+    const ir = resolvePlan(src()).ir!;
+    const foot = facesOf([{ ir, index: 0 }])
+      .filter((f) => f.elementId.startsWith("L0:walls"))
+      .flatMap((f) => f.loops.flat())
+      .map((p) => `${+p.x.toFixed(2)},${+p.y.toFixed(2)}`);
+    const drawn = joinWallSet(ir.walls, [])!.result.outline.flat();
+    expect([...new Set(foot)].sort()).toEqual(
+      [
+        ...new Set(
+          drawn.map((e) => (e.t === "line" ? e.a : e.arc.a)).map((p) => `${+p.x.toFixed(2)},${+p.y.toFixed(2)}`),
+        ),
+      ].sort(),
+    );
+    expect(foot).not.toContain("-150,-150");
+  });
+
+  it("in feet and inches as in millimetres", () => {
+    const svg = copyAgrees(
+      `plan "ft" {\n units mm\n wall exterior thickness 1ft { (0,0) (16ft,0) }\n wall exterior thickness 4in { (-10ft,0) (0,0) }\n wall exterior thickness 4in { (0,0) (0,13ft) }\n}`,
+    );
+    expect(svg).not.toContain("-152.5,-152.5");
+    expect(svg).toContain("0,-152.5");
   });
 
   it("the outer box loses a cap that stood proud of the line", () => {
