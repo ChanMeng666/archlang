@@ -122,7 +122,16 @@ suite("the frame carries a late-hosted opening as it carries one on the componen
   const KIT = `door at (1400, 0) width 900 hinge right swing out
   window at (4000, 1000) width 1200
   opening at (2600, 3000) width 1000`;
-  const FRAMES = ["", "rotate 90", "rotate 180", "rotate 270", "mirror x", "mirror y", "rotate 90 mirror x", "rotate 270 mirror y"];
+  const FRAMES = [
+    "",
+    "rotate 90",
+    "rotate 180",
+    "rotate 270",
+    "mirror x",
+    "mirror y",
+    "rotate 90 mirror x",
+    "rotate 270 mirror y",
+  ];
   /** What the plan resolves to, less the names that say which component drew what. */
   const facts = (src: string) => {
     const r = resolvePlan(src);
@@ -222,7 +231,8 @@ suite("a component that draws a wall, and a door off it", () => {
 });
 
 suite("`W_OPENING_HOST_TIE`: two walls equally near", () => {
-  const TWO = "wall id=a exterior thickness 200 { (0,0) (4000,0) }\n  wall id=b exterior thickness 200 { (0,0) (4000,0) }";
+  const TWO =
+    "wall id=a exterior thickness 200 { (0,0) (4000,0) }\n  wall id=b exterior thickness 200 { (0,0) (4000,0) }";
 
   it("hosts on neither and names both", () => {
     const s = placed("door at (2000, 0) width 900", TWO);
@@ -248,7 +258,10 @@ suite("`W_OPENING_HOST_TIE`: two walls equally near", () => {
   });
 
   it("a point on the joint of two walls is a tie", () => {
-    const s = placed("door at (2000, 0) width 900", `${SHELL}\n  wall id=p partition thickness 100 { (2000,0) (2000,3000) }`);
+    const s = placed(
+      "door at (2000, 0) width 900",
+      `${SHELL}\n  wall id=p partition thickness 100 { (2000,0) (2000,3000) }`,
+    );
     expect(compileCodes(s)).toEqual(["W_OPENING_HOST_TIE"]);
   });
 
@@ -259,7 +272,8 @@ suite("`W_OPENING_HOST_TIE`: two walls equally near", () => {
   });
 
   it("a second wall as near but too thin to reach the point is no tie", () => {
-    const outer = "wall id=thick exterior thickness 400 { (0,0) (4000,0) }\n  wall id=thin partition thickness 50 { (0,800) (4000,800) }";
+    const outer =
+      "wall id=thick exterior thickness 400 { (0,0) (4000,0) }\n  wall id=thin partition thickness 50 { (0,800) (4000,800) }";
     const s = placed("door at (2000, 400) width 900", outer);
     expect(compileCodes(s)).toEqual([]);
     expect(hostOf(s, "e.door_1")).toBe("thick");
@@ -294,7 +308,8 @@ suite("a tie's report is paid for by the names it prints", () => {
   }, 30_000);
 
   it("many ties stop at the diagnostic limit", () => {
-    const TWO = "wall id=a exterior thickness 200 { (0,0) (200000,0) }\n  wall id=b exterior thickness 200 { (0,0) (200000,0) }";
+    const TWO =
+      "wall id=a exterior thickness 200 { (0,0) (200000,0) }\n  wall id=b exterior thickness 200 { (0,0) (200000,0) }";
     const codes = compileCodes(placed("for i in 0..1500 {\n    window at (i * 50, 0) width 50\n  }", TWO));
     expect(codes.filter((c) => c === "W_OPENING_HOST_TIE")).toHaveLength(500);
     expect(codes).toContain("W_DIAGNOSTIC_LIMIT");

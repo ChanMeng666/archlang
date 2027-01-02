@@ -112,7 +112,7 @@ frame, then the component's; the wall itself by their composition), which need n
 the grid is 0. So an opening is registered on its wall by the host's wall **id**, never by its
 endpoint coordinates; endpoint equality only chooses among walls sharing an id.
 
-**Exception: an opening with no wall of its own is hosted after placement (RM9.996).** A
+**Exception: an opening with no wall of its own is hosted after placement.** A
 component that draws only a door (an entrance set, a bay of windows) had nothing to host it: the
 door drew on no wall, cut nothing, was `between` no `exterior`, and the plan reported
 `W_NO_ENTRANCE` beside a door drawn on its outer wall. The rule is narrow, and it is a rule about
@@ -126,9 +126,9 @@ where a finished element stands, never about what a component's statements can n
    of that category are searched.
 2. **When.** After every instance is carried into the plan and the root has resolved, before the
    openings are put on their walls' lines and registered. The component's body has finished by
-   then; nothing it evaluates changes. So its statements still see nothing outside: `swing into
-   <room>`, `swing inward`, an inherited head and a landing read the component's own walls and
-   rooms, exactly as before.
+   then; nothing it evaluates changes. So its statements still see nothing outside:
+   `swing into <room>`, `swing inward`, an inherited head and a landing read the component's own
+   walls and rooms, exactly as before.
 3. **Where.** The search is the root's own, over every wall of the plan at the opening's placed
    point: the nearest segment, and it must be within that wall's reach. A curved segment never
    hosts here: its jambs and width limit are resolved with the statement. The opening then has the
