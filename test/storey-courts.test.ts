@@ -107,19 +107,23 @@ it("keeps the old entrance on a refused wall reading but discloses the limit", (
   expect(refused.incomplete).toBe(true);
 });
 
+// Two distant rooms consume the floor allowance without touching the yard.
+// The 365-edge room fits on the micron grid. Off it, a further 365²
+// distance reads exceed the remaining allowance after the initial charge.
+const farRooms = (y: number, count: number): string => {
+  const far = (x: number, n: number, y: number) => {
+    const top = Array.from({ length: n }, (_, i) => `(${x + i * 100},${y})`).join(" ");
+    return `room polygon ${top} (${x + (n - 1) * 100},3000) (${x},3000) label "Far" uses living`;
+  };
+  return `${far(20000, 363, y)}\n${far(70000, count, 0)}`;
+};
+
 it.each([
   [0, 55, "no-entrance"],
   [0.00001, 45, "no-entrance"],
   [0.00001, 55, "walled-courts-budget"],
 ] as const)("reports the court reading at y=%s with %i points on the second room (%s)", (y, count, reason) => {
-  // Two distant rooms consume the floor allowance without touching the yard.
-  // The 365-edge room fits on the micron grid. Off it, a further 365²
-  // distance reads exceed the remaining allowance after the initial charge.
-  const far = (x: number, n: number, y: number) => {
-    const top = Array.from({ length: n }, (_, i) => `(${x + i * 100},${y})`).join(" ");
-    return `room polygon ${top} (${x + (n - 1) * 100},3000) (${x},3000) label "Far" uses living`;
-  };
-  const source = plan(`${wall}\n${far(20000, 363, y)}\n${far(70000, count, 0)}`);
+  const source = plan(`${wall}\n${farRooms(y, count)}`);
   const reach = lintWithCoverage(source).coverage!.families.find((f) => f.family === "reachability")!;
   expect(reach.skipped?.map((s) => s.reason)).toEqual([reason]);
   if (reason === "walled-courts-budget") {
@@ -328,6 +332,18 @@ it.each([
     incomplete = true;
   });
   expect(incomplete).toBe(doubt);
+});
+
+it("doubts the same courts where the walls are read and the floors are not (RM9.1017)", () => {
+  const omitted = (ground: string) => {
+    const { ok, access } = facts(plan(`${ground} ${street}\n${farRooms(0.00001, 55)}`));
+    expect(ok).toBe(true);
+    return access.walled_courts_omitted;
+  };
+  expect(omitted(`${wall} ${pen}`)).toBeUndefined();
+  expect(omitted(ownSluice)).toBe("budget");
+  expect(omitted(secondYard)).toBe("budget");
+  expect(omitted(`${secondYard} opening id=out on far at 2000 width 1000`)).toBeUndefined();
 });
 
 it("pays for every wall a probe of an unread court reads before it reads one, at each line asked (RM9.1017)", () => {
