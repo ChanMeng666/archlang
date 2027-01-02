@@ -17,6 +17,7 @@ const FORMS: [name: string, body: string][] = [
   ["room at", `§room id=q at (0,0) size 3000x3000 label "Q"§`],
   ["room clear", `walls from rooms exterior 200 partition 100\n§room id=q at (0,0) clear 3000x3000 label "Q"§`],
   ["room poly", `§room id=q polygon (0,0) (3000,0) (3000,3000) label "Q"§`],
+  ["furniture poly", `${SHELL}§furniture counter polygon (500,500) (1500,500) (1500,1100) (500,1100)§`],
   ["room circle", `§room id=q circle at (3000,3000) radius 1000 label "Q"§`],
   ["room rel", `${W}§room id=q right-of r1 align top gap 0 size 1000x1000 label "Q"§`],
   ["room seed", `${SHELL}§room id=q from walls at (6000,3000) label "Q"§`],

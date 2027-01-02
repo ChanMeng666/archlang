@@ -862,10 +862,11 @@ Status is `todo` for a defect and `declared` for a convention that is not a grou
 - E.3 · `stair-break-hand` — a mirrored stair keeps its break line's hand — closed by W5b → archived (lab)
 - E.4 · `plugin-throw` — a plugin element inside `place` throws — closed by W2 → archived (lab)
 
-### E.5 · `facing-tie` — a corner or 45° window resolves its tie N/S-first — `declared`
+### E.5 · `facing-tie` — a window on a 45° wall resolves its tie N/S-first — `declared`
 
-`windowFacingPage` (`src/site.ts:191,206`) breaks a tie horizontal-first by stated convention, which
-an axis swap does not commute with. Not a defect; the pin moves only if the convention does.
+`normalFacing` (`src/site.ts`) breaks a tie horizontal-first by stated convention, which an axis
+swap does not commute with. Not a defect; the pin moves only if the convention does. The corner
+half is closed: a window on a room's corner faces as its own wall does (RM9.705).
 
 - E.6–E.10 · the nav grid breaks its ties in page order — closed by circulation v2 (E.9 by W3b) → archived (lab)
 
@@ -2745,8 +2746,7 @@ viewport; (2) edit mode's bytes measured with `npm run size:embed`, no budget ra
 ### SR.5 · AF2 leftovers (#978) — `todo`
 
 (1) A four-letter transposition is not caught (a swap counts as two edits, over a four-letter
-word's limit of 1). (2) A closed list is not a grammar: `room … widt 900` gets the machine fix
-`width`, and the recompile reports that a room takes no `width`. (3) A relational typo inside an
+word's limit of 1). (2) Done (RM9.930): a spelling fix is tried before it is a machine fix. (3) A relational typo inside an
 imported module is fixed by hand only (`arch fix` refuses a fix whose `file` is another module).
 (4) `rigth-of` lexes as three tokens, so a misspelt hyphenated direction gets no fix. (5) Other
 unknown-id sites hint through `closest()` with no word-level fix: `wall between|around`,

@@ -5,7 +5,7 @@
 import type { CeilingFacts } from "../datum.js";
 import type { KeepResult } from "../keep.js";
 import type { WallGround } from "../terrain.js";
-import type { ResolvedPlan, ResolvedLevel, PlanResolution, ROutdoor, RWall } from "./types.js";
+import type { ResolvedPlan, ResolvedLevel, ROutdoor, RWall } from "./types.js";
 import { pushAll } from "../many.js";
 import {
   type InstanceBody,
@@ -14,13 +14,11 @@ import {
   type InstancePlace,
   keepStateOfIr,
   stackedResultsOfIr,
-  stackedStepsOfIr,
   ceilingOfIr,
   datumElevationOfIr,
   groundOfIr,
   stepsGroundOfIr,
   lowerLandingsOfIr,
-  stepsOf,
 } from "./side-tables.js";
 
 /**
@@ -91,15 +89,4 @@ export function keepResultsOf(ir: ResolvedPlan, levels: readonly ResolvedLevel[]
   return any ? out : undefined;
 }
 
-/** The evaluation steps a whole resolution spent (every storey). Internal: for the tests
- *  that pin the budget against the corpus; not part of the public surface. */
-export function evaluationSteps(res: Pick<PlanResolution, "ir" | "levels">): number {
-  const top = res.levels.length > 0 ? res.levels[res.levels.length - 1]!.ir : res.ir;
-  let used = stepsOf(top).used;
-  // A storey left unevaluated above a crossing carries no count; the crossing storey's does.
-  for (const l of res.levels) used = Math.max(used, stepsOf(l.ir).used);
-  // The landings and the plan's `stacked` keeps are measured after the last storey, on the same counter.
-  const first = res.levels[0]?.ir;
-  if (first) used = Math.max(used, stackedStepsOfIr.get(first) ?? 0);
-  return used;
-}
+export { evaluationSteps } from "./evaluation-steps.js";

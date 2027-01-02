@@ -687,6 +687,8 @@ export interface ROpening extends RBase {
   _head?: number;
 }
 export interface RFurniture extends RBase {
+  /** The actual footprint for a polygon placement. Its extent is stored in at/size. */
+  poly?: Point[];
   kind: "furniture";
   category: string;
   at: Point;
@@ -832,6 +834,12 @@ export interface RDim extends RBase {
    */
   calloutFrom?: boolean;
   /**
+   * Where this dimension's NUMBER is centred, when the place its own arithmetic gives it was taken by
+   * another number (card RM9.713, `src/annotation-settle.ts`). Set only on a `dims auto` chain span the
+   * drawing moved, and read by `dimNumber` there alone; purely a drawing fact, as `stagger` is.
+   */
+  textAt?: Point;
+  /**
    * The whole `dim` statement re-emitted with its two endpoints SWAPPED — the
    * machine-applicable fix text for `W_DIM_INSIDE`. Computed in `dim.resolve`
    * (where the AST expressions still exist) because lint sees only the IR.
@@ -916,6 +924,9 @@ export interface RStair extends RBase {
   /** On one flight of a block stair read as a run of its own (`flightsOf`): its
    *  {@link RStairFlight.risers}. Never on a stair as resolved. Internal. */
   _risers?: number;
+  /** How far it climbs from its storey (mm), on the copies a walk is measured over (`withRise`). Never on a stair as
+   *  resolved. Internal. */
+  _rise?: number;
   /** A block stair's flights, in climbing order. Absent on a straight stair. */
   flights?: RStairFlight[];
   /** A block stair's landings: `landings[i]` stands between `flights[i]` and `flights[i + 1]`. A stair

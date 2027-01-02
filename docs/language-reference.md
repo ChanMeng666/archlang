@@ -1462,7 +1462,7 @@ first: an error elsewhere in such a plan can turn a branch that tests a sum. Eac
 
 | Condition | Code |
 |---|---|
-| A `circle` room, or a `polygon` with an edge neither horizontal nor vertical, in the set | `E_ROOM_NOT_RECTANGLE` (leave it out with `except`) |
+| A `circle` room, or a `polygon` with an edge neither horizontal nor vertical, in the set | `E_ROOM_NOT_RECTANGLE` (leave it out with `except` if other rooms remain, and draw its walls by hand) |
 | Two rooms overlap | `E_ROOMS_OVERLAP` |
 | Two parts, rooms touching only at a corner, or a hole (a corridor left as the leftover) | `E_ROOMS_NOT_TILING` |
 | A shared edge shorter than the partition is thick | `E_PARTITION_TOO_SHORT` |
@@ -1479,8 +1479,8 @@ first: an error elsewhere in such a plan can turn a branch that tests a sum. Eac
 | An authored wall beside it takes the id `exterior` (the derived ring's name) | `E_WALL_ID_RESERVED` |
 | What it would derive (authored walls on its lines split the runs) passes the element budget | `E_ELEMENT_LIMIT` |
 
-To make a courtyard, cover the entire hole exactly with `outdoor` surfaces in the same
-plan or component. Every edge of each surface must be horizontal or vertical. A surface
+To make a courtyard, cover the entire hole exactly, out to the wall centrelines, with
+`outdoor` surfaces in the same plan or component. Every edge of each surface must be horizontal or vertical. A surface
 with even one slanted edge does not count toward coverage, so two triangles that fill
 a square still leave it uncovered. Use a rectangle or split the square into rectangles.
 The courtyard gets an inner exterior ring. A `void` with horizontal and vertical edges
@@ -2369,7 +2369,11 @@ wall's machine-applicable fix to the minimum (none when the statement draws seve
 computed values). The edge stays straight. The compiler checks crossings and area on the true arcs.
 A ring with an arc needs at least two vertices and nonzero area. Otherwise it reports
 [`E_ROOM_POLY_DEGENERATE`](error-codes.md). Adjacent edges can share their endpoints.
-Any other contact, including a tangency, reports [`E_ROOM_POLY_SELF_INTERSECT`](error-codes.md).
+Any other contact, including a tangency, reports [`E_ROOM_POLY_SELF_INTERSECT`](error-codes.md),
+with one exception. An arc's rounded end can make it cross the edge beside it a second time, usually
+close to the corner they share. That is accepted where the two part by no more than 0.01 mm between the
+corner and the second contact. It is still refused where the far end of either edge lies within 0.01 mm
+of the other.
 An arc-edged room is a polygon
 with a curved edge, so it refuses what a slanted polygon refuses (the table above): datums,
 relational placement against it, anchors, `walls from rooms` and `between`.
@@ -3028,6 +3032,7 @@ furniture <kind> [id=<id>] in <room> centered [size <w>x<h>] [label …] [rotate
 furniture <kind> [id=<id>] in <room> anchor <a> [flush] [inset <mm>] [size <w>x<h>] [label …] [rotate …]
 furniture <kind> [id=<id>] against <room>.<edge> [offset <mm>] [size <along>x<depth>] [label …]
 … [rotate <degrees> | facing <id>] [mirror] [clear front|sides|left|right <mm> [<allow>]…]… [clear corners [<allow>]…] [in <room>]
+furniture <kind> [id=<id>] polygon (x,y) (x,y) (x,y) … [label "<text>"] [in <room>]
 <allow> = allow <kind> [within <mm>]
 ```
 
@@ -3041,7 +3046,11 @@ wall from its first point to its next, `side left` is on your right as the plan 
 door's `swing in` opens to and `retaining right` marks. On a closed wall whose points run clockwise on
 the page, `side left` is inside. With `in <room>` instead of `side`, the room picks the face.
 
-Omit `size` only for a kind with a catalogued footprint, even at an absolute point.
+A `polygon` placement takes its footprint from at least three vertices in perimeter order.
+Coordinates accept expressions, and the last edge closes back to the first vertex. A polygon
+accepts `label` and `in <room>`. See [polygonal footprints](furniture.md#polygonal-footprints).
+
+For rectangular placements, omit `size` only for a kind with a catalogued footprint, even at an absolute point.
 For example, `furniture wc at (0,0)` uses 400 × 700 mm. A sofa needs a size.
 
 Every **catalogued** kind draws a real
@@ -3366,7 +3375,8 @@ gives each wall's thickness and the clear run between two walls
 
 A **thickness call-out** (`walls` and `all`) is a short dimension across the
 longest straight wall run along x or y of each distinct thickness, its number
-written past the wall's face. A sloped run or an arc never carries one, so a
+written past the wall's face, where no number or wall stands (see the order the texts make room in,
+under `schedule openings`). A sloped run or an arc never carries one, so a
 thickness the plan draws only on sloped or curved walls gets no call-out. For an exterior wall whose facade carries no chain, the number stands
 outside the building, read across the wall from outside; where that facade carries
 a chain, the band outside is the chain's, and the number goes on the side with
@@ -3422,7 +3432,9 @@ column [id=<id>] at (x,y) size <w>x<h>
 
 A solid structural column (filled square). Useful for grids of columns in
 larger plans. `at` is the **top-left corner**, like a room's — the opening elements
-(`door`, `window`, `opening`) take `at (x,y)` at the centre on a wall.
+(`door`, `window`, `opening`) take `at (x,y)` at the centre on a wall. To centre a
+300x300 column on two axes, take half its size off each:
+`at (axis.1 - 150, axis.A - 150)`. `keep on axis` measures to the column's centre.
 
 ### Vertical circulation — `stair`, `elevator`, `escalator` (v1.21)
 
@@ -4909,7 +4921,7 @@ plan "Net stamp" {
 | Column | Contents |
 |--------|----------|
 | `TAG` | The tag drawn beside the opening. |
-| `ROOM(S)` | The room(s) it opens onto, by name — a door's are `describe().doors[].between`, `exterior` for the outside; a window lists the room it serves (`describe().windows[].room`) and, on a wall between two rooms, the other one too. Clipped to the column with `...`. |
+| `ROOM(S)` | The room(s) it opens onto, by name — a door's are `describe().doors[].between`, `exterior` for the outside; a window lists the room it serves (`describe().windows[].room`) and, on a wall between two rooms, the one across it, chosen the same way; centred on a gap between two rooms, with none across, it lists both. A room that ends before the glass is not listed. If that reading reaches its step limit, every window shows `-`. Clipped to the column with `...`. |
 | `WIDTH` | The nominal width in mm, to two decimals. A width that would round to `0` prints `<0.01`. The column widens for a longer figure. |
 | `TYPE` | A door's kind (`hinged`, `sliding`, …); a window's kind, or `window` for a window with none. |
 | `HAND` | A hinged door's hand, by the EN 12519 / DIN 107 convention: stand on the side it opens into (the pull side), face it, and the hinge is on your `left` or `right`. North American (ANSI/BHMA) handing is read from the other side, so an inswing door reads the other way there. Read off the drawn leaf, so it does not depend on which way the wall's points run; `-` for anything else. |
@@ -4932,11 +4944,30 @@ leaf's quarter-disc. A tag must also be clear of everything else on the storey �
 opening as far as it draws, every wall's poché, the furniture, dimension and axis lines and
 every tag already placed — so when its first place is taken it tries the other jamb, then
 the other face, then one tag-depth further out, and takes the first place that is clear.
-If none is, two tags still never overlap: it takes the first place clear of the other tags
-(which may be over other ink), and only if there is none, its first place. A tag reaches
+If none is, it takes the first place clear of the other tags (which may be over other ink),
+and only if there is none, its first place. A tag reaches
 the outside face of an exterior wall only when that place is clear of the dimension chains
 and everything else. A room's name
 under a tag is moved by the label pass instead, once it is buried far enough.
+
+Last, the texts still printed over one another make room, in this order, whatever order the
+statements are written in:
+
+1. A `dims auto` chain number over another number changes row, or slides while its middle stays
+   over its own span, never nearer another chain's line than its own. The shortest span goes first.
+   The number of a `dim` you wrote never moves.
+2. A wall-thickness figure over a number or a wall moves along its wall, then to the wall's other
+   side, then to the nearest other straight wall of that thickness, never onto a dimension or axis
+   line. Where it has no such place, a chain number under it moves instead.
+3. A tag over a number, a room's name or another tag moves to the clear place nearest its opening,
+   never with a wall between the two or nearer another opening. For want of such a place, a window's tag may stand
+   nearer a door and a door's nearer a window; failing that, a chain number under it moves instead.
+   Tags over one another are set out afresh with every tag of the same walls.
+
+Each goes only to a place clear of everything drawn. The drawing does not outgrow its paper for
+it. A text the search finds no such place for stays where it was, and
+[`W_ANNOTATION_OVERLAP`](error-codes.md#w_annotation_overlap) reports it. A drawing where no two
+of them touch is left as it is.
 
 **`schedule fixtures`** counts furniture and sanitary fittings on each storey. It draws
 one row for each distinct combination of room ID, family and author label, followed by
@@ -6487,7 +6518,9 @@ handles three warnings separately.
   dining table cannot fit in a kitchen-diner, `finish` can keep the kitchen and
   omit the dining furniture. The room's `unresolved` note names the omitted use
   and missing piece, sometimes without a code. Running `lint` can then report
-  the warning.
+  the warning. In a room that already holds furniture, `finish` adds nothing and names the
+  pieces its own table requires. It then names the ones only `lint` warns of, such as a bathtub or shower,
+  with this code ([how the two lists differ](furniture.md#furnishing-empty-rooms--archlang-finish)).
 - `W_HOB_NO_LANDING` can occur if `finish` finds no layout with a worktop on
   each side of the hob. `finish` keeps the kitchen and names the code in the room's
   `unresolved` note.

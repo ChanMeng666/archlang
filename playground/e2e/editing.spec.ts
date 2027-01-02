@@ -86,6 +86,16 @@ test.describe("editing", () => {
     expect(await srcFromHash(await page.evaluate(() => location.hash))).toBe(source);
   });
 
+  test("a plan that opens with a misspelt id gets its suggestion, with no edit in between", async ({ page }) => {
+    // The suggestion's code loads after the first drawing, which does not wait for it.
+    const plan =
+      'plan "P" {\n  room id=hall at (0,0) size 4000x3000\n  furniture chair at (1000,1000) size 500x500 in hal\n}';
+    // No drawing comes of it, so there is none to wait for.
+    await page.goto(`/${await shareHash(plan)}&edit`);
+    const row = page.locator("#errors .diagrow", { has: page.locator("code", { hasText: "E_FURN_ROOM" }) });
+    await expect(row.locator(".diag-next")).toContainText("did you mean hall?");
+  });
+
   test("surfaces an E_ code in the diagnostics panel and applies its fix", async ({ page }) => {
     await gotoEdit(page);
 

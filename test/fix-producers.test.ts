@@ -5,6 +5,7 @@ import { sha256 } from "./helpers/digest.js";
 import { WINDOW_INLINE_ROWS } from "./tables/window-kinds-plans.js";
 import { ROOF_EDGES_INLINE_ROWS } from "./tables/roof-edges-plans.js";
 import { ROOF_PLANES_INLINE_ROWS } from "./tables/roof-planes-plans.js";
+import { named } from "./helpers/off-wall.js";
 import { describe, expect, it } from "vitest";
 import { type Diagnostic, applyFixes, compile, describe as describePlan, lint, resolvePlan } from "../src/index.js";
 
@@ -69,7 +70,7 @@ describe("off-wall opening fix (W_*_OFF_WALL → attachment form)", () => {
       ["window", "W_WINDOW_OFF_WALL"],
       ["opening", "W_OPENING_OFF_WALL"],
     ] as const) {
-      const src = shell(`${kw} id=x at (2500,9000) width 1000`);
+      const src = shell(`${kw} id=x at (2500,9000) width 1000 wall w1`);
       const diag = compile(src).diagnostics.find((d) => d.code === code)!;
       expect(diag.fixes![0]!.applicability).toBe("machine-applicable");
       const applied = applyFixes(src, diag.fixes!).output;
@@ -115,7 +116,9 @@ describe("off-wall placements (RM9.637)", () => {
     expect(ds.map((d) => d.code)).toEqual([expect.stringMatching(/^W_(DOOR|WINDOW|OPENING)_OFF_WALL$/)]);
     return ds[0]!;
   };
-  const paste = (src: string, placement: string, review = false) => {
+  /** `review` false: applied unasked once the statement names its wall, and for review until then (RM9.915). */
+  const paste = (from: string, placement: string, review = false) => {
+    const src = review ? from : named(from, diag(from));
     const warning = diag(src);
     const fixes = warning.fixes!;
     expect(describePlan(src).diagnostics.find((d) => d.code === warning.code)?.fixes).toEqual(fixes);
@@ -248,7 +251,7 @@ describe("off-wall placements (RM9.637)", () => {
     expect(ds[0]!.fixes).toBeUndefined();
     expect(ds[1]!.hints).toBeUndefined();
     expect(ds[1]!.fixes?.[0]?.edits[0]?.newText).toBe("door on w at 50% width 900");
-    refused(applyFixes(src, ds[1]!.fixes!).output, corner);
+    refused(applyFixes(src, ds[1]!.fixes!, { maxApplicability: "maybe-incorrect" }).output, corner);
   });
 
   it("uses a meeting wall's face as the jamb of a cased opening only", () => {
@@ -277,10 +280,10 @@ describe("off-wall placements (RM9.637)", () => {
   });
 
   it("can apply both leaves in one pass in either order", () => {
-    const floating = left.replace("on w at 40%", "at (2000,-800)");
+    const floating = `${left.replace("on w at 40%", "at (2000,-800)")} wall w`;
     for (const pair of [
-      [floating, right],
-      [right, floating],
+      [floating, `${right} wall w`],
+      [`${right} wall w`, floating],
     ]) {
       const src = plan(wall, ...pair);
       const ds = compile(src).diagnostics;
@@ -305,7 +308,7 @@ describe("off-wall placements (RM9.637)", () => {
     const src = plan(
       "component c() {",
       wall.replace("id=w", "id=shell"),
-      "window at (2500,-800) width 900",
+      "window at (2500,-800) width 900 wall shell",
       "}",
       "place c() as west at (0,0)",
       "door at (2500,400) width 900",
@@ -313,9 +316,11 @@ describe("off-wall placements (RM9.637)", () => {
     const ds = compile(src).diagnostics;
     expect(ds.map((d) => d.code)).toEqual(["W_WINDOW_OFF_WALL", "W_DOOR_OFF_WALL"]);
     expect(ds[1]!.fixes).toBeUndefined();
+    // The component holds no room, so its window waits for review (RM9.915).
     const { applied, output } = applyFixes(
       src,
       ds.flatMap((d) => d.fixes ?? []),
+      { maxApplicability: "maybe-incorrect" },
     );
     expect(applied).toHaveLength(1);
     expect(output).toContain("window on shell at 50% width 900");
@@ -526,7 +531,7 @@ describe("off-wall placements (RM9.637)", () => {
     const src = plan(wall.replace(" {", " status demolish {"), other, door);
     const ds = compile(src).diagnostics;
     expect(ds.map((d) => d.code)).toEqual(["W_DOOR_OFF_WALL", "E_OPENING_ON_DEMOLISHED_WALL"]);
-    const { output, applied } = applyFixes(src, ds[0]!.fixes!);
+    const { output, applied } = applyFixes(src, ds[0]!.fixes!, { maxApplicability: "maybe-incorrect" });
     expect(applied).toHaveLength(1);
     expect(output).toContain("door on p at 50% width 800");
     expect(compile(output).diagnostics).toEqual([]);
@@ -649,7 +654,7 @@ describe("off-wall placements (RM9.637)", () => {
   });
 
   it("reserves a proposed spot for one edit only", () => {
-    const src = plan(wall, door, "window at (2500,1600) width 800");
+    const src = plan(wall, `${door} wall w`, "window at (2500,1600) width 800 wall w");
     const ds = compile(src).diagnostics;
     expect(ds.map((d) => d.code)).toEqual(["W_DOOR_OFF_WALL", "W_WINDOW_OFF_WALL"]);
     const applied = applyFixes(

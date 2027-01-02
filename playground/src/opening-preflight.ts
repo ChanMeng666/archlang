@@ -6,20 +6,13 @@
 export const mentionsJamb = (source: string) =>
   /(?:^|[\r\n])[^"#\r\n]*(?:"[^\r\n]*)?\bjamb\b/.test(source) || /\\[\r\n][^\r\n]*\bjamb\b/.test(source);
 
-// As for jamb, an inch mark can look like the start of a label. After pitch
-// even a number touching the keyword can end the preceding expression. Do
-// not guess where a name ends (h1eaves dormer). Calls and assignments are
-// never clauses, just as in isClause.
-export function mentionsDormer(source: string) {
-  const pitch = source.indexOf("pitch");
-  if (pitch < 0) return false;
-  return (
-    /(?:^|[\r\n])[^"#\r\n]*(?:"[^\r\n]*)?(?:\b|\d)dormer\b(?![ \t]*[=(])/.test(source.slice(pitch)) ||
-    /\\[\r\n][^\r\n]*(?:\b|\d)dormer\b/.test(source)
-  );
-}
+// As for jamb. A number may touch the word (`500roof`), and `roof_window` is the other statement that needs the code.
+// No statement has a full stop after either, where a note's sentence may.
+export const mentionsRoof = (source: string) =>
+  /(?:^|[\r\n])[^"#\r\n]*(?:"[^\r\n]*)?(?:\b|\d)roof(?:_window)?\b(?!\.)/.test(source) ||
+  /\\[\r\n][^\r\n]*(?:\b|\d)roof(?:_window)?\b(?!\.)/.test(source);
 
-const mentionsOpening = (source: string) => mentionsJamb(source) || mentionsDormer(source);
+const mentionsOpening = (source: string) => mentionsJamb(source) || mentionsRoof(source);
 
 export const needsOpenings = (source: string, files?: Readonly<Record<string, string>>) =>
   mentionsOpening(source) || (!!files && Object.values(files).some(mentionsOpening));

@@ -86,6 +86,7 @@ it.each(kitchens)(
       const measured = planToJson(src).json!.openings!;
       expect(measured.map(({ on: _on, ...rest }) => rest)).toEqual(openings);
       expect(measured[0]!.on).toEqual({ wall: "w_kuecheflur", at: `${gap} from face start to jamb` });
+      expect(measured[1]!.on).toEqual({ wall: "w_aussenflur", at: "2670 from face start to jamb" });
       entranceWarning(src);
       // The same jambs, by another rule: a lock says that and nothing else (RM9.917).
       expect(impact(control, src, doorLock).lock).toMatchObject({

@@ -15,6 +15,7 @@ import {
   BACK_CUSHION,
   bevel,
   bevelRun,
+  boxOf,
   clamp,
   dome,
   HEMI,
@@ -22,8 +23,11 @@ import {
   P,
   type Part,
   pair,
+  plainTable,
+  seated,
   span,
   type T0Family,
+  tableChairs,
   upholstered,
 } from "./t0-kit.js";
 import { pushAll } from "../many.js";
@@ -116,6 +120,26 @@ export const T0_LIVING: Readonly<Record<string, T0Family>> = {
     heightMm: 800,
     materials: ["wood_dark", "fabric", "cushion"],
     gen: (W, D) => upholstered(W, D, sofaArm(W, D), 2),
+  },
+  dining_table: {
+    names: ["dining_table"],
+    heightMm: 820,
+    materials: ["wood", "fabric"],
+    // `drawDiningTable`: the plain table's top inside the chair band, and the chairs tucked under it. Of a
+    // miniature's legs only what is under the top is built.
+    ...seated("dining_table", (_W, _D, plan) => {
+      const top = boxOf(plan.top);
+      return [
+        ...plainTable(plan.top.w, plan.top.h).map((p) => ({
+          ...p,
+          x0: Math.max(p.x0, top.x0),
+          x1: Math.min(p.x1, top.x1),
+          z0: Math.max(p.z0, top.z0),
+          z1: Math.min(p.z1, top.z1),
+        })),
+        ...tableChairs(plan, "wood"),
+      ];
+    }),
   },
   coffee_table: {
     names: ["coffee_table"],
@@ -473,12 +497,12 @@ export const T0_LIVING: Readonly<Record<string, T0Family>> = {
     heightMm: 1250,
     materials: ["wood_dark", "linen", "metal", "rubber"],
     handed: true,
-    gen(W, D) {
+    // `drawPiano`: the keyboard at the BACK edge; a bench in front of it (behind it on the page)
+    // only on a footprint deep enough for one, the case keeping the rest.
+    ...seated("piano", (W, D, plan) => {
       const [hw, hd] = [W / 2, D / 2];
-      // `drawPiano`: the keyboard at the BACK edge; a bench in front of it (behind it on the page)
-      // only on a footprint at least 1.3 widths deep, the case keeping the rest.
-      const bench = D >= W * 1.3;
-      const z0 = bench ? -hd + W * 0.3 : -hd;
+      const bench = plan.seats.map(boxOf)[0];
+      const z0 = boxOf(plan.top).z0;
       const L = hd - z0;
       const kb = 0.13; // the keyboard band, a fraction of the case
       const kz1 = z0 + L * kb;
@@ -516,12 +540,12 @@ export const T0_LIVING: Readonly<Record<string, T0Family>> = {
         P("metal", -70, 70, z0 + L * 0.02, z0 + L * 0.06 + 40, 40, 60),
         ...(bench
           ? [
-              ...pair(P("wood_dark", -W * 0.25, -W * 0.25 + 40, -hd, -hd + W * 0.2, 0, 470)),
-              P("rubber", -W * 0.25, W * 0.25, -hd, -hd + W * 0.2, 470, 520, { radius: 10 }),
+              ...pair(P("wood_dark", bench.x0, bench.x0 + 40, bench.z0, bench.z1, 0, 470)),
+              P("rubber", bench.x0, bench.x1, bench.z0, bench.z1, 470, 520, { radius: 10 }),
             ]
           : []),
       ];
-    },
+    }),
   },
   bunk_bed: {
     names: ["bunk_bed"],
@@ -622,14 +646,16 @@ export const T0_LIVING: Readonly<Record<string, T0Family>> = {
     names: ["vanity", "dressing_table"],
     heightMm: 1450,
     materials: ["wood", "cushion", "metal", "glass"],
-    gen(W, D) {
+    // `drawVanity`: a drawer pedestal at each end, the stool in the knee-hole between, and the
+    // mirror standing on the table at the back.
+    ...seated("vanity", (W, D, plan) => {
       const [hw, hd] = [W / 2, D / 2];
       const top = 760;
-      // `drawVanity`: a drawer pedestal at each end, the stool in the knee-hole between, and the
-      // mirror standing on the table at the back.
-      const p = Math.min(clamp(W * 0.25, 150, 400), W * 0.3);
+      const stool = plan.seats[0];
+      const [r, sz] = stool ? [stool.w / 2, stool.at.y] : [0, 0];
+      const p = Math.min(clamp(W * 0.25, 150, 400), W * 0.3, hw - r - 10);
       const rows = run(30, top - 31, 2, 6);
-      const r = Math.min(hw - p - 20, 200, D * 0.35);
+      const post = Math.min(18, r * 0.6);
       // The mirror: a tall stadium standing on the top at the back, its ends fully rounded.
       const mw = Math.min(W * 0.28, 330);
       return [
@@ -639,10 +665,10 @@ export const T0_LIVING: Readonly<Record<string, T0Family>> = {
         P("wood", -hw, hw, -hd, hd, top - 25, top, { radius: 6 }),
         P("metal", -mw, mw, -hd, -hd + 12, top, 1450, { axis: "z", radius: mw }),
         P("glass", -mw + 12, mw - 12, -hd + 12, -hd + 18, top + 12, 1438, { axis: "z", radius: Math.max(1, mw - 12) }),
-        P("cushion", -r, r, hd - 2 * r, hd, 420, 460, { round: true }),
-        P("metal", -18, 18, hd - r - 18, hd - r + 18, 0, 420, { round: true }),
+        P("cushion", -r, r, sz - r, sz + r, 420, 460, { round: stool?.round }),
+        P("metal", -post, post, sz - post, sz + post, 0, 420, { round: true }),
       ];
-    },
+    }),
   },
   fireplace: {
     names: ["fireplace"],

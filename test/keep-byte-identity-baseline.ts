@@ -10,7 +10,17 @@
  * PR legitimately moves a hashed output (never keep code), the table is re-taken by the generator, the
  * reason recorded below and the moved files listed in that commit's message.
  *
- * Taken: RM9.781, original 359 inputs. Only test/defect-corpus/stair-safety/shaft-footprint-mismatch.arch moves (was 88004847).
+ * Taken: RM9.777, original 359 inputs. Three move, by the width furniture leaves of a door from outside. Their steps stay.
+ * test/defect-corpus/clearances/exit-approach-blocked.arch. The sofa leaves 781 mm of the door, not 1140.
+ * Previous digest 9ba803cad758871aabb115031c41974a5b6b216ab9d61a5b34b1402653b1de3d.
+ * 2026-10-26-rerun-armA/6-clinic.arch. The waiting room's walk goes through the 940 mm left of the door, not 1140.
+ * Previous digest b1a1264d6c36cfdd923769d7ac9fa7cd7e33a67210d4160a1ee426f9b91ee8a4.
+ * 2026-10-26-rerun-row6/6-clinic.arch. The same, 940 mm and not 1140.
+ * Previous digest 478ad49df5d8e34efe3ddca9b7b7fb700844ff946a7441e1dab1ce72977f17b7.
+ * Before that: RM9.932, original 359 inputs. Only eval/goldens/scripting-units.arch moves (was 35f65de6). One side of its
+ * comparison does not parse, so its warnings were never checked: impact() no longer calls W_SCALE_WITHOUT_PAPER healed
+ * there, and says the warnings are not compared. With those lines put back the digest is the old one. Its steps stay.
+ * Before that: RM9.781, original 359 inputs. Only test/defect-corpus/stair-safety/shaft-footprint-mismatch.arch moves (was 88004847).
  * The W_SHAFT_FOOTPRINT_MISMATCH remedy in validate --json was wrong and is corrected. SVG, describe(), lint() and the step count stay.
  * Before that: RM9.737 C2 on 558e8739a with main 74fc16e34. Omit the two centreline spans per round wall in the four radius-over-label and radius-over-piece plans. Their steps stay the same. The bed-head-at-window pair (RM9.347) joins the table without keeps.
  * Before that: RM9.755 on 316eb88d2 with main 74fc16e34, merged tree 31aa2ff284ff1a760b592bb78a484a2932d2d20e. Original 357 inputs. The walk starts on the first free floor.
@@ -687,7 +697,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "eval/goldens/scripting-units.arch",
-    "35f65de6987761534da1de06c80e0c14d1900e5c40c5ba85ef17a06577d89954",
+    "b14930551699b2ef4e94505060f1a4634293e4cbc7d6df25897bd9fb8941691b",
     940,
   ],
   [
@@ -1036,7 +1046,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/clearances/exit-approach-blocked.arch",
-    "9ba803cad758871aabb115031c41974a5b6b216ab9d61a5b34b1402653b1de3d",
+    "a7f6f0494668d5c721397602877cb26e5df70ab8f29c2da0bbd65ae876aa164d",
     87,
   ],
   [
@@ -2023,7 +2033,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armA/6-clinic.arch",
-    "b1a1264d6c36cfdd923769d7ac9fa7cd7e33a67210d4160a1ee426f9b91ee8a4",
+    "4a633e9d4157bb1279cd365f6d13db68aa7ed79b46de18199142d90cb653fda4",
     1936,
   ],
   [
@@ -2085,7 +2095,7 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/6-clinic.arch",
-    "478ad49df5d8e34efe3ddca9b7b7fb700844ff946a7441e1dab1ce72977f17b7",
+    "c2b14e1c145837bc206cfe8721f0009f7a6188ec79ba438ac471837709bdc3d0",
     2631,
   ],
   [

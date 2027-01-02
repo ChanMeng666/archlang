@@ -9,7 +9,8 @@
  * words do not show that it needs the chunk costs a second compile, never a drawing with a part missing
  * or a finding left out.
  *
- * The annotations (`data-span`, `data-arch-*`) are on every drawing of this page, so they are imported here.
+ * The annotations (`data-span`, `data-arch-*`) are on every drawing of this page, so they are imported here. So is
+ * what clears the `dims auto` numbers off one another (card RM9.713): the built-in plan writes `dims auto`.
  *
  * The compile worker imports this module: no literal `import()`, which Vite wraps in a helper that reads
  * `document`. tools-page.ts loads the chunk on the page, and the worker loads it by `toolsUrl`.
@@ -19,6 +20,7 @@
  * (src/publish-fixes.ts). Add its stand-in here, and its words to `needsSheetRenderers` (opening-preflight.ts).
  */
 import { accessibleSvg, annotateScene, annotateSvg } from "archlang/scene-annotations";
+import { settleAnnotations } from "archlang/annotation-settle";
 import { near, OPENING_FAILED } from "./opening-reader.js";
 
 type Tools = Pick<typeof import("./keep-measures-core.js"), "EDIT_ADVICE" | "KEEP_MEASURES" | "SHEET_RENDERERS">;
@@ -48,6 +50,7 @@ export const SHEET_RENDERERS: Tools["SHEET_RENDERERS"] = {
   annotateScene,
   annotateSvg,
   accessibleSvg,
+  place: settleAnnotations,
   sheetTableNodes: (...args) => need().SHEET_RENDERERS.sheetTableNodes(...args),
   startGroundOrder: (...args) => need().SHEET_RENDERERS.startGroundOrder(...args),
   openingTagNodes: (...args) => need().SHEET_RENDERERS.openingTagNodes(...args),
@@ -66,7 +69,8 @@ export const EDIT_ADVICE: Tools["EDIT_ADVICE"] = {
     },
   ),
   // It changes only a diagnostic that carries a fix.
-  publishFixes(source, plan, diagnostics) {
-    if (diagnostics.some((d) => d.fixes)) need().EDIT_ADVICE.publishFixes(source, plan, diagnostics);
+  publishFixes(source, plan, diagnostics, ...rest) {
+    if (diagnostics.some((d) => d.fixes)) need().EDIT_ADVICE.publishFixes(source, plan, diagnostics, ...rest);
   },
+  resolveAllUnmemoisedWith: (...args) => need().EDIT_ADVICE.resolveAllUnmemoisedWith(...args),
 };

@@ -211,6 +211,15 @@ suite("the same rule written another way is no change", () => {
     same(withB(ring), withB("room id=b polygon (4000,4000) (8000,4000) (8000,0) (4000,0)"), "b");
   });
 
+  it("but a furniture outline that reads another name, or a name defined another way, is a change", () => {
+    const piece = (w: string, head = "let W = 2000") =>
+      plan(head, A, `furniture counter id=c polygon (0,0) (${w},0) (${w},600) (0,600) in a`);
+    rewritten(piece("2000"), piece("W"), "c");
+    const way = impact(piece("W"), piece("W", "let D = 4000\nlet W = D / 2"), { lock: ["c"] });
+    expect(way.lock).toMatchObject({ ok: false, checked: true });
+    same(piece("W"), piece("W").replace("(0,0) (W,0)", "(0, 0)  (W, 0)"), "c");
+  });
+
   it("a room or a `let` that was only renamed", () => {
     const named = (id: string) =>
       plan(`room id=${id} at (0,0) size 4000x4000 label "Hall"`, `room id=b right-of ${id} size 4000x4000`);

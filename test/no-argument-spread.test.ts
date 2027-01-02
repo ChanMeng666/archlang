@@ -156,7 +156,7 @@ suite("no call in src/ or in the 3D package spreads a list into its arguments", 
     // A wrapper handing on its own parameters.
     "describe.ts summarizeStorey",
     // One refusal's code, text and span.
-    "elements/roof.ts diag",
+    "elements/roof-body.ts diag",
     // The two ends of a gap, and of a ridge piece.
     "lint/rules/enclosure.ts open",
     "overlays/ridge-line.ts segment",

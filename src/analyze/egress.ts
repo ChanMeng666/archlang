@@ -249,7 +249,7 @@ export function egressFacts(storeys: readonly EgressStorey[]): EgressFacts {
   }
   // So does a door onto a court of the storey's own walls, which `access` calls no way in (RM9.613).
   const inCourt = (s: (typeof storeys)[number], e: AccessEdge): boolean =>
-    e.closedGround !== undefined && storeyGroundOf(s.ir).courts;
+    e.closedGround !== undefined && (storeyGroundOf(s.ir).courts || storeyGroundOf(s.ir).wetCourt(e.closedGround));
   const fromBelow: boolean[] = [];
   storeys.forEach((_, si) => {
     fromBelow[si] = below[si]!.some(

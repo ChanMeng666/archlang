@@ -475,7 +475,10 @@ describe("finish tool", () => {
     const kept = await call(client, "finish", { source: tight, only: "sheet" });
     expect(kept.changed).toBe(false);
     expect(kept.source).toBe(tight);
-    expect((kept.unresolved as Array<{ reason: string }>).length).toBeGreaterThan(0);
+    const why = (kept.unresolved as Array<{ reason: string }>).map((u) => u.reason).join("\n");
+    // The argument this tool takes, never the CLI's flag (RM9.933).
+    expect(why).toContain("`reissue: true`");
+    expect(why).not.toMatch(/--[a-z]/);
     const reissued = await call(client, "finish", { source: tight, reissue: true });
     expect(reissued.changed).toBe(true);
     expect((reissued.changes as Array<{ kind: string }>).some((c) => c.kind === "replaced")).toBe(true);
@@ -544,12 +547,12 @@ describe("finish tool", () => {
 // fix — all four branches of the bounded fixpoint
 // ---------------------------------------------------------------------------
 
-/** A door declared 1200 mm clear of the shell: one unambiguous nearest wall, so the
+/** A door declared 1200 mm clear of the shell: it names the one wall there is, so the
  *  off-wall fix is `machine-applicable` and the fixpoint converges on it. */
 const OFF_WALL = `plan "Off" {
   wall exterior thickness 200 { (0,0) (5000,0) (5000,4000) (0,4000) close }
   room id=r1 at (0,0) size 5000x4000 label "Living" uses living
-  door id=d1 at (2000,5200) width 900 hinge left swing in
+  door id=d1 at (2000,5200) width 900 wall exterior hinge left swing in
 }
 `;
 
@@ -593,7 +596,7 @@ const NIB_TWO_WAYS = `plan "nib-two-ways" {
 const NUMBERED_CHAIRS = `plan "Roll" {
   wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
   room id=a at (0,0) size 6000x4000 label "Living" uses living
-  door id=d1 at (2000,4700) width 900
+  door id=d1 at (2000,4700) width 900 wall shell
   furniture dining_table at (3500,1000) size 2000x2000
   furniture chair at (4275,1050) size 450x450
   furniture chair at (975,600) size 450x450
@@ -607,7 +610,7 @@ const NUMBERED_CHAIRS = `plan "Roll" {
 const ROLLBACK = `plan "Roll" {
   wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
   room id=a at (0,0) size 6000x4000 label "Living" uses living
-  door id=d1 at (2000,4700) width 900
+  door id=d1 at (2000,4700) width 900 wall shell
   furniture id=b bed at (500,600) size 2000x1500
   furniture tv_unit at (1650,3000) size 1200x400 facing b
 }

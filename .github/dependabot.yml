@@ -46,6 +46,9 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # 9 needs Node 22.18 to run, and the Node 18 and Node 20 jobs install and build with it. Take it when they go.
+      - dependency-name: "tsup"
+        update-types: ["version-update:semver-major"]
       # Our copies only test the Markdown packages, and VitePress is on 14: take 15 when VitePress does.
       # Version 14 gets the security fixes of 15 as releases of its own.
       - dependency-name: "markdown-it"

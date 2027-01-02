@@ -770,8 +770,8 @@ const BASELINE: [string, string][] = [
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 5965da4d).
   ["test/fixtures/zones-levels.arch", "b198dd63cf8f6ee09ffdef1d5024a8bc0afd839de62dd94e286a13df5c83bede"],
 
-  // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was e4c1fdaf).
-  ["test/fixtures/zones-wings.arch", "a4c863d5112d6a8c79ce271d16a8333fd5c41be39c9b7dd4a6b3dab2472440c3"],
+  // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 22711bde, main's value at 92e5dd90c).
+  ["test/fixtures/zones-wings.arch", "af3597da521b1462615325d43d780f8986aa5cbdfed187247659552e94dc5b18"],
 
   // RM9.667: round deducted stamps once (was 3c6ec179).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 6c17a5af).

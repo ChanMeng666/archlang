@@ -56,7 +56,7 @@ import { halfWidths } from "../roof-ring.js";
 import { supportOf, type RoofSupport } from "../roof-support.js";
 import type { Point } from "../ast.js";
 import { axisRectangle, planeOf, zAt } from "../geometry/roof-plane.js";
-import { offsetSupport } from "../elements/roof.js";
+import { offsetSupport } from "../elements/roof-body.js";
 import { standingRoof } from "../elements/standing-roof.js";
 import { dormerTop, exteriorPieces, wayIn } from "../elements/roof-dormer-exterior.js";
 import { chargeSteps, withStepMeter } from "../expr.js";

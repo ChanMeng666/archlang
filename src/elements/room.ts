@@ -46,8 +46,16 @@ import { chargeSteps, closest, MAX_EVAL_STEPS } from "../expr.js";
 import { fixesFrom, ownStatement, roomAlignAxisFix, roomAlignFix } from "../fix-producers.js";
 import { noteIdUse, recordWordSpan, wordSpanOf } from "../id-spans.js";
 import { type ClearEdge, type ClearInput, recordClearInput, refuseClear, SHARED_EDGE } from "../room-clear.js";
-import { ARC_STEP_DEG, type Arc, arcExtremes, arcFromChord, minArcRadius } from "../geometry/arc.js";
-import { type EdgeLoop, edgeIsNull, edgeStart, loopAreaFrom, loopBBox } from "../geometry/band.js";
+import {
+  ARC_STEP_DEG,
+  type Arc,
+  arcExtremes,
+  arcFromChord,
+  arcParamAt,
+  distPointToArc,
+  minArcRadius,
+} from "../geometry/arc.js";
+import { type EdgeLoop, edgeEnd, edgeIsNull, edgeStart, loopAreaFrom, loopBBox } from "../geometry/band.js";
 import { toPathLoop } from "../geometry/joinery.js";
 import {
   ringArcMaxChordAngle,
@@ -60,7 +68,13 @@ import { boxesMeet, curveCrossings, curvesOfLoop, netAreaPairWork, ON_MM } from 
 import { onFace } from "../analyze/connectors.js";
 import { ROOM_CONTAINMENT_SLACK_MM } from "../analyze/rooms.js";
 import { arcRadiusAdvice, readArcClause } from "./wall.js";
-import { effectiveVertices, polygonBounds, polygonLabelPoint, polygonSelfIntersects } from "../geometry/polygon.js";
+import {
+  distPointToSegment,
+  effectiveVertices,
+  polygonBounds,
+  polygonLabelPoint,
+  polygonSelfIntersects,
+} from "../geometry/polygon.js";
 import { roomStamp, type StampContext } from "../room-stamp.js";
 import { fmt3, fmtMessage, fmtOutOfRange, MODEL_RANGE_MM, outOfRangeDiagnostic, plainDigits } from "../num-format.js";
 import {
@@ -164,7 +178,7 @@ export function floorWash(theme: Theme, floor: string): string | undefined {
   return fill === theme.roomFill ? undefined : fill;
 }
 const REL_ALIGN_SET: ReadonlySet<string> = new Set<RelAlign>(REL_ALIGNS);
-const USE_SET: ReadonlySet<string> = new Set<UseKind>(USE_KINDS);
+export const USE_SET: ReadonlySet<string> = new Set<UseKind>(USE_KINDS);
 
 /**
  * Words an author reaches for after `uses` that name ground OUTSIDE the building, which
@@ -181,22 +195,52 @@ export const OUTDOOR_USE_NEAR_MISS: ReadonlyMap<string, string> = new Map<string
   ["garden", "lawn"],
 ]);
 
-function outdoorKindFor(word: string | undefined): string | undefined {
-  return word === undefined ? undefined : OUTDOOR_USE_NEAR_MISS.get(word.toLowerCase());
+/**
+ * The one wording of the "no valid room use after `uses`" parse error. When the offending word is
+ * an outdoor surface (`uses balcony`), the message names the element that draws it.
+ */
+function roomUsesExpected(type: string, found: string): string {
+  const base = `Expected one or more room uses (${USE_KINDS.join("|")}) after "uses" but found ${found ? `"${found}"` : "end of input"}`;
+  const outdoor = roomUsesOutdoorHint(type, found, `"${found}"`);
+  return outdoor ? `${base}; ${outdoor}` : base;
 }
 
 /**
- * The one wording of the "no valid room use after `uses`" parse error, shared by the
- * room element and the strip parser so the two cannot drift. When the offending word is
- * an outdoor surface (`uses balcony`), the message names the element that draws it.
+ * `uses <kind> [<kind> …]`, in a strip or out of one: contiguous use words, which never collide
+ * with a following statement keyword, at least one. A wrong first word is reported, and the line is
+ * skipped up to a clause of the room, the next statement or a brace, so the room stays: a dropped
+ * room would make every later mention of it an error of its own, each with advice for a name that
+ * was never declared (RM9.832).
  */
-export function roomUsesExpected(found: string | undefined, type: string): string {
-  const base = `Expected one or more room uses (${USE_KINDS.join("|")}) after "uses" but found ${found ? `"${found}"` : "end of input"}`;
-  const kind = type === "ident" ? outdoorKindFor(found) : undefined;
-  return kind === undefined
-    ? base
-    : `${base}; "${found}" is not a room use: draw it as its own \`outdoor ${kind}\` surface outside the room`;
-}
+export const usesClause = (ctx: ParseCtx, node: { uses?: UseKind[] }): TailClause => ({
+  word: "uses",
+  rank: 2,
+  read: (keep) => {
+    let { line } = ctx.next();
+    const uses: UseKind[] = [];
+    let t = ctx.peek();
+    for (; t.type === "ident" && USE_SET.has(t.value); t = ctx.peek()) uses.push(ctx.next().value as UseKind);
+    if (uses.length) {
+      if (keep) node.uses = uses;
+      return;
+    }
+    try {
+      failNear(ctx, roomUsesExpected(t.type, t.value), USE_KINDS);
+    } catch (e) {
+      ctx.diag((e as { diagnostic: Diagnostic }).diagnostic);
+    }
+    // A wrong word wrapped onto the next line goes too, unless that line assigns or calls it.
+    if (!/equals|lparen/.test(ctx.peek(1).type)) line = t.line;
+    for (
+      ;
+      t.line === line &&
+      !/curly|eof/.test(t.type) &&
+      !(t.type === "ident" && (/^(label|floor|size|clear|faces)$/.test(t.value) || ctx.isStatementStart(t.value)));
+      t = ctx.peek()
+    )
+      ctx.next();
+  },
+});
 
 /**
  * The hint for an outdoor word that directly follows a valid `uses` list (`uses living
@@ -205,11 +249,9 @@ export function roomUsesExpected(found: string | undefined, type: string): strin
  * (or a strip's next `room`) should start (backlog RR.5). The same word anywhere else (an
  * assignment, a component call, a plugin keyword) parses as before.
  */
-export function roomUsesOutdoorHint(type: string, found: string): string | undefined {
-  const kind = type === "ident" ? outdoorKindFor(found) : undefined;
-  return kind === undefined
-    ? undefined
-    : `"${found}" after "uses" is not a room use: draw it as its own \`outdoor ${kind}\` surface outside the room`;
+export function roomUsesOutdoorHint(type: string, found: string, what = `"${found}" after "uses"`): string | undefined {
+  const kind = type === "ident" ? OUTDOOR_USE_NEAR_MISS.get(found.toLowerCase()) : undefined;
+  return kind && `${what} is not a room use: draw it as its own \`outdoor ${kind}\` surface outside the room`;
 }
 
 /** The axis sentence both `align` diagnostics end on, rendered from {@link AXIS_ALIGNS}
@@ -342,24 +384,7 @@ function parseTail(ctx: ParseCtx, node: RoomNode, start: number, sized = false):
       },
     },
     floorClause(ctx, 2, node),
-    {
-      // Optional `uses <kind> [<kind> …]` — explicit room classification. Greedily
-      // consume contiguous valid use-kind identifiers (they never collide with a
-      // following statement keyword), requiring at least one.
-      word: "uses",
-      rank: 2,
-      read(keep) {
-        ctx.next();
-        const uses: UseKind[] = [];
-        while (ctx.peek().type === "ident" && USE_SET.has(ctx.peek().value)) {
-          uses.push(ctx.next().value as UseKind);
-        }
-        if (uses.length === 0) {
-          failNear(ctx, roomUsesExpected(ctx.peek().value || undefined, ctx.peek().type), USE_KINDS);
-        }
-        if (keep) node.uses = uses;
-      },
-    },
+    usesClause(ctx, node),
   ];
   // A word at the cursor that this room cannot take (`clear` beside `size` or on a ring, `faces`
   // without `clear`) is still read, so it is refused by name, but it is not looked for: a parse
@@ -1362,8 +1387,41 @@ function validationEdges(edges: EdgeLoop): EdgeLoop {
   return boundary;
 }
 
+/** How far apart two edges on one tangent may come before they meet again and still count as one contact
+ * (mm). An arc through rounded points stands a hair off the tangent it was drawn to, so it can cross that
+ * tangent again a few millimetres on. The two are then far less than a micron apart, and about a hundredth
+ * of a millimetre when every point is a whole millimetre. */
+const TANGENT_GAP_MM = 0.01;
+
+/** How far edge `e`, followed from its joint, bows to one side of the chord from there to `p`: 0 for a line,
+ * negative to the other side, and up to the whole diameter where the arc reaches `p` the long way round. */
+function bowFrom(e: EdgeLoop[number], atStart: boolean, p: Point): number {
+  if (e.t === "line") return 0;
+  const { r, sweep } = e.arc;
+  // The parameter snaps to the nearer end, so a point a hair before the arc's start is not a turn past it.
+  const t = arcParamAt(e.arc, p);
+  const turned = (atStart ? t : 1 - t) * Math.abs(sweep);
+  const bow = 2 * r * Math.sin(turned / 4) ** 2;
+  return sweep > 0 === atStart ? bow : -bow;
+}
+
+const distToEdge = (p: Point, e: EdgeLoop[number]): number =>
+  e.t === "arc" ? distPointToArc(p, e.arc) : distPointToSegment(p, e.a, e.b);
+
+/** Whether the edge `into` a joint and the edge `out` of it meet again at `p` only because the points
+ * were rounded: they come no further apart than {@link TANGENT_GAP_MM} before it, and the far end of
+ * each lies further than that from the other. Where either ends within that limit, or both are lines, the
+ * outline goes back along itself. The limit is all this tells apart: an arc that goes back beside another
+ * for metres passes once its end is more than 0.01 mm off. */
+function sameContact(into: EdgeLoop[number], out: EdgeLoop[number], p: Point): boolean {
+  if (into.t === "line" && out.t === "line") return false;
+  if (Math.abs(bowFrom(into, false, p) - bowFrom(out, true, p)) > TANGENT_GAP_MM) return false;
+  return Math.min(distToEdge(edgeStart(into), out), distToEdge(edgeEnd(out), into)) > TANGENT_GAP_MM;
+}
+
 /** A repeated vertex or any interior contact (including a tangency) makes
- * the ring non-simple. Adjacent edges may meet again away from their joint.
+ * the ring non-simple. Adjacent edges may meet again away from their joint:
+ * a crossing too, unless {@link sameContact} puts it down to rounding.
  * Two edges already share both ends, so only a retrace could cross, ruled
  * out by the zero-area check. */
 function curvedSelfIntersects(edges: EdgeLoop): boolean {
@@ -1411,10 +1469,13 @@ function curvedSelfIntersects(edges: EdgeLoop): boolean {
     chargeSteps(work - planning);
   }
   let joint: Point | undefined;
+  // The two edges at `joint`: the one that ends there, and the one that starts there.
+  let into = edges[0]!;
+  let out = edges[0]!;
   let hit = false;
   const cut = (p: Point) => {
     chargeSteps(1);
-    if (!joint || Math.hypot(p.x - joint.x, p.y - joint.y) > ON_MM) hit = true;
+    if (!joint || (Math.hypot(p.x - joint.x, p.y - joint.y) > ON_MM && !sameContact(into, out, p))) hit = true;
   };
   for (let k = 0; k < n; k++) {
     const first = order ? order[k]!.i : k;
@@ -1430,6 +1491,7 @@ function curvedSelfIntersects(edges: EdgeLoop): boolean {
       // curveCrossings only records interior cuts, not endpoint-to-endpoint hits.
       if (a.x === b.x && a.y === b.y) return true;
       joint = j === i + 1 ? b : i === 0 && j === n - 1 ? a : undefined;
+      [into, out] = j === i + 1 ? [edges[i]!, edges[j]!] : [edges[j]!, edges[i]!];
       curveCrossings(curves[i]!, curves[j]!, cut, cut, ON_MM, true);
       if (hit) return true;
     }

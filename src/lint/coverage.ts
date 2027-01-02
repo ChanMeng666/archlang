@@ -201,7 +201,8 @@ export type LintSkipReason =
   /** The storey's roof pairs still to compare when the step meter ran out. */
   | "roof-conflict-budget"
   /** A curved wall crosses the space in front of a sink, basin or WC, so which side of it a fixed piece
-   *  or an appliance near that front stands on is not measured (`W_FURN_CLEARANCE`, RM9.438): it is not judged. */
+   *  or an appliance near that front stands on is not measured (`W_FURN_CLEARANCE`, RM9.438): it is not judged. Under a ruleset's own
+   *  deeper figure, so it is for any fixture and a free-standing piece (RM9.955). */
   | "curved-front-wall"
   /** A plugin draws a `column` with no `size`, so there is no rectangle to measure a fixture's front, a
    *  declared `clear` zone (RM9.377), a WC's side, a door's swing or a walk to (RM9.469). */
@@ -475,7 +476,7 @@ export function foldCoverage(
       const whole = n.reason === "plan-budget" || n.reason === "arrival-budget" || wallEnd;
       const asked = n.reason === "caller-skipped";
       const key = n.room
-        ? `${n.reason}|room|${n.level ?? ""}`
+        ? `${n.reason}|room|${n.level ?? ""}|${whole ? codesOf(n).join(" ") : ""}`
         : `${n.reason}|plan|${whole ? [n.rule, ...(n.inRun ? ["in-run"] : []), ...(n.codes ?? [])].join(" ") : (n.cap ?? "")}`;
       let g = groups.get(key);
       if (!g) {

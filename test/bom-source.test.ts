@@ -166,8 +166,10 @@ describe("compile(), describe() and lint() read past a leading byte-order mark",
   it("a fix spliced by span keeps the mark at offset 0 and writes the plain source's fix after it", () => {
     const plain = read("test/fixtures/zones-wings.arch");
     const fixes = (src: string) => compile(src, { noCache: true }).diagnostics.flatMap((d) => d.fixes ?? []);
-    const fromPlain = applyFixes(plain, fixes(plain));
-    const fromMarked = applyFixes(BOM + plain, fixes(BOM + plain));
+    // Its doors name no wall, so their edits wait for review (RM9.915).
+    const unsafe = { maxApplicability: "maybe-incorrect" } as const;
+    const fromPlain = applyFixes(plain, fixes(plain), unsafe);
+    const fromMarked = applyFixes(BOM + plain, fixes(BOM + plain), unsafe);
     expect(fromPlain.applied.length).toBeGreaterThan(0);
     expect(fromMarked.applied.length).toBe(fromPlain.applied.length);
     expect(fromMarked.output).toBe(BOM + fromPlain.output);

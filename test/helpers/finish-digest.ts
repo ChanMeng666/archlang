@@ -14,15 +14,23 @@ import { sha256 } from "./digest.js";
 import { finish } from "../../src/index.js";
 import type { World } from "../../src/world.js";
 
-/** The words every partly-furnished note carries, and no other note does. */
-export const PARTLY = "holds furniture but not every piece its use requires";
+/**
+ * What a partly-furnished note says the room lacks, or null for any other note: the pieces `finish` requires,
+ * then `lint: ` and the ones only `W_ROOM_MISSING_DEFINING` warns of (RM9.933). Either half can be alone.
+ */
+export function partlyLacks(reason: string): string | null {
+  const own = /holds furniture but not every piece its use requires — (.*?) missing/.exec(reason);
+  const linted = /`lint` also warns \(`W_ROOM_MISSING_DEFINING`\) — (.*?) missing/.exec(reason);
+  const parts = [...(own ? [own[1]!] : []), ...(linted ? [`lint: ${linted[1]!}`] : [])];
+  return parts.length > 0 ? parts.join(" + ") : null;
+}
 
 export function finishDigest(src: string, world: World): string {
   const runs = [finish(src, { world, only: "furnish" }), finish(src, { world })].map((r) => ({
     source: r.source,
     changed: r.changed,
     changes: r.changes,
-    unresolved: r.unresolved.filter((u) => !u.reason.includes(PARTLY) && u.scope === undefined),
+    unresolved: r.unresolved.filter((u) => partlyLacks(u.reason) === null && u.scope === undefined),
   }));
   return sha256(JSON.stringify(runs));
 }

@@ -17,6 +17,7 @@ import {
   type Axis,
   BOX_SLACK_MM,
   clearStrips,
+  clippedFootprintBounds,
   type DeclaredObstacle,
   type DeclaredWorld,
   familyOf,
@@ -124,7 +125,17 @@ export function measureCorner(
   };
   for (const [i, piece] of furniture.entries()) {
     if (piece === self) continue;
-    const ways = boxWays(c, { ...piece.at, ...piece.size });
+    let ways = boxWays(c, { ...piece.at, ...piece.size });
+    const { poly } = piece;
+    if (ways && poly) {
+      if (!pairs.take(24 * poly.length)) return null;
+      const near = (s: Strip): number => spanOn(s, { ...piece.at, ...piece.size })[0];
+      const read = (s: Strip): number | null => {
+        const part = clippedFootprintBounds(poly, stripRect(s));
+        return part && spanOn(s, part)[0];
+      };
+      ways = shapeWays(c, near, read);
+    }
     if (!ways || !allow?.has(familyOf(piece.category))) take(ways, { kind: "furniture", piece });
     else passed?.set(i, 0);
   }

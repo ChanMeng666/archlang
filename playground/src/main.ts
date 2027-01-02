@@ -2045,6 +2045,7 @@ async function start({ sharedSrc, savedSrc, built }: Choice): Promise<void> {
     async onOpeningReady(seq, source) {
       if (inFlight?.seq === seq) await inFlight.done;
       if (seq !== renderSeq || source !== currentSource()) return;
+      onScreen = undefined; // drawn without the reader: the same request again is no repeat
       await render(source);
     },
     onSiteReady: siteReady,
