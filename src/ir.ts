@@ -1676,11 +1676,11 @@ function resolveBody(
   /** The reports of the group resolving now whose fix or hint waits for its openings (RM9.564,
    *  `ResolveCtx.diagWithOpenings`): answered, and emptied, after the group's passes. */
   type OpeningAnswer = Parameters<NonNullable<ResolveCtx["diagWithOpenings"]>>[1];
-  let openingFixes: {
-    d: Diagnostic;
-    answer: (...args: [...Parameters<OpeningAnswer>, ...Move]) => ReturnType<OpeningAnswer>;
-    search: Move[0];
-  }[] = [];
+  let openingFixes: [
+    Diagnostic,
+    (...args: [...Parameters<OpeningAnswer>, ...Move]) => ReturnType<OpeningAnswer>,
+    Move[0],
+  ][] = [];
   /** How many of this storey's elements each statement draws: built when a fix first asks. */
   let drawnBy: Map<Entry["node"], number> | undefined;
   const ctx: ResolveCtx & PositionAdvice = {
@@ -1730,11 +1730,7 @@ function resolveBody(
     diagWithOpenings: (d, answer) => {
       // A plugin's own context has the declared members alone, and may leave out the one asked here: the search is
       // handed to the answer and never read off the context.
-      openingFixes.push({
-        d: pushDiag(d),
-        answer,
-        search: extras.attachPosFix && (ctx.sharedStatement!() ? false : extras.attachPosFix),
-      });
+      openingFixes.push([pushDiag(d), answer, extras.attachPosFix && !ctx.sharedStatement!() && extras.attachPosFix]);
     },
     diagAfterHosting: (d, answer) => {
       const out = pushDiag(d);
@@ -2235,7 +2231,7 @@ function resolveBody(
       if (openingFixes.length === 0 || !tryChargeAdvice(entries.length)) return;
       const standing = descendantOpenings(grp, groups, placed, registry);
       for (const { resolved: r } of grp.entries) if (r) pushAll(standing, openingsOf(r, registry));
-      for (const { d, answer, search } of openingFixes) {
+      for (const [d, answer, search] of openingFixes) {
         const got = answer(standing, grp.frame !== undefined, search, grp.entries);
         if (!got) continue;
         if (got.hints) d.hints = got.hints;
