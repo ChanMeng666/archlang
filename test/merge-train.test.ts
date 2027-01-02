@@ -16,7 +16,7 @@ import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 // @ts-expect-error — a zero-dep .mjs script with no type declarations.
 import * as train from "../scripts/merge-train.mjs";
-import { commit, configure, git, gitTemplate, makePair } from "./helpers/git-template.js";
+import { commit, configure, git, gitTemplate, makePair, readRef, writeRef } from "./helpers/git-template.js";
 import { mkTmp } from "./helpers/tmp.js";
 import { settleWorkerRpc, yieldToEventLoop } from "./helpers/event-loop.js";
 
@@ -972,7 +972,7 @@ function at(root: string, prs: Record<number, Pr>) {
   const pr = (number: number, branch: string, files: Files) => {
     git(work, "checkout", "-q", "-b", branch, "origin/main");
     commit(work, files, `pr ${number}`);
-    const head = git(work, "rev-parse", "HEAD");
+    const head = readRef(work, `refs/heads/${branch}`);
     git(work, "push", "-q", "origin", `${branch}:${branch}`, `${branch}:refs/pull/${number}/head`);
     prs[number] = {
       number,
@@ -1023,6 +1023,14 @@ const GH_SHAPES: RegExp[] = [
   /^pr close \d+ --comment .+$/,
 ];
 
+/** `[tree, ...parents]` of a commit, which its SHA fixes: read once in this file. */
+const commits = new Map<string, string[]>();
+function commitOf(repo: string, sha: string) {
+  const known = commits.get(sha) ?? git(repo, "log", "-1", "--format=%T %P", sha).split(" ");
+  commits.set(sha, known);
+  return known;
+}
+
 /** A fake `gh` over the PR table: every call recorded, the merge and `main`'s push runs scripted. */
 function fakeGh(
   r: ReturnType<typeof setup>,
@@ -1063,7 +1071,7 @@ function fakeGh(
         return ok({ total_count: 1, check_runs: [{ name: "Node 22", status: "completed", conclusion: "success" }] });
       const commit = /git\/commits\/([0-9a-f]{40})$/.exec(path)?.[1];
       if (commit) {
-        const [tree, ...parents] = r.git(r.origin, "log", "-1", "--format=%T %P", commit).split(" ");
+        const [tree, ...parents] = commitOf(r.origin, commit);
         return ok({
           sha: commit,
           tree: { sha: tree },
@@ -1083,7 +1091,7 @@ function fakeGh(
         state: "OPEN",
         baseRefName: "main",
         headRefName: head,
-        headRefOid: r.git(r.origin, "rev-parse", `refs/heads/${head}`),
+        headRefOid: readRef(r.origin, `refs/heads/${head}`),
         isCrossRepository: false,
         mergeStateStatus: "CLEAN",
         comments: [],
@@ -1555,6 +1563,8 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     more?: Record<number, Files>;
     flags?: string[];
     mainRuns?: unknown[];
+    /** Start from a copy of one finished first job: `built()` gives its result. Only for the default fixture. */
+    handed?: boolean;
   };
   const copyJobs = gitTemplate(
     (root, base: TwoJobs["base"], more: TwoJobs["more"]) => {
@@ -1576,8 +1586,33 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     "second",
   );
 
+  type Ran = { code: number; out: string; err: string };
+  const copyHanded = gitTemplate(
+    (root) => {
+      const r = at(root, copyJobs(root, undefined, undefined));
+      return { prs: r.prs, first: jobsOn(r, {}).built() };
+    },
+    "work",
+    "second",
+  );
+
   function twoJobs(over: TwoJobs = {}) {
-    const r = setup((root) => copyJobs(root, over.base, over.more));
+    if (!over.handed)
+      return jobsOn(
+        setup((root) => copyJobs(root, over.base, over.more)),
+        over,
+      );
+    let first: Ran | undefined;
+    const r = setup((root) => {
+      const copy = copyHanded(root);
+      first = copy.first;
+      return copy.prs;
+    });
+    const j = jobsOn(r, over);
+    return { ...j, built: () => first as Ran };
+  }
+
+  function jobsOn(r: ReturnType<typeof setup>, over: TwoJobs) {
     const argv = [...Object.keys(r.prs), ...(over.flags ?? [])];
     if (over.labels) (r.prs[2] as Pr).labels = over.labels;
     const second = join(r.root, "second");
@@ -1586,7 +1621,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     const fake = fakeGh(r, over.mainRuns ? { mainRuns: over.mainRuns } : {});
     const clean = { ran: 3, failures: [], unloaded: [] };
     const b64 = (t: string) => Buffer.from(t).toString("base64");
-    const run = (cwd: string, argv: string[], extra: Record<string, unknown> = {}) => {
+    const run = (cwd: string, argv: string[], extra: Record<string, unknown> = {}): Ran => {
       const out: string[] = [];
       const err: string[] = [];
       const code = main(argv, {
@@ -1613,7 +1648,13 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
       });
     const check = () => run(second, [...argv, "--from", dir, "--ready", ready]);
     const open = () => run(second, ["--open", ready]);
-    const trains = () => r.git(r.origin, "for-each-ref", "--format=%(objectname)", "refs/heads/train");
+    const trains = () => {
+      // No train has been pushed while the directory of its refs is absent; else git lists them.
+      const store = join(r.origin, ".git");
+      const loose = !existsSync(join(store, "packed-refs")) && !existsSync(join(store, "reftable"));
+      if (loose && !existsSync(join(store, "refs", "heads", "train"))) return "";
+      return r.git(r.origin, "for-each-ref", "--format=%(objectname)", "refs/heads/train");
+    };
     return { r, second, dir, ready, fake, run, built, check, open, trains, b64, clean };
   }
   const linux = process.platform !== "win32";
@@ -1777,7 +1818,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
   it.runIf(linux)(
     "two jobs: a PR that cannot be created leaves its body in the log and says to delete the branch",
     () => {
-      const j = twoJobs();
+      const j = twoJobs({ handed: true });
       expect(j.built().code).toBe(0);
       expect(j.check().code).toBe(0);
       const gh = (args: string[]) =>
@@ -1823,7 +1864,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     ];
     for (const [what, change, why] of cases) {
       await yieldToEventLoop();
-      const j = twoJobs();
+      const j = twoJobs({ handed: true });
       expect(j.built().code, what).toBe(0);
       change(j);
       const res = j.check();
@@ -1868,7 +1909,7 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
   });
 
   it.runIf(linux)("a damaged bundle is a refusal, whether its header or its pack was lost", () => {
-    const j = twoJobs();
+    const j = twoJobs({ handed: true });
     expect(j.built().code).toBe(0);
     const file = join(j.dir, "train.bundle");
     const bytes = readFileSync(file);
@@ -1884,43 +1925,39 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
 
   it.runIf(linux)("two jobs: the second refuses everything else a hand-over could carry", async () => {
     await settleWorkerRpc();
-    const j = twoJobs();
+    const j = twoJobs({ handed: true });
     expect(j.built().code).toBe(0);
     const { r, dir } = j;
     const good = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8"));
     // The first job's machine, as a member's code that broke out of the container would find it.
     const evil = join(r.root, "evil");
-    r.git(r.root, "clone", "-q", "-c", "core.autocrlf=false", r.origin, evil);
+    r.git(r.root, "clone", "-q", "--template=", "-c", "core.autocrlf=false", r.origin, evil);
+    configure(evil, "merge-train");
     r.git(evil, "fetch", "-q", "origin", "refs/pull/1/head", "refs/pull/2/head");
-    r.git(evil, "config", "user.email", "merge-train@example.invalid");
-    r.git(evil, "config", "user.name", "merge-train");
     r.git(evil, "fetch", "-q", join(dir, "train.bundle"), `refs/heads/${BRANCH}`);
     const merges = r.git(evil, "rev-parse", "FETCH_HEAD~1");
     const pins = [good.base, r.prs[1]?.headRefOid, r.prs[2]?.headRefOid] as string[];
+    const bundles = new Map<string, Buffer>();
     const hand = (manifest: unknown, bundle?: string[]) => {
       rmSync(dir, { recursive: true, force: true });
       mkdirSync(dir);
       writeFileSync(join(dir, "manifest.json"), typeof manifest === "string" ? manifest : JSON.stringify(manifest));
-      r.git(
-        evil,
-        "bundle",
-        "create",
-        "-q",
-        join(dir, "train.bundle"),
-        ...(bundle ?? [`refs/heads/${BRANCH}`]),
-        "--not",
-        ...pins,
-      );
+      // The same refs at the same commits make the same bundle: git writes each once.
+      const file = join(dir, "train.bundle");
+      const key = JSON.stringify([bundle, readRef(evil, `refs/heads/${BRANCH}`)]);
+      const made = bundles.get(key);
+      if (made) return writeFileSync(file, made);
+      r.git(evil, "bundle", "create", "-q", file, ...(bundle ?? [`refs/heads/${BRANCH}`]), "--not", ...pins);
+      bundles.set(key, readFileSync(file));
     };
     /** Commit on `parent` what `change` does to its tree, and hand it over as the train. */
     const forged = (parent: string, change: () => void, extra: string[] = []) => {
-      r.git(evil, "checkout", "-q", "-f", "--detach", parent);
+      // On the train's branch, so that the commit moves it.
+      r.git(evil, "checkout", "-q", "-f", "-B", BRANCH, parent);
       change();
       r.git(evil, "add", "-A", "-f");
       r.git(evil, "commit", "-q", "--allow-empty", "-m", "chore(train): regenerate the generated artifacts", ...extra);
-      const head = r.git(evil, "rev-parse", "HEAD");
-      r.git(evil, "update-ref", `refs/heads/${BRANCH}`, head);
-      hand({ ...good, head });
+      hand({ ...good, head: readRef(evil, `refs/heads/${BRANCH}`) });
     };
     const write = (p: string, t: string) => {
       mkdirSync(dirname(join(evil, p)), { recursive: true });
@@ -1979,8 +2016,8 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     await refused("a merge with an extra change", under);
 
     // The bundle and the manifest themselves.
-    r.git(evil, "update-ref", `refs/heads/${BRANCH}`, good.head);
-    r.git(evil, "update-ref", "refs/heads/extra", good.head);
+    writeRef(evil, `refs/heads/${BRANCH}`, good.head);
+    writeRef(evil, "refs/heads/extra", good.head);
     hand(good, [`refs/heads/${BRANCH}`, "refs/heads/extra"]);
     await refused("a second ref", /exactly the train's branch/);
     hand({ ...good, head: merges });
@@ -2222,10 +2259,36 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
     };
     return { r, go, err, sleeps, out };
   };
+  /** One build of a train, for the tests that start after it: the PR table, its exit code and its log. */
+  const trainTemplate = (copy: typeof copyFlaky, members: string[]) =>
+    gitTemplate((root) => {
+      const r = at(root, copy(root));
+      const err: string[] = [];
+      const code = main(members, {
+        cwd: r.work,
+        out: () => {},
+        err: (l: string) => err.push(l),
+        gh: fakeGh(r).gh,
+        now: NOW,
+        runGen: () => true,
+      });
+      return { prs: r.prs, code, err };
+    }, "work");
+  const copyBuilt = trainTemplate(copyFlaky, ["1"]);
+  const copyBuiltThree = trainTemplate(copyWithdrawals, ["1", "2", "3"]);
+  /** {@link flakyTrain} on a copy of a built train. */
+  const startBuilt = (copy: typeof copyBuilt) => {
+    let build: ReturnType<typeof copyBuilt> | undefined;
+    const f = flakyTrain((root) => {
+      build = copy(root);
+      return build.prs;
+    });
+    expect(build?.code, build?.err.join("\n")).toBe(0);
+    return f;
+  };
   /** {@link flakyTrain} with the train #99 built and its head approved. */
   const builtTrain = async () => {
-    const f = flakyTrain();
-    expect(f.go(["1"], fakeGh(f.r)), f.err.join("\n")).toBe(0);
+    const f = startBuilt(copyBuilt);
     (f.r.prs[99] as Pr).comments = [owner(`reviewed ${f.r.prs[99]?.headRefOid}`)];
     await yieldToEventLoop();
     return f;
@@ -2431,10 +2494,9 @@ describe("the train on a throwaway repository", { timeout: 90_000 }, () => {
   it.each(["unreadable", "typo", "train", "two pins", "edited"] as const)(
     "carries withdrawals through abandon and rebuild (%s)",
     async (kind) => {
-      const { r, go, err } = flakyTrain(copyWithdrawals);
-      const fake = fakeGh(r);
       const members = ["1", "2", "3"];
-      expect(go(members, fake), err.join("\n")).toBe(0);
+      const { r, go, err } = startBuilt(copyBuiltThree); // builds these members, and expects exit 0
+      const fake = fakeGh(r);
       await yieldToEventLoop();
       const first = r.prs[1]!.headRefOid;
       const second = r.prs[2]!.headRefOid;
