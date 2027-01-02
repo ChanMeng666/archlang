@@ -748,6 +748,22 @@ describe("the sill and the board on a thin curved wall (card RM9.1011)", () => {
     expect(reach(m, "L1/window:x:board").slice(0, 2)).toEqual([3030, 3045]);
   });
 
+  it("keeps both in front of a wide window on a wider arc, whose chord runs through them", () => {
+    // The outer window's half angle is 1665 / 3400 = 0.49 rad: its chord is 3400 x cos 0.49 = 3000 from the centre.
+    const m = mesh(
+      plan(
+        `grid 0 ${body(
+          "60",
+          `wall id=o exterior thickness 60 { (6400,3000) arc (-400,3000) radius 3400 }
+        window id=y on o at 50% width 3330`,
+        )}`,
+      ),
+    );
+    expect(rows(m, "x").filter(([rule]) => /omitted/.test(rule as string))).toEqual([]);
+    expect(reach(m, "L1/window:x:sill").slice(0, 2)).toEqual([3030, 3042]);
+    expect(reach(m, "L1/window:x:board").slice(0, 2)).toEqual([2955, 2970]);
+  });
+
   it("is left out, and says so, where a neighbour's doorway or the work allowance stops it", () => {
     // Under the curved window's inner face, a straight wall's door whose doorway the board would stand in.
     const near = body("60", "wall id=n partition thickness 60 { (2000,90) (4000,90) } door id=d on n at 50% width 800");

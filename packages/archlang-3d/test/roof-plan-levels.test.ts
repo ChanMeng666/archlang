@@ -153,6 +153,56 @@ describe("the high side of a mono-pitch roof written `wall` (card RM9.1007)", ()
       expect(levels(src)).toEqual(["+3.000", "+3.811"]);
     },
   );
+  // One straight high side, 7000 long and 3000 up the slope from the eave, a point every so often along it, turned and
+  // mirrored: 3000 + 3000 x tan 30 = 4732.1, once.
+  const TURNS: ReadonlyArray<readonly [string, (x: number, y: number) => readonly [number, number]]> = [
+    ["as written", (x, y) => [x, y]],
+    ["turned 90", (x, y) => [-y, x]],
+    ["turned 180", (x, y) => [-x, -y]],
+    ["mirrored", (x, y) => [-x, y]],
+    ["mirrored and turned 90", (x, y) => [y, x]],
+    ["turned by 3-4-5", (x, y) => [0.8 * x - 0.6 * y, 0.6 * x + 0.8 * y]],
+  ];
+  const PARTS: ReadonlyArray<readonly [string, readonly number[]]> = [
+    ["wall verge", [2000]],
+    ["verge wall", [2000]],
+    ["verge verge", [2000]],
+    ["wall verge wall verge", [1000, 2500, 5000]],
+  ];
+  /** The ring from corner `from` on, so that the high side can run over its end, with the side's points at `cuts`. */
+  const split = (words: string, cuts: readonly number[], turn: (typeof TURNS)[number][1], from = 0) => {
+    const ring = [[-500, -500], ...cuts.map((x) => [x, -500]), [6500, -500], [6500, 2500], [-500, 2500]];
+    const edges = [...words.split(" "), "verge", "eave", "verge"];
+    const round = <T>(list: readonly T[]): T[] => [...list.slice(from), ...list.slice(0, from)];
+    const points = round(ring).map(([x, y]) => `(${turn(x as number, y as number).join(",")})`);
+    const box = [
+      [0, 0],
+      [6000, 0],
+      [6000, 2000],
+      [0, 2000],
+    ];
+    const shell = box.map(([x, y]) => `(${turn(x as number, y as number).join(",")})`);
+    return `plan "Parts" {
+  units mm
+  grid 0
+  wall id=s exterior thickness 200 { ${shell.join(" ")} close }
+  roof polygon ${points.join(" ")} edges ${round(edges).join(" ")} pitch 30 eaves 3000
+}`;
+  };
+  it.each(PARTS.flatMap(([words, cuts]) => TURNS.map(([name, turn]) => [words, name, cuts, turn] as const)))(
+    "one high side in parts, %s, %s: one level",
+    (words, _, cuts, turn) => {
+      for (let from = 0; from < cuts.length + 1; from++)
+        expect(levels(split(words, cuts, turn, from)), `from ${from}`).toEqual(["+3.000", "+4.732"]);
+    },
+  );
+  it("the level stands on the longest part", () => {
+    const at = (words: string, cuts: readonly number[]) =>
+      texts(split(words, cuts, (x, y) => [x, y])).find((t) => t.text === "+4.732")?.x as number;
+    // The long part is right of the cut at 2000 and left of the one at 4000.
+    expect(at("wall verge", [2000])).toBeGreaterThan(at("wall verge", [4000]));
+    expect(at("verge wall", [2000])).toBeGreaterThan(at("verge wall", [4000]));
+  });
   /** A lean-to whose high side stands `y` down the sheet, against a house whose near face is at 3900. */
   const lean = (y: number, high: number) => `plan "House" {
   units mm

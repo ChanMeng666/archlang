@@ -386,8 +386,10 @@ function fixedObstacles(
 }
 
 /**
- * Each opening's doorway as a curved sill or board meets it: along the arc where its host is curved. The `doorway` of
- * `fixedObstacles` lies along the chord between the jambs, which a wide opening on an arc stands far off.
+ * Each opening's doorway as a curved sill or board meets it: on a curved host the band of its arc between the jambs'
+ * points on the centreline, its ends radial. A door or a cased opening there has parallel jambs, which leave the
+ * band's ends by a little at the two faces and meet them on the centreline. The `doorway` of `fixedObstacles` lies
+ * along the chord between the jambs, which a wide opening on an arc stands far off.
  */
 function curvedDoorways(level: Level, down: (opening: string) => number, paid: SlabCuts): Obstacles {
   const site = new Obstacles(down, paid);
