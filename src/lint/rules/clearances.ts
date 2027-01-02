@@ -11,7 +11,6 @@
  */
 
 import { an } from "../../article.js";
-import { canonicalFixture } from "../../elements/fixture-families.js";
 import { backEdgeOfDeg } from "../../algebra/d4.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { takeOutline } from "../outline-steps.js";
@@ -40,6 +39,7 @@ import {
   isFloorLength,
   isLowUnit,
   isShort,
+  isSquatWc,
   isWc,
   lowUnitCover,
   labelSaysAccessible,
@@ -57,7 +57,8 @@ import {
   type WindowCover,
   windowCover,
 } from "../clearance-measure.js";
-import { isVerifying } from "../defining.js";
+import { isVerifying, pasteSet, withClearances } from "../defining.js";
+import { FURNISH_TABLE } from "../../furnish-table.js";
 import { judgesAsDwelling, type LintContext, type LintRule } from "../context.js";
 import { type HobLandingSide, hobLandings, isLandingCounter } from "../hob-landing.js";
 import {
@@ -90,9 +91,6 @@ function subject(f: RFurniture, name: string, ctx: LintContext): string {
 
 /** A WC named as a person would: its label, else "WC" (or "toilet", the word the plan used). */
 const wcName = (f: RFurniture): string => echoLabel(f) ?? (f.category === "toilet" ? "toilet" : "WC");
-
-/** Is this piece a squat WC (`squat_wc`, `squat_toilet`)? */
-const isSquatPan = (f: RFurniture): boolean => canonicalFixture(f.category) === "squat_wc";
 
 /** What stands beside a WC, in prose (no id) and in a hint (with one). */
 function obstaclePhrase(o: DeclaredObstacle, ctx: LintContext): { prose: string; hint: string } {
@@ -135,7 +133,7 @@ export const wcSideClearance: LintRule = {
     const need = ctx.rules.wcSideClearanceMm;
     if (need === null) return [];
     chargeSteps(ctx.furniture.length);
-    if (ctx.furniture.some(isSquatPan)) ctx.skip("squat-pan");
+    if (ctx.furniture.some((f) => isSquatWc(f.category))) ctx.skip("squat-pan");
     const wcs = ctx.furniture.filter((f) => !f.poly && isWc(f.category) && wcHalf(rectOf(f), f.rotate) < need);
     if (wcs.length === 0) return [];
     elementSite(wcs[0]!);
@@ -290,7 +288,7 @@ export const accessibleWcSideWall: LintRule = {
  * A room labelled accessible ({@link labelSaysAccessible}) whose only WC is a squat pan: a person who
  * uses a wheelchair moves across onto a seat, and a squat pan has none. Reads which pieces the room
  * holds, never a distance. One warning per room, on its first squat pan; hint only, no fix (a seated WC
- * needs a place of its own).
+ * needs a place of its own, {@link seatHint}).
  */
 export const accessibleWcNoSeat: LintRule = {
   name: "accessible-wc-no-seat",
@@ -302,7 +300,7 @@ export const accessibleWcNoSeat: LintRule = {
   check(ctx: LintContext): Diagnostic[] {
     const pans = new Map<RRoom, RFurniture>();
     for (const f of ctx.furniture) {
-      if (!isSquatPan(f)) continue;
+      if (!isSquatWc(f.category)) continue;
       chargeSteps(ctx.rooms.length);
       const room = roomOf(f, ctx);
       if (room && labelSaysAccessible(room.label) && !pans.has(room)) pans.set(room, f);
@@ -314,15 +312,42 @@ export const accessibleWcNoSeat: LintRule = {
       const room = roomOf(f, ctx);
       if (room) pans.delete(room);
     }
-    return [...pans].map(([room, f]) => ({
+    if (pans.size > MAX_SEAT_HINTS) ctx.skip("hint-budget");
+    return [...pans].map(([room, f], i) => ({
       severity: "warning",
       code: "W_ACCESSIBLE_WC_NO_SEAT",
       ...ctx.at(f),
       message: `${echoLabel(room)} is labelled accessible but holds only a squat WC, which has no seat to transfer onto.`,
-      hints: [`Add a seated \`wc\` to "${room.id}", or write \`wc\` in place of \`${f.category}\` for "${f.id}".`],
+      hints: [i < MAX_SEAT_HINTS ? seatHint(ctx, room, f) : SEAT_UNTRIED],
     }));
   },
 };
+
+/** The rooms of a storey {@link seatHint} looks for a place in: each look reads the storey's walls and pieces. */
+const MAX_SEAT_HINTS = 16;
+const SEAT_UNTRIED =
+  "Add a seated `wc` to the room, or put one in place of the squat WC. This lint run has looked for a place in as many rooms as it may, so none is quoted. Its footprint is not the squat WC's: decide its size and position anew.";
+
+/**
+ * A statement that stands a seated WC in `room`, checked as `W_ROOM_NO_FIXTURE`'s are ({@link pasteSet}): beside the
+ * squat pan `f`, else in its place. The pan is offered for removal only when its statement draws it alone and nothing
+ * faces it. Where neither is quoted the hint says what is left to decide. At most two sets are tried for a room, out of
+ * the run's allowance for quoted placements.
+ */
+function seatHint(ctx: LintContext, room: RRoom, f: RFurniture): string {
+  const item = FURNISH_TABLE.wc!.find((i) => i.category === "wc")!;
+  const quoted = (c: LintContext) => withClearances(c, room, [item], pasteSet(c, room, [item]));
+  const beside = quoted(ctx);
+  if ("stmts" in beside) return `Add a seated WC (nothing to import), e.g. \`${beside.stmts[0]}\`.`;
+  chargeSteps(ctx.furniture.length);
+  const tied = ctx.furniture.some((g) => g !== f && (g._facing === f.id || g.span?.start === f.span?.start));
+  const instead = tied ? beside : quoted({ ...ctx, furniture: ctx.furniture.filter((g) => g !== f) });
+  if ("stmts" in instead) return `Remove "${f.id}" and add a seated WC in its stead, e.g. \`${instead.stmts[0]}\`.`;
+  const size = beside.footprint
+    ? ` (${mm(beside.footprint.along)} mm along its wall, ${mm(beside.footprint.depth)} deep)`
+    : "";
+  return `No place for a seated \`wc\`${size} passed the checks in "${room.id}", so none is quoted: decide its size and position anew, or make room first. Its footprint is not the squat WC's, so the word alone is not enough to change.`;
+}
 
 /**
  * The remedy for a short WC side, measured rather than guessed. Sliding the pan along its back

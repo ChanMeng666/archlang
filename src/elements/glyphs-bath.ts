@@ -314,7 +314,7 @@ export function drawSquatWc(r: Rect, g: GlyphCtx): SceneNode[] {
 
   const half = Math.min(r.w * 0.21, r.h * 0.2);
   g.path(squatPan(cx, half, r.y + r.h * 0.14, r.y + r.h * 0.76), g.basin);
-  g.path(squatPan(cx, half * 0.76, r.y + r.h * 0.19, r.y + r.h * 0.74), g.basin, "extraThin");
+  g.path(squatPan(cx, half * 0.6, r.y + r.h * 0.19, r.y + r.h * 0.74), g.basin, "extraThin");
   const waste = pointAt(cx, r.y + r.h * 0.28);
   const radius = half * 0.28;
   g.ring(waste, radius, "extraThin");
