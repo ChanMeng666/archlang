@@ -286,8 +286,6 @@ export function checkPlacing(tree: FileTree, parts: GlbParts): string[] {
   for (const n of tree.nodes) if (fixed(n)) places.set(place(n), (places.get(place(n)) ?? 0) + 1);
   const most = Math.max(0, ...[...places.values()]);
   const home = [...places].find(([, c]) => c === most)?.[0];
-  let hosted: string | undefined;
-  let walls = 0;
   for (const n of tree.nodes) {
     const name = `node "${said(n.key)}"`;
     if (!n.direct) bad.push(`${name} is not directly under its storey`);
@@ -298,12 +296,18 @@ export function checkPlacing(tree: FileTree, parts: GlbParts): string[] {
     const b = n.mesh === undefined ? undefined : bare.get(n.mesh);
     if (b)
       bad.push(b.all === 0 ? `${name} has an empty mesh` : `${name}: ${b.bare} of ${b.all} parts have no material`);
-    if (n.extras.kind === "wall") walls++;
-    if (typeof n.extras.host === "string") hosted ??= n.key;
   }
-  // One wall can be cut away whole by its opening, every wall of a building cannot.
-  if (walls === 0 && hosted !== undefined) bad.push(`node "${said(hosted)}" stands in a wall and the file has no wall`);
   return bad;
+}
+
+/**
+ * For a file with no plan beside it: an opening and no wall at all. One wall can be cut away whole by its opening,
+ * so a single absent host is no fault the file shows.
+ */
+function wallsGone(nodes: FileTree["nodes"]): string[] {
+  const hosted = nodes.find((n) => typeof n.extras.host === "string");
+  if (!hosted || nodes.some((n) => n.extras.kind === "wall")) return [];
+  return [`node "${said(hosted.key)}" stands in a wall and the file has no wall`];
 }
 
 const levelIs = (level: unknown, group: string): boolean =>
@@ -331,7 +335,7 @@ export function checkSolids(tree: FileTree, parts: GlbParts): CheckResult {
 function checkNodes(tree: FileTree, parts: GlbParts, json: string, mesh?: Mesh3D): CheckResult {
   const groups = tree.groups.map((g) => g.name);
   const naming = checkNaming(tree.nodes, groups, mesh);
-  const more = [...checkPlacing(tree, parts), ...glbLeaks(json, mesh?.name)];
+  const more = [...checkPlacing(tree, parts), ...(mesh ? [] : wallsGone(tree.nodes)), ...glbLeaks(json, mesh?.name)];
   return { ...naming, ok: naming.ok && more.length === 0, failures: [...naming.failures, ...capped(more)] };
 }
 
