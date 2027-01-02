@@ -154,6 +154,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/cli-refactor-room.test.ts` — AF16: fix --refactor relative-room, its exact placement delta and refusal paths. Imports `src/cli/refactor-room.ts`, `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/digest.ts`.
 - `test/cli-reference-groups.test.ts` — the CLI reference's stage table — every command once, each link at its own heading; a forgotten command stops the generator. Imports `src/manifest.ts`.
 - `test/cli-reroll-complete.test.ts` — arch reroll — `complete` reports whether the work budget let the search finish (card RM9.157). Imports `src/index.ts`, `test/helpers/cli.ts`, `test/helpers/tmp.ts`.
+- `test/cli-rewrite-guards.test.ts` — Hard keeps, sheet fit and the bytes written by fix and transform. Imports `test/helpers/cli.ts`, `test/helpers/tmp.ts`.
 - `test/cli-source-lines.test.ts` — Source writes keep CR, CRLF, LF and local mixed endings, including beside line comments. Imports `src/index.ts`, `src/lexer.ts`, `test/helpers/cli.ts`, `test/helpers/digest.ts`, `test/helpers/tmp.ts`.
 - `test/cli-storey-names.test.ts` — The two small CLI items of issue #405: `{level}` in `-o` and `--flag=value`. Imports `src/cli/io.ts`, `src/manifest.ts`, `test/helpers/cli.ts`.
 - `test/cli-structured.test.ts` — arch ast; arch compile --from-json; arch validate --graph; arch complete. Imports `test/helpers/cli.ts`, `test/helpers/tmp.ts`.

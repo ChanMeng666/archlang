@@ -52,7 +52,7 @@ export function publishFixes(
   }
   reconcileArcFixes(diagnostics);
   if (resolved && trial) proveSpelling(source, plan, diagnostics, registry, world, trial, evaluationSteps(resolved));
-  protectFixes(source, plan, diagnostics);
+  protectFixes(source, plan, diagnostics, undefined, resolved?.ir.sheet?.drawingFits);
 }
 
 const isCapped = (d: Diagnostic): boolean => d.code === "E_DIAGNOSTIC_LIMIT";
@@ -163,6 +163,10 @@ function separate(text: string, edit: FixEdit): FixEdit {
   return value === edit.newText ? edit : { ...edit, newText: value };
 }
 
+/** Only edits offered for a drawing that fits need a sheet check. Retain the
+ * already-read module texts, never a live reader, for a pure replay by applyFixes. */
+export const fittedSheetOf = new WeakMap<FixSuggestion, World>();
+
 /** Use each alternative's own module offsets. Never change a memoised
  * diagnostic or drop the other suggestions when a replacement erases a comment. */
 export function protectFixes(
@@ -170,8 +174,10 @@ export function protectFixes(
   plan: PlanNode | undefined,
   diagnostics: Diagnostic[],
   carry?: (from: Diagnostic, to: Diagnostic) => Diagnostic,
+  fitted = false,
 ): void {
   const modules = plan && modulesOf.get(plan);
+  const sheet: World | undefined = fitted ? { read: (path) => modules?.get(path)?.src ?? null } : undefined;
   // A loop shares one list of suggestions across its iterations. Preserve
   // that sharing even when a long statement needs a separator.
   // The linker forwards no fixes. The resolver and lint stamp each fix with its own file.
@@ -192,6 +198,7 @@ export function protectFixes(
       const text = file === undefined ? source : mod?.src;
       return text === undefined ? f : { ...f, edits: f.edits.map((e) => separate(text, e)) };
     });
+    if (sheet) for (const fix of safe) fittedSheetOf.set(fix, sheet);
     memo.set(original, safe);
     return safe;
   };
