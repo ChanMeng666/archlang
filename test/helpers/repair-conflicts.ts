@@ -17,7 +17,7 @@
  *
  * Each row is decided by the predicate the lint rule itself calls (`rectsOverlap` on a pair
  * `collidesInPlan` says can collide, `wallIntrusionDepth` past the 30 mm slack with the wall openings
- * subtracted, `doorLandingRect` ∩ the piece (but for what a reach-in closet holds, `storedBehind`), `sectorIntersectsRect` with the ruleset's
+ * subtracted (an L-sofa's two runs each by itself, as everywhere here but for the swing), `doorLandingRect` ∩ the piece (but for what a reach-in closet holds, `storedBehind`), `sectorIntersectsRect` with the ruleset's
  * swing clearance, the stair rule's own floor `onStairZones` ∩ the piece where `zoneReads` reads
  * it, on the storey's lint context). The lint diagnostic for a code is a function of these pairs
  * (one per overlapping pair, one per colliding piece, one per door with any blocker, one per piece
@@ -32,12 +32,13 @@ import { resolvePlan } from "../../src/resolve-full.js";
 import { isServiceCounter } from "../../src/lint/clearance-measure.js";
 import { isUnderlay } from "../../src/fixtures-catalog.js";
 import { collidesInPlan } from "../../src/fixtures-catalog-facts.js";
-import { doorLeaves, segmentsOfWall } from "../../src/geometry.js";
+import { doorLeaves, segmentsOfWall, type WallSegment } from "../../src/geometry.js";
 import { sectorIntersectsRect } from "../../src/geometry/swing-overlap.js";
-import { rectsOverlap } from "../../src/geometry/rect.js";
+import { type BBox, rectsOverlap } from "../../src/geometry/rect.js";
 import { doorLandingRect, openingBlock } from "../../src/geometry/door-rects.js";
-import { wallIntrusionDepth } from "../../src/geometry/wall-intrusion.js";
-import type { RDoor, RFurniture, ROpening, ResolvedPlan } from "../../src/ir.js";
+import { rectRing } from "../../src/geometry/polygon.js";
+import { polygonWallIntrusionDepth, wallIntrusionDepth } from "../../src/geometry/wall-intrusion.js";
+import type { RDoor, RFurniture, ROpening, ResolvedPlan, RWall } from "../../src/ir.js";
 import { DEFAULT_RULESET, LINT_RULES } from "../../src/lint.js";
 import { type BuildingContext, buildLintContext } from "../../src/lint/context.js";
 import { storedBehind } from "../../src/lint/reach-in-closet.js";
@@ -45,6 +46,34 @@ import { onStairZones, zoneReads } from "../../src/lint/rules/stairs.js";
 import { lintStoreys } from "../../src/lint/storeys.js";
 
 const rectOf = (f: RFurniture) => ({ x: f.at.x, y: f.at.y, w: f.size.w, h: f.size.h });
+
+/**
+ * What a piece covers: its box, or the two runs an L-sofa draws, each whole. Worked out here from the symbol's
+ * own account and not from `src/drawn-runs.ts`: back on top, the return on the left (on the right when mirrored),
+ * both `min(0.56 h, 0.35 w)` deep, then turned clockwise. A door's swing is still read on the box, as lint reads it.
+ */
+function bodiesOf(f: RFurniture): BBox[] {
+  const box = rectOf(f);
+  if (f.poly || (f.category !== "sofa_l" && f.category !== "corner_sofa")) return [box];
+  const sides = ["top", "right", "bottom", "left"] as const;
+  const turns = (f.rotate ?? 0) / 90;
+  const [along, deep] = turns % 2 === 0 ? [box.w, box.h] : [box.h, box.w];
+  const d = Math.min(0.56 * deep, 0.35 * along);
+  return [0, f._mirror ? 1 : 3].map((side) => {
+    const on = sides[(side + turns) % 4]!;
+    if (on === "top" || on === "bottom") return { ...box, y: on === "top" ? box.y : box.y + box.h - d, h: d };
+    return { ...box, x: on === "left" ? box.x : box.x + box.w - d, w: d };
+  });
+}
+
+/** How deep the part `b` of `f` is in a wall: a box by its extent across it, a run of an L clipped to it. */
+const intoWall = (f: RFurniture, b: BBox, s: WallSegment, openings: RWall["openings"]): number =>
+  bodiesOf(f).length === 1
+    ? wallIntrusionDepth(b, s, openings)
+    : polygonWallIntrusionDepth(rectRing(b), b, s, openings, () => {});
+
+/** Does any of what `f` covers lie in `r`? */
+const standsIn = (f: RFurniture, r: BBox): boolean => bodiesOf(f).some((b) => rectsOverlap(b, r));
 
 function storeyConflicts(
   ir: ResolvedPlan,
@@ -62,19 +91,22 @@ function storeyConflicts(
       const a = furniture[i]!,
         b = furniture[j]!;
       if (!collidesInPlan(a.category, b.category)) continue;
-      if (!rectsOverlap(rectOf(a), rectOf(b))) continue;
+      if (!bodiesOf(b).some((r) => standsIn(a, r))) continue;
       const [p, q] = [a.id, b.id].sort();
       out.add(`overlap|${L}|${p}|${q}`);
     }
   for (const c of ir.elements)
     if (c.kind === "column")
       for (const f of furniture) {
-        const w = Math.min(f.at.x + f.size.w, c.at.x + c.size.w) - Math.max(f.at.x, c.at.x);
-        const h = Math.min(f.at.y + f.size.h, c.at.y + c.size.h) - Math.max(f.at.y, c.at.y);
-        if (!isUnderlay(f.category) && Math.min(w, h) >= 1) out.add(`column|${L}|${c.id}|${f.id}`);
+        const into = (b: BBox): boolean => {
+          const w = Math.min(b.x + b.w, c.at.x + c.size.w) - Math.max(b.x, c.at.x);
+          const h = Math.min(b.y + b.h, c.at.y + c.size.h) - Math.max(b.y, c.at.y);
+          return Math.min(w, h) >= 1;
+        };
+        if (!isUnderlay(f.category) && bodiesOf(f).some(into)) out.add(`column|${L}|${c.id}|${f.id}`);
       }
   for (const f of furniture)
-    if (segs.some((s) => wallIntrusionDepth(rectOf(f), s, openings) > 30)) out.add(`wall|${L}|${f.id}`);
+    if (bodiesOf(f).some((b) => segs.some((s) => intoWall(f, b, s, openings) > 30))) out.add(`wall|${L}|${f.id}`);
   // A cased opening keeps the same landing a door does (`W_DOORWAY_BLOCKED`, PS2.11e); it has no
   // swing. One wider than a doorway is a conflict only while `openingBlock` reads it blocked.
   const cased = ir.elements.filter((e): e is ROpening => e.kind === "opening");
@@ -86,7 +118,7 @@ function storeyConflicts(
     const leaves = d.kind === "door" ? doorLeaves(d) : [];
     // What a reach-in closet holds does not block the doorway it is reached through (RM9.35).
     const inWay = furniture.filter((f) => !storedBehind(ctx, d, rectOf(f)));
-    const counted = inWay.filter((f) => !isServiceCounter(f.category)).map(rectOf);
+    const counted = inWay.filter((f) => !isServiceCounter(f.category)).flatMap(bodiesOf);
     const clear = d.kind === "opening" && openingBlock(d, DEFAULT_RULESET.doorwayLandingMm, counted)?.blocked === false;
     for (const f of furniture) {
       if (
@@ -94,7 +126,7 @@ function storeyConflicts(
         inWay.includes(f) &&
         !clear &&
         !(d.kind === "opening" && isServiceCounter(f.category)) &&
-        rectsOverlap(landing, rectOf(f))
+        standsIn(f, landing)
       )
         out.add(`doorway|${L}|${d.id}|${f.id}`);
       if (leaves.some((swing) => sectorIntersectsRect(swing, rectOf(f), DEFAULT_RULESET.swingClearanceMm)))
@@ -105,7 +137,7 @@ function storeyConflicts(
   const zones = onStairZones(ctx)?.zones ?? [];
   for (const f of furniture)
     for (const z of zones)
-      if (zoneReads(z, f.category) && rectsOverlap(rectOf(f), z.rect)) out.add(`stair|${L}|${z.sf.v.id}|${f.id}`);
+      if (zoneReads(z, f.category) && standsIn(f, z.rect)) out.add(`stair|${L}|${z.sf.v.id}|${f.id}`);
 }
 
 /** Every hard-conflict key in `source` (empty when it does not resolve). */
