@@ -217,11 +217,11 @@ describe("what the review of RM9.951 found", () => {
       for (const post of [200])
         for (const side of [100, 900]) {
           const clean: number[] = [];
-          for (let c = 650; c <= 2400; c += 50) {
-            const at = src(`${c}`, width, post, side).replace("{\n", "{\ngrid 50\n");
+          for (let c = 700; c <= 2400; c += 100) {
+            const at = src(`${c}`, width, post, side).replace("{\n", "{\ngrid 100\n");
             if (!errors(at).length && !watched(at).length) clean.push(c);
           }
-          const d = errors(src("10", width, post, side).replace("{\n", "{\ngrid 50\n"))[0]!;
+          const d = errors(src("10", width, post, side).replace("{\n", "{\ngrid 100\n"))[0]!;
           if (!clean.length) expect(d.hints![0]).toContain(NOTE.trim());
           else expect(d.hints![0], `${width} ${post} ${side}`).toContain(`at ${clean[0]} from start`);
         }

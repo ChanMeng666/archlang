@@ -30,7 +30,7 @@ import { distPointToWallSegment, segmentDirAt, segmentLength, segmentsOfWall, ty
 import { arcSteps, arcTessellate } from "./geometry/arc.js";
 import { wallEndFaces } from "./geometry/free-ends.js";
 import { cross2, dot2, sub2 } from "./geometry/intersect.js";
-import { DOORWAY_WIDTH_MM } from "./geometry/door-rects.js";
+import { DOORWAY_WIDTH_MM } from "./geometry/rect.js";
 import { rectRing } from "./geometry/polygon.js";
 import { alongHost, clearAt, straightRun, type Stretch } from "./host-spot.js";
 import type { RColumn, RDoor, ROpening, RRoom, RWall, RWindow } from "./ir.js";
