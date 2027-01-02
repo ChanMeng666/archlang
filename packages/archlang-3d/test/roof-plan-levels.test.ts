@@ -96,6 +96,91 @@ describe("the high side of a mono-pitch roof written with `edges`", () => {
   });
 });
 
+describe("the high side of a mono-pitch roof written `wall` (card RM9.1007)", () => {
+  const shell = (roof: string) => `plan "Lean-to" {
+  units mm
+  wall id=s exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  room id=r at (0,0) size 6000x4000 label "R"
+  roof ${roof}
+}`;
+  const RECT = "(-100,-100) (6100,-100) (6100,4100) (-100,4100)";
+  // As above: 3000 + 4200 x tan 10 = 3740.6, and 3000 + 6200 x tan 10 = 4093.2.
+  it.each([
+    ["down", "eave verge wall verge", "+3.741"],
+    ["up", "wall verge eave verge", "+3.741"],
+    ["right", "verge wall verge eave", "+4.093"],
+    ["left", "verge eave verge wall", "+4.093"],
+    ["down, every free side a wall", "eave wall wall wall", "+3.741"],
+  ])("rising %s: the level is written, on the sheet `verge` draws", (_, words, high) => {
+    const src = shell(`polygon ${RECT} edges ${words} pitch 10`);
+    expect(levels(src)).toEqual(["+3.000", high]);
+    expect(svg(src)).toBe(svg(src.replace(/wall(?= |$)(?=[a-z ]* pitch)/g, "verge")));
+  });
+  it("written the other way round, turned 20 degrees, and off the whole millimetre", () => {
+    const other = "(6100,-100) (-100,-100) (-100,4100) (6100,4100)";
+    expect(levels(shell(`polygon ${other} edges eave verge wall verge pitch 10`))).toEqual(["+3.000", "+3.741"]);
+    // The ring the `verge` test turns: 3000 + 4200.108 x tan 40 = 6524.3.
+    const turned = "(0,0) (5826,2121) (4390,6067) (-1436,3947)";
+    expect(levels(shell(`polygon ${turned} edges eave verge wall verge pitch 40 eaves 3000`))).toEqual([
+      "+3.000",
+      "+6.524",
+    ]);
+    // 2500.5 + 4201 x tan 10.5 = 3279.1.
+    const parts = "(-100.5,-100.25) (6100,-100.25) (6100,4100.75) (-100.5,4100.75)";
+    expect(levels(shell(`polygon ${parts} edges eave verge wall verge pitch 10.5 eaves 2500.5`))).toEqual([
+      "+2.501",
+      "+3.279",
+    ]);
+  });
+  it("in feet", () => {
+    // 13 ft up the slope is 3962.4, 9 ft is 2743.2: 2743.2 + 3962.4 x tan 10 = 3441.9.
+    const src = shell("polygon (0,0) (20ft,0) (20ft,13ft) (0,13ft) edges eave verge wall verge pitch 10 eaves 9ft");
+    expect(levels(src)).toEqual(["+2.743", "+3.442"]);
+  });
+  // The shell's faces are 4200 and 6200 apart; the roof goes 400 past each: 3000 + 4600 x tan 10 = 3811.1.
+  it.each(["", "rotate 90", "mirror x", "mirror y", "rotate 270 mirror x"])(
+    "over a wall a component places (%s)",
+    (pose) => {
+      const src = `plan "Placed" {
+  units mm
+  component Shed() {
+    wall id=s exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+    room id=r at (0,0) size 6000x4000
+  }
+  place Shed() as a at (9000,9000) ${pose}
+  roof overhang 400 wall a.s edges eave verge wall verge pitch 10 eaves 3000
+}`;
+      expect(levels(src)).toEqual(["+3.000", "+3.811"]);
+    },
+  );
+  /** A lean-to whose high side stands `y` down the sheet, against a house whose near face is at 3900. */
+  const lean = (y: number, high: number) => `plan "House" {
+  units mm
+  wall id=h exterior thickness 200 height ${high} { (0,4000) (6000,4000) (6000,9000) (0,9000) close }
+  wall id=s exterior thickness 200 { (0,4000) (0,0) (6000,0) (6000,4000) }
+  room id=r at (0,0) size 6000x4000
+  room id=g at (0,4000) size 6000x5000
+  roof polygon (-100,-100) (6100,-100) (6100,${y}) (-100,${y}) edges eave verge wall verge pitch 10 eaves 3000
+}`;
+  it("against a house: written up to its face, not where the roof's edge is inside the taller wall", () => {
+    // 3000 + 4000 x tan 10 = 3705.3; over a house 3500 high the roof is seen to the centreline, 4100 up: 3722.9.
+    expect(levels(lean(3900, 6000))).toEqual(["+3.000", "+3.705", "h +6.000"]);
+    expect(levels(lean(3901, 6000))).toEqual(["+3.000", "h +6.000"]);
+    expect(levels(lean(4000, 6000))).toEqual(["+3.000", "h +6.000"]);
+    expect(levels(lean(4000, 3500))).toEqual(["+3.000", "+3.723", "h +3.500"]);
+  });
+  it("a sloping side and a notch's low edge get none", () => {
+    expect(levels(shell(`polygon ${RECT} edges eave wall eave wall pitch 10`))).toEqual(["+3.000", "+3.000", "+3.370"]);
+    const slant = "(0,0) (6000,0) (6000,3500) (0,4000)";
+    expect(levels(shell(`polygon ${slant} edges eave verge wall verge pitch 10 eaves 3000`))).toEqual(["+3.000"]);
+    const notch = "(0,0) (6000,0) (6000,2000) (3000,2000) (3000,4000) (0,4000)";
+    expect(levels(shell(`polygon ${notch} edges wall wall wall wall eave wall pitch 10 eaves 3000`))).toEqual([
+      "+3.000",
+      "+3.705",
+    ]);
+  });
+});
+
 describe("the ridge's level beside a roof window", () => {
   const plan = (windows: string) => `plan "P" {
   units mm

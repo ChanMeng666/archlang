@@ -1165,8 +1165,10 @@ const CORNER_RUN_UM = 3000;
  * Whether the edge `a`→`b` is the high side of its plane: level as far as its corners' rounding or a printed step
  * allows, with the plane falling away from it inward (`side`, the side of the edge the plane lies on). The low edge of a
  * notch has the plane above it. No word of an `edges` roof says "high side"; this reads the edges written `verge` (card
- * RM9.967), and one written `wall` stays a wall. Scene3D and the mesh keep the written word, and with it the verge
- * board; only this drawing calls the edge what `rise` does.
+ * RM9.967) and `wall` (card RM9.1007: a lean-to's, against the house). Scene3D and the mesh keep the written word, and
+ * with it the verge board; here the line of a `verge` is called what `rise` calls it, a `wall`'s stays a wall's, and
+ * both get the level. An edge wholly hidden gets none, whatever its word: a lean-to drawn to the centreline of a taller
+ * wall ends inside that wall, and the height there is seen nowhere.
  */
 function highSide(a: Pt, b: Pt, za: Um, zb: Um, { gx, gy }: Height, side: 1 | -1): boolean {
   const off = Math.abs(za - zb);
@@ -1818,12 +1820,8 @@ export function roofPlan(
       if ((word === "join" || word === "valley") && twinBefore(slot.roof, h.plane as number, a, b)) return;
       // The main roof stops there under the wing's eaves, or a dormer's side, whose line it is.
       if (word === "cheek" || besideDormer(ring, words, e)) return;
-      const kind: RoofLineKind =
-        word === "join"
-          ? joinKind(a, b, za, zb)
-          : word === "verge" && highSide(a, b, za, zb, h.height, side)
-            ? "high"
-            : word;
+      const high = (word === "verge" || word === "wall") && highSide(a, b, za, zb, h.height, side);
+      const kind: RoofLineKind = word === "join" ? joinKind(a, b, za, zb) : high && word === "verge" ? "high" : word;
       for (const [t0, t1] of drawn)
         lines.push({
           kind,
@@ -1835,11 +1833,11 @@ export function roofPlan(
           za: zAlong(za, zb, t0),
           zb: zAlong(za, zb, t1),
         });
-      if (kind === "ridge" || kind === "high") {
+      if (kind === "ridge" || kind === "high" || high) {
         const at = middleOfLongest(a, b, seen);
         if (at)
           marks.push({
-            kind,
+            kind: kind === "ridge" ? kind : "high",
             z: Math.max(za, zb),
             at,
             roof: slot.ref,
