@@ -216,7 +216,13 @@ suite("a partition and its door moved 500 mm, read back from the DXF (AF108)", (
       ),
     "the old file in metres": (_now, was) => resized(was, 1 / 1000, 6),
     "the old file with an extra line": (_now, was) => appended(was, line("FF10", "TEMP", [0, 0], [500, 500])),
-    "both doors and their openings 100 mm off": () => stated(pair.after.replaceAll("(4500,", "(4400,"))[0]!.dxf,
+    "both doors and their openings 100 mm off": () =>
+      stated(
+        pair.after
+          .replaceAll("(4500,", "(4400,")
+          .replace("at (0,0) size 4500", "at (0,0) size 4400")
+          .replace("at (4400,0) size 4500", "at (4400,0) size 4600"),
+      )[0]!.dxf,
   };
   it.each(Object.keys(wrongPair))("fails missing parts without assigning stray ones in %s (RM9.948)", (name) => {
     const report = receive(pair, wrongPair[name]!);
@@ -319,14 +325,18 @@ suite("a partition and its door moved 500 mm, read back from the DXF (AF108)", (
         1 / 1000,
         6,
       );
-    const close = receive(MAIN, duplicate(0.1));
-    expect(close.storeys[0]!.tolerance_mm.after!.point).toBe(0.2);
-    expect(close.verdict).toBe("undetermined");
-    expect(brief(close)).toEqual(["open more than one door:inside"]);
-    expect(close.storeys[0]!.moves[0]!.moved_mm.leafTip).toBeNull();
-    const apart = receive(MAIN, duplicate(0.4));
-    expect(apart.verdict).toBe("failed");
-    expect(brief(apart)).toContain("fail left behind door layer");
+    for (const delta of [0.1, -0.2, 0.2]) {
+      const close = receive(MAIN, duplicate(delta));
+      expect(close.storeys[0]!.tolerance_mm.after!.point).toBe(0.2);
+      expect(close.verdict, String(delta)).toBe("undetermined");
+      expect(brief(close)).toEqual(["open more than one door:inside"]);
+      expect(close.storeys[0]!.moves[0]!.moved_mm.leafTip).toBeNull();
+    }
+    for (const delta of [-0.3, 0.4]) {
+      const apart = receive(MAIN, duplicate(delta));
+      expect(apart.verdict, String(delta)).toBe("failed");
+      expect(brief(apart)).toContain("fail left behind door layer");
+    }
   });
 
   it("does not pick either outline at a shared hinge (RM9.948)", () => {

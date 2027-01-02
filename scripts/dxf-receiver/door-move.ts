@@ -702,7 +702,9 @@ function looseArc(strokes: readonly Stroke[], want: ReturnType<typeof partsOf>, 
 
 /** Index outline joins in model space. Neighbouring cells can share a join, and even points
  * in the same cell must pass the file's distance test. Only actual joins seed the index. */
-function outlineLocations(t: number) {
+function outlineLocations(precision: number) {
+  // Allow the same unit-conversion roundoff as tooCoarse, including at cell boundaries.
+  const t = precision + 1e-9;
   const cells = new Map<string, Point[]>();
   return (p: Point, register = false) => {
     const x = Math.floor(p[0] / t);
