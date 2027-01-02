@@ -61,8 +61,6 @@ const ALLOWED: Record<string, string> = {
     "every candidate place is taken: the exit closes a 1.8 m corridor end, so no clear wall remains beside either jamb; the tag keeps its first choice (poche)",
   "terrace-row.arch:D02":
     "every candidate place is taken; the tag keeps its first choice (furniture:line,furniture:path,poche)",
-  "terrace-row.arch:W03":
-    "a room name the label pass left under the tag (it moves a label only once buried past its threshold)",
   "terrace-row.arch:W04":
     "every candidate place clear of ink is taken, a pinned room name (`label … at`) among them; the tag keeps off the name and takes the first place clear of other tags (furniture:circle,furniture:path)",
   "terrace-row.arch:W06": "every candidate place is taken; the tag keeps its first choice (furniture:path,poche)",
