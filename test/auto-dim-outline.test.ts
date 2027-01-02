@@ -111,12 +111,15 @@ it("leaves a separate wall across a 75 mm gap off the building on a 250 mm grid"
 
 it("measures each storey's imported projection in its own frame", () => {
   const world = makeVirtualWorld({ "wing.arch": `plan "Library" { component wing() { ${spur} } }` });
-  const out = compile(`plan "Pair" {
+  const out = compile(
+    `plan "Pair" {
     import "wing.arch": wing
     dims auto overall
     level 1 { place wing() as a at (0,0) }
     level 2 { place wing() as b at (10500.25,300.5) rotate 90 mirror x }
-  }`, { world });
+  }`,
+    { world },
+  );
   expect(out.errors).toEqual([]);
   expect(out.pages).toHaveLength(2);
   for (const page of out.pages!) checkOverall(page.scene);
@@ -128,8 +131,12 @@ it("leaves a detached slope off a shell with a window", () => {
     window on s at 2300 width 1200`;
   checkOverall(drawing(room));
   for (const slope of ["(3400,-2000) (5900,-1900)", "(3400,-2000) (3401,-1900)"]) {
-    expect(figures(drawing(`${room}
-      wall exterior thickness 200 { ${slope} }`))).toEqual(["6200", "4200"]);
+    expect(
+      figures(
+        drawing(`${room}
+      wall exterior thickness 200 { ${slope} }`),
+      ),
+    ).toEqual(["6200", "4200"]);
   }
 });
 
@@ -137,12 +144,14 @@ it("keeps a sloped corner through all frames, an extra vertex and a cut", () => 
   for (const angle of [0, 90, 180, 270]) {
     for (const mirror of ["", "mirror x"]) {
       const body = slant.replace("wall exterior", "wall id=n exterior").replace("(4000,0)", "(2000,0) (4000,0)");
-      checkOverall(drawing(`component wing() {
+      checkOverall(
+        drawing(`component wing() {
         ${body}
         ${onSlant}
         window on n at 3000 width 900
       }
-      place wing() as w at (15000.25,8000.5) rotate ${angle} ${mirror}`));
+      place wing() as w at (15000.25,8000.5) rotate ${angle} ${mirror}`),
+      );
     }
   }
 });
@@ -181,13 +190,14 @@ it("reads the same curved shell through rotations, translations and reflections"
   for (const angle of [0, 90, 180, 270]) {
     for (const mirror of ["", "mirror x"]) {
       for (const body of [half, `${chamfer}\n${round}`]) {
-        checkOverall(drawing(`component wing() { ${body} }
-          place wing() as w at (15000.25,8000.5) rotate ${angle} ${mirror}`));
+        checkOverall(
+          drawing(`component wing() { ${body} }
+          place wing() as w at (15000.25,8000.5) rotate ${angle} ${mirror}`),
+        );
       }
     }
   }
 });
-
 
 it("uses the remaining jambs when a window cuts the apex and preserves the straight pier", () => {
   const body = `wall id=s exterior thickness 200 { (0,0) (2000,0) arc (4000,0) radius 1500 cw (6000,0) (6000,4000) (0,4000) close }
@@ -204,6 +214,8 @@ it("uses the remaining jambs when a window cuts the apex and preserves the strai
 });
 
 it("measures the same outside diameter with the straight return in a separate wall", () => {
-  checkOverall(drawing(`wall exterior thickness 200 { (0,0) arc (5000,0) radius 2500 }
-    wall exterior thickness 200 { (5000,0) (0,0) }`));
+  checkOverall(
+    drawing(`wall exterior thickness 200 { (0,0) arc (5000,0) radius 2500 }
+    wall exterior thickness 200 { (5000,0) (0,0) }`),
+  );
 });
