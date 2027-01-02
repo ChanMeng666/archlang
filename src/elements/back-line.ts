@@ -23,7 +23,7 @@ import type { BBox } from "../geometry/rect.js";
 import { polygonBounds, polygonSelfIntersects, VERTEX_EPS } from "../geometry/polygon.js";
 import type { RBackLine, RFurniture } from "../ir.js";
 import { METRE_FURNITURE_SIDE_MM, noteMetres, noteSnap, noteSquare } from "../ir/silent-accepts.js";
-import { pushAll } from "../many.js";
+import { maxOf, minOf, pushAll } from "../many.js";
 import { fmt3, fmtMessage } from "../num-format.js";
 import type { ParseCtx, ResolveCtx, TransformCtx } from "../registry.js";
 import type { RenderSizes, SceneNode } from "../scene.js";
@@ -301,8 +301,8 @@ function squared(line: readonly Point[]): Point[] {
   return out;
 }
 
-/** The first thing wrong with a line of corners, or nothing. `literal`: its points are written as numbers. */
-function faultOf(line: readonly Point[], depth: number, side: "left" | "right", literal: boolean): Fault | undefined {
+/** Why a line whose segments all run straight across or straight down the page draws no piece. */
+function squareFault(line: readonly Point[], depth: number, side: "left" | "right"): Fault | undefined {
   const n = line.length - 1;
   if (n < 1) return { message: "A back line needs two points that stand apart." };
   if (n > MAX_SEGMENTS)
@@ -310,26 +310,6 @@ function faultOf(line: readonly Point[], depth: number, side: "left" | "right", 
       message: `This back line has ${n} segments. It can have ${MAX_SEGMENTS} at most.`,
       hints: ["Draw it as two pieces that meet, or draw the piece with `polygon`."],
     };
-  for (let i = 0; i < n; i++) {
-    const [dx, dy] = [Math.abs(line[i + 1]!.x - line[i]!.x), Math.abs(line[i + 1]!.y - line[i]!.y)];
-    const off = Math.min(dx, dy);
-    if (off < VERTEX_EPS) continue;
-    const lean = (Math.atan2(off, Math.max(dx, dy)) * 180) / Math.PI;
-    const says = `The ${ORDINAL[i]} segment of this back line leans by ${lean < 1 ? "less than 1 degree" : `${Math.round(lean)} ${Math.round(lean) === 1 ? "degree" : "degrees"}`}. For now each segment runs straight across or straight down the page.`;
-    const straight = squared(line);
-    const works =
-      straight.every((p) => Math.abs(p.x) + Math.abs(p.y) < 1e9) && !faultOf(corners(straight), depth, side, false);
-    const write = !works
-      ? undefined
-      : !literal
-        ? `Give its last point the same ${dx < dy ? "x" : "y"} as the point before it`
-        : i === n - 1
-          ? `Write its last point as ${at(straight[i + 1]!)}`
-          : `Write the line as \`back ${straight.map(at).join(" ")}\``;
-    return {
-      message: `${says} ${write ? `${write}, or draw the piece with \`polygon\`.` : "Draw the piece with `polygon`."}`,
-    };
-  }
   const across = facings({ points: [...line], side });
   for (let i = 1; i < n; i++)
     if (across[i]!.x === -across[i - 1]!.x && across[i]!.y === -across[i - 1]!.y)
@@ -373,7 +353,7 @@ function faultOf(line: readonly Point[], depth: number, side: "left" | "right", 
       /** The stretch a segment's floor takes, along the two. */
       const reach = (k: number): [number, number] => {
         const ends = [line[k]!, line[k + 1]!, fronts[k]!, fronts[k + 1]!].map((p) => (u.x === 0 ? p.x : p.y));
-        return [Math.min(...ends), Math.max(...ends)];
+        return [minOf(ends), maxOf(ends)];
       };
       const [p, q] = [reach(i), reach(j)];
       if (Math.min(p[1], q[1]) - Math.max(p[0], q[0]) < -VERTEX_EPS) continue;
@@ -383,6 +363,33 @@ function faultOf(line: readonly Point[], depth: number, side: "left" | "right", 
     message: `The ${ORDINAL[a]} and the ${ORDINAL[b]} segment of this back line meet away from a shared corner, so the piece would lie over itself.`,
     hints: [`Leave more than ${fmtMessage(need)} mm between them, or draw two pieces.`],
   };
+}
+
+/** The first thing wrong with a line of corners, or nothing. `literal`: its points are written as numbers. */
+function faultOf(line: readonly Point[], depth: number, side: "left" | "right", literal: boolean): Fault | undefined {
+  const n = line.length - 1;
+  if (n > MAX_SEGMENTS) return squareFault(line, depth, side);
+  for (let i = 0; i < n; i++) {
+    const [dx, dy] = [Math.abs(line[i + 1]!.x - line[i]!.x), Math.abs(line[i + 1]!.y - line[i]!.y)];
+    const off = Math.min(dx, dy);
+    if (off < VERTEX_EPS) continue;
+    const lean = (Math.atan2(off, Math.max(dx, dy)) * 180) / Math.PI;
+    const says = `The ${ORDINAL[i]} segment of this back line leans by ${lean < 1 ? "less than 1 degree" : `${Math.round(lean)} ${Math.round(lean) === 1 ? "degree" : "degrees"}`}. For now each segment runs straight across or straight down the page.`;
+    const straight = squared(line);
+    const works =
+      straight.every((p) => Math.abs(p.x) + Math.abs(p.y) < 1e9) && !squareFault(corners(straight), depth, side);
+    const write = !works
+      ? undefined
+      : !literal
+        ? `Give its last point the same ${dx < dy ? "x" : "y"} as the point before it`
+        : i === n - 1
+          ? `Write its last point as ${at(straight[i + 1]!)}`
+          : `Write the line as \`back ${straight.map(at).join(" ")}\``;
+    return {
+      message: `${says} ${write ? `${write}, or draw the piece with \`polygon\`.` : "Draw the piece with `polygon`."}`,
+    };
+  }
+  return squareFault(line, depth, side);
 }
 
 /** Refuse a catalogued kind that has no drawing along a line yet. */
