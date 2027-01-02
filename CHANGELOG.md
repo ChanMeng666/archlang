@@ -238,6 +238,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `impact` and a `lock` hold a `garage` door in place when its wall is only written the other way round and the door is
   drawn as before. They reported `swing left in → left out`, though a `garage` door has no `swing`. Where the face it
   parks on does change, they say `overhead projection changed sides`.
+- A value in `plugins` that is not an element definition is now reported where the plan needs it: the error
+  `E_PLUGIN_SHAPE` at the start of the source names the entry and what it lacks.
+  - A package object, a string or an array inside the array is reported when the plan writes a word nobody defines.
+  - A definition without `kind`, `parse`, `idPrefix` or `resolve` is reported when its word is written, and one without
+    `bounds` or `render` when an element of its own kind is drawn.
+  - `null`, `undefined`, an entry that cannot be read, and for `compile()` a `plugins` that is no array, are reported
+    whatever the plan says.
+  - An optional function of a definition that holds something else (`settle: 5`) is reported when the compiler calls
+    it. An empty value (`settle: false`) counts as none. Two differ: `toDxf()` gives no diagnostics, so for a wrong
+    `cadPart` it throws an error that says the same, and for a wrong `reads` the `depends` fact of `describe()` lists the
+    element under `unknown` as `reads-invalid`.
+  - A plan that was drawn in spite of such an entry is drawn as before, byte for byte, with two exceptions. A list of
+    more than 100,000 entries, and an object that has a length and is no array (a `Uint8Array`), are refused.
+- A plugin that resolves a door, a window or an opening in a context built from the members `ResolveCtx` declares can
+  now place it `from … to jamb`, a frozen context included. It used to get `E_OPENING_DATUM`.
 
 ### Added
 

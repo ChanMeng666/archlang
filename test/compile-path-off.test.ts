@@ -87,6 +87,7 @@ const FULL_COMPILE_ONLY = [
   // The checks of a plugin's results: the playground hands no plugins (RM9.598).
   "src/plugin-shape-check.ts",
   "src/plugin-input.ts",
+  "src/plugin-context.ts",
   // Only the label column is needed for drawing. The full table feeds the keep reader.
   "src/elements/facets.ts",
   "src/analyze/statement-names.ts",

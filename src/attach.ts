@@ -22,7 +22,7 @@ import type { AttachFrom, AttachPos, ExprPoint, OpeningAttach, OpeningBetween, P
 import type { Diagnostic, Span } from "./diagnostics.js";
 import type { Expr, ParseExprOpts } from "./expr.js";
 import { standingWalls } from "./expr.js";
-import { evaluateIn } from "./evaluator.js";
+import { evaluateIn, pluginContext } from "./evaluator.js";
 import type { ParseCtx, ResolveCtx } from "./registry.js";
 import type { TailClause } from "./clause-order.js";
 import { failExpected } from "./clause-order.js";
@@ -560,7 +560,7 @@ export function resolveOpeningLead(
   if (!n.between && !n.attach) return undefined;
   // Delegate reads to the resolve context, including members inherited by plugin
   // wrappers. Keep this group's walls for advice deferred past the next group.
-  const rel: RelationCtx = Object.create(ctx, {
+  const rel: RelationCtx & PositionAdvice = Object.create(ctx, {
     walls: { value: ctx.walls },
     evaluate: { value: (e: Expr) => evaluateIn(ctx, e) },
     widthSpan: { value: refSpanOf(n, "width") },
@@ -569,7 +569,9 @@ export function resolveOpeningLead(
   const none = { at: { x: 0, y: 0 }, host: null, unplaced: {} };
   const pos = (n.between ?? n.attach!).pos;
   if (pos.kind === "from" && pos.jamb) {
-    if (!ctx.measureOpening) {
+    // A context a plugin built lacks what measures, and may be frozen (RM9.1004).
+    pluginContext.ready?.(ctx, rel);
+    if (!rel.measureOpening) {
       ctx.diag({
         severity: "error",
         code: "E_OPENING_DATUM",
@@ -578,7 +580,7 @@ export function resolveOpeningLead(
       });
       return none;
     }
-    rel.tape = ctx.measureOpening(pos, kind, rawWidth, rel, what);
+    rel.tape = rel.measureOpening(pos, kind, rawWidth, rel, what);
     rel.diag = rel.tape.diag;
   }
   if (n.between) return placeBetween(n.between, kind, width, rel, what) ?? none;

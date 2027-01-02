@@ -69,3 +69,10 @@ export function evaluatorOf(ctx: EvaluatorHost): Evaluator {
 export function evaluateIn(ctx: EvaluatorHost, e: Expr): number {
   return evaluatorOf(ctx).call(ctx, e);
 }
+
+/**
+ * Readies the context a plugin handed a built-in opening to measure a jamb (RM9.1004). Set by the plugin checks
+ * (`src/plugin-context.ts`) once a plan is resolved with a plugin: the playground's compiler takes none and carries
+ * none of it.
+ */
+export const pluginContext: { ready?: (ctx: object, rel: object) => void } = {};

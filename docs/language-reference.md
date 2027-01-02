@@ -7634,6 +7634,70 @@ owns it:
   plugin. `tools/extend-without-fork/` in the repository is a complete example,
   and [Packages built on ArchLang](../docs-site/extend.md) walks through it.
 
+**What `plugins` takes.** An array, each entry one definition: a `kind` and a
+`keyword` (strings that are not empty) and the functions `parse`, `idPrefix`,
+`resolve`, `bounds` and `render`. What is missing is the error `E_PLUGIN_SHAPE` at
+source offset 0, in `compile()`, `resolvePlan()`, `describe()` and `lint()` alike,
+once the plan needs it. The message names the entry by its index and lists what it
+lacks or holds of the wrong type:
+
+- An entry that is no definition, or has no `keyword`, is reported when the source
+  writes a word that nobody defines.
+- A definition without `kind`, `parse`, `idPrefix` or `resolve` is reported when
+  its word is written.
+- One without `bounds` or `render` is reported when an element of its own kind
+  asks for it. A plugin whose `resolve` returns a built-in kind never does.
+- An optional function (`settle`, `contextual`) that is something else is reported
+  when the compiler calls it, and an empty value such as `false` counts as none.
+  `toDxf()` gives no diagnostics, so for a wrong `cadPart` it throws an error that
+  says the same. For a wrong `reads`, the `depends` fact of `describe()` lists the
+  element under `unknown` as `reads-invalid`.
+- `null`, `undefined` and an entry that cannot be read are reported at once, and so
+  is a `plugins` that is no array by `compile()`. The other functions pass over a
+  value with no length until the source writes a word that nobody defines.
+
+A plan that needs none of it is drawn as if the entry were not there. The `kind`, the
+`keyword` and the functions of an entry are read once, getters included. At most ten
+entries are reported, and a list of more than 100,000 is refused.
+
+<!-- plugin-entry:start -->
+
+```js
+import { BUILTIN_REGISTRY, compile } from "@chanmeng666/archlang";
+
+const column = BUILTIN_REGISTRY.byKind.get("column");
+const post = {
+  ...column,
+  kind: "post",
+  keyword: "post",
+  idPrefix: () => "post",
+  parse(ctx) {
+    ctx.eatKeyword("post");
+    return { kind: "post", id: "", line: 0, at: ctx.parsePoint() };
+  },
+  resolve(node, ctx) {
+    return { kind: "column", id: ctx.id, at: ctx.evalPt(node.at), size: { w: 300, h: 300 } };
+  },
+};
+const kit = { name: "kit", elements: [post] };
+const plan = `plan "P" { room id=a at (0,0) size 4000x3000 post (1000,1000) }`;
+
+for (const plugins of [[kit], [kit.elements], kit.elements]) {
+  const [first] = compile(plan, { plugins }).diagnostics;
+  console.log(first ? `${first.code} ${first.message}` : "drawn");
+}
+```
+
+It prints:
+
+```text
+E_PLUGIN_SHAPE `plugins[0]` is not an element definition: it has no `kind`, `keyword`, `parse`, `idPrefix`, `resolve`, `bounds`, `render`. It holds `name`, `elements`.
+E_PLUGIN_SHAPE `plugins[0]` is not an element definition: it is an array.
+drawn
+```
+
+<!-- plugin-entry:end -->
+
 **`resolve` — reading a value.** `resolve(node, ctx)` is handed a `ResolveCtx`.
 `ctx.evaluate(e)` evaluates an expression against the bindings in scope (a
 `let`, a `for` variable, a component parameter), `ctx.evalPt(p)` a point and
@@ -7642,7 +7706,9 @@ on the plan's grid. The member `ctx.eval` is the same function under its old
 name, deprecated and kept for plugins written against it: the public surface is
 append-only, so it goes only in a major version. New code calls `evaluate`. A
 plugin that builds a `ResolveCtx` itself must provide `evaluate` too, or spread
-the context it was handed. A plugin that wraps a built-in and hands it a
+the context it was handed. A context built from the declared members can place an
+opening `from … to jamb`, as long as it hands on at least one of the compiler's own
+functions unwrapped (`now` does not count). A plugin that wraps a built-in and hands it a
 context of its own should replace both members with the same function. A
 built-in honours one replaced alone only while the other is still the
 compiler's own: it then evaluates with the replaced one. When both differ from

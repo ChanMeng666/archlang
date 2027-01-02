@@ -1831,6 +1831,7 @@ function resolveBody(
       ? undefined
       : extras.pluginChecks?.forPlan({
           registry,
+          ctx,
           dropped,
           refusedIds,
           quietIds,

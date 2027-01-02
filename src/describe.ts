@@ -73,6 +73,7 @@ import { openAir } from "./analyze/room-kinds.js";
 import { storeyGroundOf } from "./analyze/ground-walk.js";
 import { rectOf } from "./analyze/size-rect.js";
 import type { EditAdvice } from "./publish-fixes.js";
+import { checkedOptions } from "./plugin-input.js";
 import { resolvePlanWith } from "./resolve-plan.js";
 import { gapOwners } from "./analyze/room-holding-most.js";
 import { buildingGround, storeyWalkEdges } from "./analyze/storey-walk.js";
@@ -1214,6 +1215,7 @@ export function describeSource(
   const w = opts.wastePct;
   if (w !== undefined && !(Number.isFinite(w) && w >= 0 && w <= MAX_WASTE_PCT))
     throw new RangeError(`describe: wastePct must be a number from 0 to ${MAX_WASTE_PCT}, got ${String(w)}`);
+  opts = checkedOptions(opts);
   const { ir, diagnostics, levels, plan } = resolvePlanWith(site, source, opts, advice);
   // Each storey summarised under its own net-area total (U.22, `summarize`).
   return summarizeResolved(ir, diagnostics, levels, opts, plan, optInFacts, source);

@@ -163,7 +163,9 @@ export interface CompileOptions {
   /**
    * Third-party element definitions, merged into a **per-call** registry (no
    * global mutation → cache-safe). Each must be a valid `ElementDef`; pass them
-   * through `registerElement` for validation. Plugin identity is folded into the
+   * through `registerElement` for validation. Anything else in the array is an `E_PLUGIN_SHAPE`
+   * error at source offset 0 once the plan needs it (a word nobody defines, or a part the entry lacks);
+   * `null`, an entry that cannot be read, and for `compile()` no array, are one whatever the plan says. Plugin identity is folded into the
    * compile cache key, so reusing the same array hits cache and a different
    * plugin set never bleeds across compiles.
    */

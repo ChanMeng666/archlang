@@ -171,6 +171,7 @@ import {
 } from "./impact-bindings.js";
 import { modulesOf } from "./import.js";
 import { BUILTIN_REGISTRY, createRegistry } from "./registry.js";
+import { checkedOptions } from "./plugin-input.js";
 import { resolveAllUnmemoised, resolvePlan } from "./resolve-full.js";
 import { exprReads, type TracedStorey, traceScopes } from "./scope-trace.js";
 import { NULL_WORLD } from "./world.js";
@@ -1193,6 +1194,7 @@ export function impactOf(
   /** Do not read the bindings: they ran out part way through the report (below). */
   unread = false,
 ): ImpactReport {
+  opts = checkedOptions(opts);
   const beforeOpts: ImpactOptions = { ...opts, world: opts.beforeWorld ?? opts.world };
   const A = readSide(before, beforeOpts, compiled?.before);
   const B = readSide(after, opts, compiled?.after);

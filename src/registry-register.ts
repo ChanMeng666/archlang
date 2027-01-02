@@ -2,6 +2,7 @@
  * Adding a plugin's elements, themes, hatches and back ends to a registry.
  * Apart because the playground's compiler chunk takes whole files (`src/compile-path.ts`), and no compile reads this.
  */
+import { ELEMENT_METHODS, OPTIONAL_METHODS } from "./plugin-shape-check.js";
 import type { Theme } from "./theme.js";
 import type { GeometryBackend } from "./geometry/backend.js";
 import type { ElementDef, ThemePlugin, HatchMetaInput, HatchPlugin } from "./registry.js";
@@ -16,10 +17,10 @@ export function registerElement(def: ElementDef): ElementDef {
   if (!def || typeof def !== "object") throw new TypeError("registerElement: expected an ElementDef object");
   if (!def.keyword) throw new TypeError("registerElement: def.keyword is required");
   if (!def.kind) throw new TypeError("registerElement: def.kind is required");
-  for (const m of ["parse", "idPrefix", "resolve", "bounds", "render"] as const) {
+  for (const m of ELEMENT_METHODS) {
     if (typeof def[m] !== "function") throw new TypeError(`registerElement: def.${m} must be a function`);
   }
-  for (const m of ["transform", "measures", "drawCost", "reads"] as const) {
+  for (const m of OPTIONAL_METHODS) {
     if (def[m] !== undefined && typeof def[m] !== "function")
       throw new TypeError(`registerElement: def.${m} must be a function when given`);
   }

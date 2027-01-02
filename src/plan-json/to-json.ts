@@ -8,6 +8,7 @@
  */
 
 import { seatingOf } from "../elements/seating.js";
+import { checkedOptions } from "../plugin-input.js";
 import { resolvePlan } from "../resolve-full.js";
 import { fmtMm, roundArea, snapToGrid } from "../num-format.js";
 import { outlineRoomTotal } from "../analyze/room-union.js";
@@ -1272,6 +1273,7 @@ export function planToJson(
   droppedKeeps?: number;
   dropped?: PlanJsonDropped[];
 } {
+  opts = checkedOptions(opts);
   const { ir, diagnostics, levels, plan } = resolvePlan(source, opts);
   if (!ir) return { diagnostics };
   // The registry `resolvePlan` resolved with (the built-ins, or the built-ins and `opts.plugins`),
