@@ -45,14 +45,15 @@ export function windowRoomsOf(ctx: LintContext): WindowRooms {
     );
     const other = otherLight(ctx.ir, ctx.rooms, roomRects, rules.tolMm, roofLit);
     // The way a door looks out is asked later, outside this meter: have its floors read here.
-    for (const doors of other.glazedDoors.values()) for (const d of doors) frontage(d, roomRects, rules.tolMm);
+    for (const glass of [...other.glazedDoors.values(), ...other.ontoPorch.values()])
+      for (const e of glass) frontage(e, roomRects, rules.tolMm);
     return { served, other };
   });
   if (plan && allowed) plan.left = Math.min(plan.left, allowed.left);
   const read = run.stop
     ? {
         served: new Map(),
-        other: { glazedDoors: new Map(), roofLit, indoorWindows: new Map(), ontoPorch: new Set<string>() },
+        other: { glazedDoors: new Map(), roofLit, indoorWindows: new Map(), ontoPorch: new Map() },
         stop: run.stop,
       }
     : run.value;

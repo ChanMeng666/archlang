@@ -73,6 +73,66 @@ describe("a window onto a room with an open side", () => {
     expect(verdict(plan({ walls: front(2400) }))).toBe("dark");
   });
 
+  it("takes no floor inside the shell for outdoors, drawn on or not", () => {
+    // The hall's east side has no wall, and what is beyond it is floor no room is drawn on.
+    const shell = (walls: string, more = "") => `plan "P" { ${walls}
+      room id=b at (0,0) size 4000x3000 label "" uses bedroom
+      room id=h at (4000,0) size 2000x3000 label "" uses circulation
+      wall id=p partition thickness 100 { (4000,0) (4000,3000) }
+      window on p at 1500 width 1200 ${more} }`;
+    const ring = () => `wall exterior thickness 200 { (0,0) (9000,0) (9000,3000) (0,3000) close }`;
+    const two = `wall exterior thickness 200 { (0,3000) (0,0) (9000,0) }
+      wall exterior thickness 200 { (9000,0) (9000,3000) (0,3000) }`;
+    const round = `wall exterior thickness 200 { (0,0) (7000,0) arc (7000,3000) radius 1600 cw (0,3000) close }`;
+    for (const walls of [ring(), two, round, ring().replace("exterior", "partition")])
+      expect(verdict(shell(walls))).toBe("dark");
+    // The same plan with the shell's east end gone, or low enough to look over, is a porch.
+    expect(verdict(shell("wall exterior thickness 200 { (9000,0) (0,0) (0,3000) (9000,3000) }"))).toBe("not checked");
+    const low = `wall exterior thickness 200 { (9000,0) (0,0) (0,3000) (9000,3000) }
+      wall exterior thickness 200 height 1000 { (9000,0) (9000,3000) }`;
+    expect(verdict(shell(low))).toBe("not checked");
+    expect(verdict(shell(low.replace("1000 {", "2400 {")))).toBe("dark");
+    // A porch outside a shell that has floor left over, and one a shell runs through with its front outside.
+    const more = `room id=q at (0,3000) size 4000x2000 label "" uses circulation
+      window on b.bottom at center width 1200`;
+    expect(verdict(shell(ring(), more))).toBe("not checked");
+    const through = shell(ring().replaceAll("9000", "5000"));
+    expect(verdict(through)).toBe("not checked");
+  });
+
+  it("does not say a room faces away from the sun when it looks that way across a porch", () => {
+    const site = (hemisphere: string, more: string) => `plan "P" { north up site { hemisphere ${hemisphere} }
+      room id=bed at (0,0) size 4000x3000 label "" uses bedroom
+      room id=p at (0,3000) size 4000x2000 label "" uses circulation
+      wall exterior thickness 200 { (0,0) (4000,0) (4000,3000) (0,3000) close }
+      window on bed.bottom at center width 1200 ${more} }`;
+    const read = (src: string) => {
+      expect(compile(src).errors).toEqual([]);
+      const families = lintCoverage(src)!.families.filter((f) =>
+        f.skipped?.some((s) => s.reason === "window-onto-open-porch"),
+      );
+      return [lint(src).some((d) => d.code === "W_ROOM_NOT_EQUATOR_FACING"), families.map((f) => f.family)];
+    };
+    const north = "window on bed.top at center width 1200";
+    const east = "window on bed.right at center width 1200";
+    // The porch lies south.
+    expect(read(site("north", north))).toEqual([false, ["orientation"]]);
+    expect(read(site("south", north))).toEqual([false, []]);
+    expect(read(site("south", east))).toEqual([true, []]);
+    expect(read(site("north", "")).at(1)).toContain("orientation");
+    const shut = north + " wall exterior thickness 200 { (0,3000) (0,5000) (4000,5000) (4000,3000) }";
+    expect(read(site("north", shut))).toEqual([true, []]);
+  });
+
+  it("leaves a brief's facing unmeasured only on the side of the porch", () => {
+    const asks = (facing: string) => {
+      const brief = { roomsInclude: [{ concept: "bedroom", windows: { min: 1, facing } }] } as Intent;
+      return validateIntent(plan({}), brief).violations.map((v) => v.code);
+    };
+    expect(asks("E")).toEqual(["E_INTENT_UNMEASURED"]);
+    expect(asks("W")).toEqual(["E_INTENT_NO_WINDOW"]);
+  });
+
   it("looks over a low wall and not over one as high as a door", () => {
     const low = (h: number) => `wall exterior thickness 200 height ${h} { ${ALL} }`;
     expect(verdict(plan({ walls: low(1000) }))).toBe("not checked");

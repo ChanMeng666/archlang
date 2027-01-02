@@ -10,7 +10,7 @@
  * model, no latitude and no date anywhere in ArchLang — "habitable rooms want the
  * equator-facing aspect" is a drafting heuristic, and a heuristic is all this reports.
  *
- * Four conditions, each carrying its reason:
+ * Five conditions, each carrying its reason:
  *
  *  - **Fires only when the plan declares a `site` with a `street` or a `hemisphere`.** No
  *    `site`, or a `site` with only a `boundary`, a `ground` or a `datum` (RM-D144, no
@@ -19,6 +19,8 @@
  *  - **Requires ≥ 1 window.** A zero-window bedroom is already `W_BEDROOM_NO_WINDOW`'s
  *    report; double-reporting one defect under two codes makes a `--code`-filtered read
  *    misleading.
+ *  - **Glass onto an open porch is not judged.** It lets in light, and how far is not worked out. So a room that
+ *    looks to the equator side only across one is filed to the coverage report (RM9.1016).
  *  - **Exact test, no fuzz.** "None faces `equator_side`" — not "none faces it or an
  *    adjacent quarter". A quarter-tolerance would be a threshold with no derivation.
  *  - **No `FixSuggestion`.** The remedy is "move a window to the other facade", which is
@@ -33,7 +35,7 @@
 
 import { roomUses } from "../../analyze/room-uses.js";
 import type { Diagnostic } from "../../diagnostics.js";
-import type { RRoom } from "../../ir.js";
+import type { RDoor, RRoom, RWindow } from "../../ir.js";
 import { planCenterOfRooms, toCompass, openingFacing } from "../../site.js";
 import { siteOrientation } from "../../site-orientation.js";
 import { siteBlock } from "../../site-block.js";
@@ -74,7 +76,9 @@ export const roomNotEquatorFacing: LintRule = {
         return (
           isHabitable(r) &&
           rect &&
-          (windowsLighting(ctx, r.id).length > 0 || windowRoomsOf(ctx).other.glazedDoors.has(r.id))
+          (windowsLighting(ctx, r.id).length > 0 ||
+            windowRoomsOf(ctx).other.glazedDoors.has(r.id) ||
+            windowRoomsOf(ctx).other.ontoPorch.has(r.id))
         );
       });
       // A declared `site` with neither a `street` nor a `hemisphere` is not "no site" (RM-D144).
@@ -103,11 +107,17 @@ export const roomNotEquatorFacing: LintRule = {
       }
       const wins = windowsLighting(ctx, r.id);
       const doors = other.glazedDoors.get(r.id) ?? [];
-      if (wins.length + doors.length === 0) continue;
-      const facings = [...wins, ...doors].map((w) =>
-        toCompass(openingFacing(w, rect, planCenter, ctx.roomRects, ctx.rules.tolMm), turns),
-      );
+      const porch = other.ontoPorch.get(r.id) ?? [];
+      if (wins.length + doors.length + porch.length === 0) continue;
+      const facing = (w: RWindow | RDoor) =>
+        toCompass(openingFacing(w, rect, planCenter, ctx.roomRects, ctx.rules.tolMm), turns);
+      const facings = [...wins, ...doors].map(facing);
       if (facings.includes(equator)) continue;
+      // Glass that looks that way across a porch may bring the light in: how far is not worked out.
+      if (facings.length === 0 || porch.some((w) => facing(w) === equator)) {
+        ctx.skip("window-onto-open-porch", r);
+        continue;
+      }
       out.push({
         severity: "warning",
         code: "W_ROOM_NOT_EQUATOR_FACING",

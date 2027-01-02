@@ -21,6 +21,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   such a room lost its overall width, or was given 6600 or 6700 mm, depending on which walls were marked `exterior`.
   It reads 6200 mm, to the straight facade, as it did without the room. A bay that stands out on straight sides, with
   a flat or a bowed front, is still measured to its outer edge when it has its own room.
+- **Behaviour change.** Automatic overall dimensions of a house with a round bay now stop at the straight facade
+  beside the bay when the only room behind it is no wider than the bay, or when the bay is part of a room that is
+  no wider. They ran to the tip: 4581.97 mm instead of 4200 in the case we checked. It holds for a bay drawn with
+  several arcs, and with a partition on the line the bay springs from.
+- **Behaviour change.** Where an outline ends in an arc that curves into the building, and the arc is a wall
+  statement of its own, the automatic overall dimension at that end now reaches the corners the sheet draws: 6240 mm
+  instead of 6200 or 6160 in the case we checked. Across it, the dimension still stops at the straight facades,
+  which those corners pass by 40 mm. One statement with the same points has mitred corners and still reads 6438.1.
+- **Behaviour change.** A room whose only window or `door glazed_sliding` looks onto an open porch drawn as a room
+  is now reported as not checked for daylight, and no longer as having none. Light comes in through the porch, and
+  ArchLang has no basis for how deep it reaches. `lint` lists the room in its coverage report as
+  `window-onto-open-porch`. `W_ROOM_NOT_EQUATOR_FACING` leaves out a room that looks to the equator side only across
+  such a porch. `suggest` offers no window for it, a brief's `windows` reports `E_INTENT_UNMEASURED`, and taste
+  leaves it out of R7 and R12. A porch is open when more than 300 mm of one edge has no wall at least as high as a
+  door's head, no other indoor room stands there, and the gap is outside every closed ring of exterior walls. A
+  porch drawn with walls all round still counts as indoors.
 
 ## [1.92.0] - 2027-01-02
 

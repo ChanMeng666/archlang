@@ -1354,7 +1354,8 @@ function checkRoomWindows(
   if (!pass && light && found.windows + found.doors + found.roof < p.min) {
     chargeSteps(assigned.length);
     const wanted = new Set(assigned);
-    const onto = (r: RoomSummary, k: number) => light[k]?.ontoPorch.has(r.id) && wanted.has(r);
+    const onto = (r: RoomSummary, k: number) =>
+      wanted.has(r) && light[k]?.ontoPorch.get(r.id)?.some((f) => letter === undefined || f === letter);
     if (storeysOf(summary).some((s, k) => light[k]?.ontoPorch.size && s.rooms.some((r) => onto(r, k))))
       return { predicate: p, pass: false, unread: true, detail: ONTO_PORCH };
   }

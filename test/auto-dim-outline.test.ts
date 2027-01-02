@@ -461,6 +461,45 @@ it("measures to the straight facade when the one room behind a bay is no wider t
   overall(drawing(`${apseEnd}\nroom at (1000,1000) size 1500x1500 label ""`), "4200", "5200");
 });
 
+it("reads a bay of several arcs, and one with a partition on its chord, as one plain bay (RM9.1028)", () => {
+  const shell = (curve: string) => `wall exterior thickness 200 { (0,0) ${curve} (6000,0) (6000,4000) (0,4000) close }`;
+  const each = (points: string[]) =>
+    points.slice(1).map((p, i) => `wall exterior thickness 200 { ${points[i]!.replace(/arc | radius.*/g, "")} ${p} }`);
+  const legs = `wall exterior thickness 200 { (0,4000) (0,0) (2000,0) }
+    wall exterior thickness 200 { (4000,0) (6000,0) (6000,4000) (0,4000) }`;
+  const halves = ["(2000,0)", "arc (3000,-381.966) radius 1500 cw", "arc (4000,0) radius 1500 cw"];
+  const hollow = [
+    "(2000,0)", // its two ends curve the other way
+    "arc (2300,-260) radius 400 ccw",
+    "arc (3700,-260) radius 1500 cw",
+    "arc (4000,0) radius 400 ccw",
+  ];
+  const plain = shell("(2000,0) arc (4000,0) radius 1500 cw");
+  const rooms = ['room at (2000,0) size 2000x4000 label ""', 'room at (2200,1000) size 1600x1500 label ""'];
+  const walls = [halves, hollow].flatMap((c) => [shell(c.join(" ")), [legs, ...each(c)].join("\n")]);
+  walls.push(
+    ...[50, 100, 200, 300].map((t) => `${plain} wall partition thickness ${t} { (2000,0) (4000,0) }`),
+    `${shell(halves.join(" "))} wall partition thickness 100 { (4000,0) (2000,0) }`,
+  );
+  for (const wall of walls)
+    for (const room of rooms)
+      for (const [angle, mirror] of frames)
+        overall(
+          placed(`${wall}\n${room}`, angle, mirror),
+          angle % 180 ? "4200" : "6200",
+          angle % 180 ? "6200" : "4200",
+        );
+  // Three bays in a row: the one in the middle has no straight wall of its own.
+  const row = shell("(1000,0) arc (2300,0) radius 1000 cw arc (3600,0) radius 1000 cw arc (4900,0) radius 1000 cw");
+  overall(drawing(`${row}\nroom at (2400,1000) size 1000x1000 label ""`), "6200", "4200");
+  // No straight wall runs on beside this one: the two arcs are the end of the building, 900 and a half wall out.
+  const end = `wall exterior thickness 200 { (0,0) arc (2000,-900) radius 2400 cw arc (4000,0) radius 2400 cw (4000,4000) (0,4000) close }
+    wall partition thickness 100 { (0,0) (4000,0) } room at (0,0) size 4000x4000 label ""`;
+  const scene = drawing(end);
+  const { lo, hi } = { lo: paintedBounds(scene).y[0], hi: paintedBounds(scene).y[1] };
+  expect(+figures(scene)[1]!).toBeCloseTo(hi - lo, 1);
+});
+
 it("measures an end that curves into the building to the corners drawn there (RM9.1028)", () => {
   // Half-chord 2000, radius 2500: the radius at each end leans 0.6 along x and 0.8 along y. The arc wall's
   // square cap stands 100 * 0.6 + 100 * 0.8 past x=6000, farther than the legs' own 100.
@@ -474,9 +513,12 @@ it("measures an end that curves into the building to the corners drawn there (RM
         for (const [angle, mirror] of frames) {
           const scene = placed(body, angle, mirror);
           overall(scene, angle % 180 ? "4200" : "6240", angle % 180 ? "6240" : "4200");
-          const axis = angle % 180 ? "y" : "x";
-          const [lo, hi] = paintedBounds(scene)[axis];
-          expect(hi - lo).toBeCloseTo(6240, 6);
+          const painted = paintedBounds(scene);
+          const [along, across] = (angle % 180 ? ["y", "x"] : ["x", "y"]) as ["x" | "y", "x" | "y"];
+          expect(painted[along][1] - painted[along][0]).toBeCloseTo(6240, 6);
+          // The caps stand 100 * 0.8 + 100 * 0.6 off the corners across too, 40 past each straight facade, and
+          // the span across is the facades' own (RM-D93), as it is past an arc that curves outwards.
+          expect(painted[across][1] - painted[across][0]).toBeCloseTo(4280, 6);
         }
   // Past thick legs a thin curve adds nothing: 300 of each, for the west wall and the legs' own cap.
   overall(drawing(`${wall(legs, 600)} ${wall(arc[0]!)} ${room}`), "6600", "4600");

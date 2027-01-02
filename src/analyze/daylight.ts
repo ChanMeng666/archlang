@@ -31,9 +31,9 @@ export interface OtherLight {
   roofLit: RoofLit;
   /** The windows that look into another room indoors, each with the rooms it therefore brings no daylight. */
   indoorWindows: ReadonlyMap<RWindow, ReadonlySet<string>>;
-  /** The rooms with a window or a glazed door onto a room with an open side ({@link openPorches}). Light comes in
-   *  there, and how deep it reaches is not worked out: such a room is not called dark for want of other light. */
-  ontoPorch: ReadonlySet<string>;
+  /** The windows and glazed doors of each room that look onto a room with an open side ({@link openPorches}). Light
+   *  comes in there, and how deep it reaches is not worked out: such a room is not called dark for want of other light. */
+  ontoPorch: ReadonlyMap<string, readonly (RWindow | RDoor)[]>;
 }
 
 /** The roof windows that light each room of one storey, in source order; only the rooms they light. */
@@ -244,15 +244,20 @@ export function otherLight(
     return (id) => (minus.has(id) && overPlus) || (plus.has(id) && overMinus);
   };
   const indoorWindows = new Map<RWindow, Set<string>>();
-  const ontoPorch = new Set<string>();
+  const ontoPorch = new Map<string, (RWindow | RDoor)[]>();
+  const seesPorch = (id: string, e: RWindow | RDoor) => {
+    chargeSteps(1);
+    const list = ontoPorch.get(id);
+    if (list) list.push(e);
+    else ontoPorch.set(id, [e]);
+  };
   const openSided = openPorches(ir, rooms, tol, outdoors);
   // Rooms `ids` get no light from the sides they look at: is one of the rooms there open to the outside? A room
   // with an open side of its own stands in a plan whose walls are not all drawn, where a missing wall says nothing.
-  const facePorch = (ids: Iterable<string>, [minus, plus]: readonly [Side, Side]) => {
+  const facePorch = (e: RWindow | RDoor, ids: Iterable<string>, [minus, plus]: readonly [Side, Side]) => {
     for (const id of ids) {
-      if (ontoPorch.has(id)) continue;
       const ahead = [...(minus.has(id) ? plus.keys() : []), ...(plus.has(id) ? minus.keys() : [])];
-      if (ahead.some((k) => k !== id && openSided(k)) && !openSided(id)) ontoPorch.add(id);
+      if (ahead.some((k) => k !== id && openSided(k)) && !openSided(id)) seesPorch(id, e);
     }
   };
   for (const e of ir.elements) {
@@ -267,7 +272,7 @@ export function otherLight(
       const dark = [...sides[0].keys(), ...sides[1].keys()].filter((id) => faces(id) && !lights(id));
       if (dark.length > 0) {
         indoorWindows.set(e, new Set(dark));
-        facePorch(dark, sides);
+        facePorch(e, dark, sides);
       }
       continue;
     }
@@ -279,7 +284,7 @@ export function otherLight(
         const other = between[1 - i]!;
         if (!roomRects.has(id)) continue;
         if (other === EXTERIOR_NODE || outdoors(other)) credit(id, e);
-        else if (openSided(other) && !openSided(id)) ontoPorch.add(id);
+        else if (openSided(other) && !openSided(id)) seesPorch(id, e);
       }
       continue;
     }
@@ -304,7 +309,7 @@ export function otherLight(
     for (const id of roomRects.keys())
       if (fronts(e, id, roomRects, tol)) {
         if (([0, 1] as const).some((i) => sides[i].has(id) && looksOut(i))) credit(id, e);
-        else facePorch([id], sides);
+        else facePorch(e, [id], sides);
       }
   }
   return { glazedDoors, roofLit, indoorWindows, ontoPorch };
