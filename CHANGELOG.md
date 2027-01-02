@@ -232,6 +232,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   nothing said so. A category (`exterior`, `partition`, or one that some wall of that storey has) is not a name and is not reported.
 - A `keep` in a component that names a door, window or opening hosted by a wall outside the component now measures it
   on that wall, and its message names the rooms on the two sides. It read the opening as if it stood on no wall.
+- In a DXF, the note that says how room areas are measured is no longer written across an outward-opening door, or across any
+  other line, arc or hatch. It moves beside what is in its way, to other free space at the sheet's edge, or just
+  below the sheet, and keeps its size. Files where nothing crossed the note are unchanged.
 
 ### Added
 

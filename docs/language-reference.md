@@ -7038,7 +7038,7 @@ lack the room geometry. A measurement that exceeds the work limit omits the area
 its unit: `$INSUNITS` 4 (millimetres) and `$MEASUREMENT` 1 (metric), so a CAD program
 inserts the plan at true size. `$EXTMIN` and `$EXTMAX` state the drawing's extents and the
 opening view holds them. An overlay (`headroom`, `woflv`) is not counted. The WoFlV table still
-moves the room-area note, which stands at the foot of the page, and the extents follow the note. Entities sit on NCS-style layers by discipline:
+moves the room-area note, which normally stands at the foot of the page, and the extents follow the note. Entities sit on NCS-style layers by discipline:
 architectural `A-` (`A-DOOR`, `A-GLAZ`, `A-FLOR`, `A-ANNO-DIMS`, …), landscape `L-` and
 civil `C-` for the ground, and `V-` for an axonometric view. Walls go on two layers: a
 wall of category `exterior` on `A-WALL-EXTR`, every other wall on `A-WALL-INTR`, so you
