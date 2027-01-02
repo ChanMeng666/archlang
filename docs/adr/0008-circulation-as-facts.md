@@ -381,7 +381,7 @@ can move from one doorway of it to the next without touching a wall or a column.
 - **A column's gap is measured too.** Away from furniture, the lines measure what a column in a passage leaves. A body
   still keeps off it as off a piece of furniture, so two columns closer than the body stop the walk, and the message
   says how wide the gap is. Any other column (near furniture, in another room, or further than that from every face)
-  keeps its reading on the grid. One case is not exact: where every way through is narrower than about 400 mm and a
+  keeps its reading on the grid. One case is not exact: where every way through is narrower than about 450 mm and a
   column stands beside the wall, the number may be too low. The warning is still right.
 - **The overlay's mark** moves onto a line only where the line narrows the walk. Elsewhere it stays at the doorway.
 - **No new code, and no changed threshold.** `W_PATH_TOO_NARROW` names the passage and the two faces. A width equal
