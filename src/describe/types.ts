@@ -900,6 +900,9 @@ export interface WallFact {
   closed: boolean;
   /** As `wall_status` reports it. Absent unless written; a `demolish` wall is listed with it. */
   status?: WallStatus;
+  /** The author wrote `load_bearing` on the wall: an annotation, not a structural check, and nothing is inferred
+   *  from it. Absent when not written, which does not say the wall bears no load. */
+  load_bearing?: true;
   /** The wall's height, mm, as `heights.walls[].height`. Only on a plan that authors a height (a
    *  `height` on the plan, a storey or a wall): absent where none is written, and absent too where
    *  the `heights` block is open for another reason (a `slab`, a `clear`, a datum, a ground level or

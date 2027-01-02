@@ -1,6 +1,7 @@
 /**
  * The fixture catalogue's figures as data (card RM9.1034): for each word `furniture` draws a symbol for, the size it
- * takes when none is written, the limits a written size is held to, and the clear floor asked in front of it. For a
+ * takes when none is written, the limits a written size is held to, the clear floor asked in front of it, and whether it
+ * stands on the floor, lies under other pieces or hangs. For a
  * program that places pieces and has to know how large one is before it stands in a plan.
  *
  * Nothing is stated here: each figure is read from where the compiler and `lint` read it (`src/fixtures-catalog.ts`,
@@ -8,6 +9,7 @@
  * page of the playground does.
  */
 import { canonicalFixture } from "./elements/fixture-families.js";
+import { fixtureSits, type FixtureSits } from "./fixture-sits.js";
 import { frontClearanceMm } from "./fixtures-catalog-facts.js";
 import { CATALOG_CATEGORIES, defaultFootprint } from "./fixtures-catalog.js";
 import { DEFAULT_RULESET } from "./lint/ruleset.js";
@@ -26,6 +28,10 @@ export interface FixtureSize {
   /** The clear floor `W_FURN_CLEARANCE` asks in front of the piece under the default ruleset, measured from the edge
    *  opposite its back. `null`: it asks none. */
   front_clear: number | null;
+  /** Where the piece sits in height: on the `floor`, an `underlay` other pieces stand on, `hung` on the wall at the
+   *  height the plan is cut at, or `overhead`, above it. It tells which pieces may share a place
+   *  (`W_FURNITURE_OVERLAP`), and gives no height in mm. */
+  sits: FixtureSits;
   /** The side that is the longer one in every model. `W_FOOTPRINT_TRANSPOSED` warns when a size makes the other side
    *  the longer by 5 to 4 or more. Absent when the family is sold in both shapes, or is not judged. */
   long_side?: "along" | "depth";
@@ -65,6 +71,7 @@ export function fixtureSizes(): FixtureSizes {
         ...(family !== undefined && family !== category ? { alias_of: family } : {}),
         default_size: size && { along: size.along, depth: size.depth },
         front_clear: front > 0 ? front : null,
+        sits: fixtureSits(category)!,
         ...(judged ? { long_side: judged.along > judged.depth ? ("along" as const) : ("depth" as const) } : {}),
         ...(ADULT_BEDS.has(category) && length !== null && width !== null ? { smallest: { length, width } } : {}),
       };

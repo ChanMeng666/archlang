@@ -1437,7 +1437,8 @@ load-bearing. It may stand between the head clauses (`material`, `height`, `stat
 before the first or after the last, once; a second one is `E_DUP_CLAUSE`, and `loadbearing` or
 `load-bearing` is a parse error that names the spelling. It is an annotation, not a structural
 check, and it does not say the wall really carries load: the compiler infers nothing from it,
-`describe` does not list it, and no lint rule or `keep` reads it. A marked wall draws a core band
+the default `describe` does not list it (`describe --facts walls` repeats the word on the wall's row), and
+no lint rule or `keep` reads it. A marked wall draws a core band
 along its centreline: a clear casing 0.6 of the thickness wide with a core 0.28 wide in the wall
 pen, over the wall's own hatch or a `status new` wall's solid fill. The band is the wall's own
 shape, narrower: it turns the wall's corners, follows an arc as an arc, ends as the wall ends (at a

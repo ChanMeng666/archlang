@@ -37,6 +37,13 @@ import {
 } from "./io.js";
 import { DEFAULT_TEMPLATE, listTemplates } from "./templates.js";
 
+/** Where a piece that is not on the floor sits, as `manifest --fixtures` prints it. */
+const SITS_TEXT = {
+  underlay: "lies under other pieces",
+  hung: "hangs clear of the floor",
+  overhead: "hangs above",
+} as const;
+
 /** `manifest --fixtures`: the catalogue's sizes, one line a word. */
 function cmdManifestFixtures(args: Args, io: CliIo): number {
   const sizes = fixtureSizes();
@@ -49,6 +56,7 @@ function cmdManifestFixtures(args: Args, io: CliIo): number {
     const facts = [
       f.default_size ? `${f.default_size.along}x${f.default_size.depth}` : "no default size, write one",
       ...(f.front_clear !== null ? [`${f.front_clear} clear in front`] : []),
+      ...(f.sits !== "floor" ? [SITS_TEXT[f.sits]] : []),
       ...(f.long_side ? [`longer ${f.long_side === "along" ? "along its back" : "from back to front"}`] : []),
       ...(f.smallest ? [`at least ${f.smallest.length} long and ${f.smallest.width} wide`] : []),
       ...(f.alias_of !== undefined ? [`same as ${f.alias_of}`] : []),

@@ -21,6 +21,7 @@ import { outlinesUnread, takeOutline, partsAlong } from "./outline-steps.js";
 import { DEFAULT_CLEAR_ALLOWANCE_MM } from "../analyze.js";
 import { connectorClearWidth } from "../analyze/access-graph.js";
 import { rectOf } from "../analyze/size-rect.js";
+import { fixtureSits, type FixtureSits } from "../fixture-sits.js";
 import { frontClearanceMm, isTallUnit } from "../fixtures-catalog-facts.js";
 import type { DeclaredObstacle } from "../furniture-relation.js";
 import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, spanAxis } from "../geometry/door-rects.js";
@@ -205,6 +206,10 @@ export interface FurnitureFact {
   room?: string;
   /** The catalogue's front clearance for the category; absent when it lists none. */
   catalogue_front_mm?: number;
+  /** Where the catalogue says the piece sits when that is not on the floor: an `underlay` other pieces stand on, `hung`
+   *  on the wall at the height the plan is cut at, or `overhead`, above it. Absent for a piece on the floor, and for a
+   *  word the catalogue does not have. `fixtureSizes()` gives it for every word, `floor` included. */
+  sits?: Exclude<FixtureSits, "floor">;
 }
 
 /** One storey's clearance measures. `stairs` is `null` past the stair rules' work budget. */
@@ -270,11 +275,13 @@ function wcFacts(ctx: LintContext): WcFact[] {
 function furnitureFacts(ctx: LintContext): FurnitureFact[] {
   return ctx.furniture.map((f) => {
     const front = f.poly ? 0 : frontClearanceMm(f.category);
+    const sits = fixtureSits(f.category);
     return {
       id: f.id,
       category: f.category,
       ...roomKey(f, ctx),
       ...(front > 0 ? { catalogue_front_mm: len(front) } : {}),
+      ...(sits !== undefined && sits !== "floor" ? { sits } : {}),
     };
   });
 }

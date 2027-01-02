@@ -131,12 +131,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `archlang manifest --fixtures` and `fixtureSizes()` give the furniture catalogue's figures as data: each word's
-  default size, the clear floor `lint` asks in front of it, and the limits on a written size.
+  default size, the clear floor `lint` asks in front of it, and the limits on a written size. `sits` says whether the
+  piece stands on the floor, lies under other pieces (a rug), or hangs on the wall or overhead (a `tv`, a wall cabinet).
   See [the sizes as data](https://github.com/ChanMeng666/archlang/blob/main/docs/furniture.md#the-sizes-as-data).
 - `archlang describe --sources` and `describe(src, { sources: true })` say where each element is written: a span,
   the imported file it is in, and for an opening or a piece of furniture the clause that places it. An element made in a
   loop or a component says that its statement can make others. Without the option the output does not change.
   See [Sources](https://github.com/ChanMeng666/archlang/blob/main/docs/analysis.md#sources--where-each-element-is-written).
+- `archlang describe --facts clearances` gives `sits` on a piece of furniture that is not on the floor: `underlay`,
+  `hung` or `overhead`. See [Clearances](https://github.com/ChanMeng666/archlang/blob/main/docs/analysis.md#clearances--what-each-clearance-rule-measured).
+- `archlang describe --facts walls` gives `load_bearing: true` on a wall the plan marks `load_bearing`. It repeats the
+  author's annotation and checks nothing.
+  See [Walls](https://github.com/ChanMeng666/archlang/blob/main/docs/analysis.md#walls--every-wall-as-drawn-one-row-a-wall).
 - In the repository only: the sources of the short npm names `archlang-mcp` and `archlang-3d`, in `short-names/`,
   as published, with a test that holds them to those files and runs each one offline.
 - In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/README.md#the-detail-of-one-door)
