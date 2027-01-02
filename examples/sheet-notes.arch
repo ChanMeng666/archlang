@@ -45,7 +45,7 @@ plan "Sheet Notes Flat" {
   # there): it goes on the swing side, behind the hinge, where the leaf never reaches.
   door id=d_front on shell at 2500 width 1000 hinge left swing in
   door id=d_bed on w_mid at 1500 width 900 hinge right swing out
-  door id=d_study sliding on w_mid at 4500 width 900
+  door id=d_study sliding on w_mid at 4500 width 2000
 
   # ---- windows -----------------------------------------------------------------
   window on shell at 26000 width 1800
