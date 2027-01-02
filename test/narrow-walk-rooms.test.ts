@@ -101,6 +101,16 @@ suite("RM9.1003: a narrow passage names every room it limits", () => {
     expect(said[2]).toEqual(said[0]);
   });
 
+  it("tells rooms with no label, no id and one size apart by where they stand, not by the order written", () => {
+    const said = ORDERS.map((order) =>
+      narrow(plan(order, { names: ["", "", "", "", ""] }).replaceAll(/room id=r\d/g, "room")).map((d) => d.message),
+    );
+    expect(said[0]).toHaveLength(1);
+    expect(said[0]![0]).toMatch(/and 2 more meets the same bottleneck\.$/);
+    expect(said[1]).toEqual(said[0]);
+    expect(said[2]).toEqual(said[0]);
+  });
+
   it("goes away with the widths its hints give", () => {
     const [d] = narrow(plan(ORDERS[0]!));
     const width = Number(/to `width (\d+)`/.exec(d!.hints!.join(" "))![1]);

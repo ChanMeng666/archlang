@@ -58,7 +58,7 @@ import { edgeNames } from "../edge-names.js";
 import { entranceInputs, entranceWays, walkAccessGraph } from "../../analyze/entrance.js";
 import { landedOn, runWidth } from "../../analyze/nav-grid.js";
 import { fmt2, snapToGrid } from "../../num-format.js";
-import { roomAreaMm2 } from "../../geometry/room-ring.js";
+import { roomAreaMm2, roomRing } from "../../geometry/room-ring.js";
 import type { Point } from "../../ast.js";
 import type { RDoor, RFurniture, ROpening, RRoom, RStair } from "../../ir.js";
 import { isBypass, MEET_TOL_MM } from "../../opening-junctions.js";
@@ -1551,15 +1551,35 @@ function throughSet(
 
 const roomRanks = new WeakMap<LintContext, ReadonlyMap<string, { at: number; room: RRoom }>>();
 
-/** Each room's place in one order that neither the order the plan is written in nor the way the page is turned
- *  changes: by its label, then its floor area, then its id. */
+/** Each room's place in one order that the order the plan is written in never changes: by its label, then its floor
+ *  area, then the id its author gave it. None of those turns with the page. Rooms still alike have a numbered id, which
+ *  follows the writing, so where they stand decides: the leftmost corner, the top one of two, then the whole outline. */
 function roomRankOf(ctx: LintContext): ReadonlyMap<string, { at: number; room: RRoom }> {
   let ranks = roomRanks.get(ctx);
   if (!ranks) {
-    const keys = ctx.rooms.map((r) => ({ id: r.id, room: r, label: r.label ?? "", area: Math.round(roomAreaMm2(r)) }));
     const byText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
-    keys.sort((a, b) => byText(a.label, b.label) || a.area - b.area || byText(a.id, b.id));
-    ranks = new Map(keys.map((k, i) => [k.id, { at: i, room: k.room }]));
+    const keys = ctx.rooms.map((room) => ({
+      room,
+      label: room.label ?? "",
+      area: Math.round(roomAreaMm2(room)),
+      id: room._idAuthored ? room.id : "",
+    }));
+    const corners = new Map<RRoom, readonly Point[]>();
+    const cornersOf = (r: RRoom): readonly Point[] => {
+      let ps = corners.get(r);
+      if (!ps) corners.set(r, (ps = [...roomRing(r)].sort((a, b) => a.x - b.x || a.y - b.y)));
+      return ps;
+    };
+    const byPlace = (a: RRoom, b: RRoom): number => {
+      const [p, q] = [cornersOf(a), cornersOf(b)];
+      for (let i = 0; i < Math.min(p.length, q.length); i++) {
+        const d = p[i]!.x - q[i]!.x || p[i]!.y - q[i]!.y;
+        if (d !== 0) return d;
+      }
+      return p.length - q.length;
+    };
+    keys.sort((a, b) => byText(a.label, b.label) || a.area - b.area || byText(a.id, b.id) || byPlace(a.room, b.room));
+    ranks = new Map(keys.map(({ room }, at) => [room.id, { at, room }]));
     roomRanks.set(ctx, ranks);
   }
   return ranks;
@@ -2195,9 +2215,10 @@ export const pathTooNarrow: LintRule = {
       if (d) out.push(d);
     }
     const routeDoor = circ.routes.length ? columnOnRoute(ctx) : undefined;
-    // One room keeps its own routes in the order of the uses they serve.
+    // Judged nearest first, and listed in the order the model gives them. One room keeps its own routes in
+    // the order of the uses they serve.
     const routes = [...circ.routes].sort((a, b) => nearFirst(a.fromRoomId, b.fromRoomId));
-    const routeFilings: Filed[] = [];
+    const routeFilings = new Map<(typeof routes)[number], Filed>();
     for (const rt of routes) {
       const w = rt.bottleneckClearWidthMm;
       if (w >= min) continue;
@@ -2242,10 +2263,13 @@ export const pathTooNarrow: LintRule = {
             doorsClear: solid && routePart(rt.fromRoomId) === routePart(rt.toRoomId),
           }),
       };
-      routeFilings.push(mine);
-      out.push(mine.d);
+      routeFilings.set(rt, mine);
     }
-    for (const f of [...filings.values(), ...routeFilings])
+    for (const rt of circ.routes) {
+      const d = routeFilings.get(rt)?.d;
+      if (d) out.push(d);
+    }
+    for (const f of [...filings.values(), ...routeFilings.values()])
       if (f.same.length > 0)
         f.d!.message += ` The ${f.route ? "route from" : "walk to"} ${listedShort(f.same)} meets the same bottleneck.`;
     // RM1.6b: every pinch here is measured against the one minimum.
