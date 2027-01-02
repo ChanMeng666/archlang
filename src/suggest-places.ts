@@ -148,25 +148,28 @@ export function floorSpans(
 ): Span[][] {
   const { doorwayLandingMm: landing, swingClearanceMm: clearance } = on.rules;
   const line = axis === "h" ? run.a.y : run.a.x;
-  chargeSteps(2 * on.leaves.length + on.doors.length);
+  chargeSteps(2 * on.leaves.length + on.doors.length + on.pieces.length);
   const boxes = (list: BBox[]) => list.map((box): Piece => ({ box }));
-  const swept = boxes([...on.leaves.map(sweptBox), ...on.doors.flatMap((d) => doorLandingRect(d, landing) ?? [])]);
+  const sweeps = boxes(on.leaves.map(sweptBox));
+  const swept = [...sweeps, ...boxes(on.doors.flatMap((d) => doorLandingRect(d, landing) ?? []))];
   const parked = boxes(on.leaves.map(parkedBox));
   const stand = run.thickness / 2 + landing;
   // A leaf turns about the wall's line, and a piece it only grazes is in its way. Less than 1 mm is no overlap here.
   const leaf = Math.max(width + clearance + 2, stand);
   const grown = ([a, b]: Span): Span => [a - clearance, b + clearance];
-  const side = (near: number, far: number): Span[] => {
-    const [n, f] = [near > stand ? near : 0, far > stand ? far : 0];
+  /** The spans for a leaf that opens into the room, to the far side, or either. */
+  const side = (near: boolean, far: boolean): Span[] => {
+    // A shut leaf stands on the wall's line, so the side it does not open to keeps the clearance off it too.
+    const [n, f] = [near ? leaf : clearance, far ? leaf : clearance];
     return [
-      ...spansIn(on.pieces, axis, line, into, near, far),
-      ...(clearance > 0 ? spansIn(on.pieces, axis, line, into, n, f).map(grown) : []),
+      ...spansIn(on.pieces, axis, line, into, near ? leaf : stand, far ? leaf : stand),
+      ...(clearance > 0 ? spansIn([...on.pieces, ...sweeps], axis, line, into, n, f).map(grown) : []),
       ...spansIn(parked, axis, line, into, stand, stand),
-      ...spansIn(swept, axis, line, into, n, f).map(grown),
+      ...spansIn(swept, axis, line, into, near ? leaf : 0, far ? leaf : 0).map(grown),
     ];
   };
-  const [inward, outward] = [side(leaf, stand), side(stand, leaf)];
-  if (!outside) return [side(leaf, leaf), inward, outward];
+  const [inward, outward] = [side(true, false), side(false, true)];
+  if (!outside) return [side(true, true), inward, outward];
   return [
     [...inward, ...exitSpans(run, axis, into, on, true)],
     [...outward, ...exitSpans(run, axis, into, on, false)],

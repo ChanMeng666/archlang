@@ -331,6 +331,79 @@ it.each([
   expect(texts(850, { ruleset: { exitApproachMm: null } })).toEqual([""]);
 });
 
+/** One 3000 mm outside wall before one room, and what stands on either side of it. */
+const front = (...lines: string[]) => `plan "P" {
+  wall id=w exterior thickness 200 { (0,0) (3000,0) }
+  room id=a at (0,0) size 3000x4000 uses living
+  ${lines.join("\n  ")}
+}`;
+const only = (source: string, opts: SuggestOptions) => {
+  const choices = offered(source, "W_NO_ENTRANCE", opts);
+  expect(choices.flatMap((c) => c.gained)).toEqual([]);
+  return choices.map((c) => c.text);
+};
+
+it("keeps the swing clearance off a shut leaf on both sides of its wall", () => {
+  // The sofa's pull side is short of 1525, so the leaf opens out. The wardrobe stands on the wall's other side, from
+  // 1120: 150 off it is 970, whose middle is 485. Its jamb at 965 is clear, where the middle of 1120 would not be.
+  const source = front("furniture wardrobe at (1120,100) size 1880x600", "furniture sofa at (0,1400) size 3000x900");
+  expect(only(source, ACCESS)).toEqual(["door on w at 16.167% width 960 hinge left swing out"]);
+});
+
+it("keeps the swing clearance where the landing is as deep as the leaf", () => {
+  // The leaf reaches 900 + 150 + 2 and the landing 100 + 1000. The sofa from 1100 less 150 is 950: its middle is 475.
+  const source = front("furniture sofa at (1100,100) size 1900x900");
+  const ruleset = { swingClearanceMm: 150, doorwayLandingMm: 1000 };
+  expect(only(source, { ruleset })).toEqual(["door on w at 15.833% width 900"]);
+  // No clearance asked: the middle of 1100.
+  expect(only(source, { ruleset: { doorwayLandingMm: 1000 } })).toEqual(["door on w at 18.333% width 900"]);
+});
+
+it("keeps the landing the rules ask, deeper or shallower than the default", () => {
+  // 950 off the wall's face: past the leaf (900 about the wall's line) and the 914 of a way out, and inside 1000.
+  const deep = front("furniture sofa at (1100,1050) size 1900x900");
+  expect(only(deep, {})).toEqual(["door on w at 50% width 900"]);
+  expect(only(deep, { ruleset: { doorwayLandingMm: 1000 } })).toEqual(["door on w at 18.333% width 900"]);
+  // Outside, 250 off the face along the whole wall: inside the default 300, past 100. The sofa is 860 off the face
+  // inside, short of the 914 of a way out, so a door clears it only between 0 and 1100.
+  const shallow = front("furniture bench at (0,-750) size 3000x400", "furniture sofa at (1100,960) size 1900x900");
+  expect(only(shallow, {})).toEqual([]);
+  expect(only(shallow, { ruleset: { doorwayLandingMm: 100 } })).toEqual(["door on w at 18.333% width 900"]);
+});
+
+it("leaves at a corner and beside a meeting wall the share of the thickness the rules ask for", () => {
+  // Three times 200 from the corner is 600. The sofa starts at 1800: the middle is 1200. By the
+  // default 1 the middle of the whole 1800 will do.
+  const corner = front(
+    "wall id=v exterior thickness 200 { (0,0) (0,4000) }",
+    "furniture sofa at (1800,100) size 1200x900",
+  );
+  expect(only(corner, { ruleset: { minCornerNibRatio: 3 } })).toContain("door on w at 40% width 900");
+  expect(only(corner, {})).toContain("door on w at 30% width 900");
+  // The stub's face is at 850, and three times 200 past it is 1450. The middle to 3000 is 2225. By 0.5
+  // the nib is 100, and the middle of 750 (the plant) to 3000, 1875, will do.
+  const stub = front(
+    "wall id=p partition thickness 100 { (800,0) (800,1000) }",
+    "furniture plant at (0,100) size 750x300",
+  );
+  const at = (opts: SuggestOptions) => only(stub, opts)[0];
+  expect(at({ ruleset: { junctionNibThicknessRatio: 3 } })).toBe("door on w at 74.167% width 900");
+  expect(at({})).toBe("door on w at 62.5% width 900");
+});
+
+it("prefers a leaf that does not open over blocked floor of the way out", () => {
+  // 1500 mm of door between 0 and the sofa at 1700: 100..1600. The plant covers 1350..1600 of the pull side's 1800
+  // and leaves 1250 of the 1200 a wide door has to keep, so `in` would pass. `out` leaves the whole width.
+  const source = front("furniture sofa at (1700,960) size 1300x900", "furniture plant at (1350,1600) size 350x250");
+  const ruleset = { minDoorWidthMm: 1500, exitApproachPullMm: 1800 };
+  // A leaf this wide is warned about whichever way it hangs.
+  expect(offered(source, "W_NO_ENTRANCE", { ruleset })).toMatchObject([
+    { text: "door on w at 28.333% width 1500 hinge left swing out", gained: ["W_LEAF_TOO_WIDE"] },
+  ]);
+  const inward = source.replace(/\}$/, "door on w at 28.333% width 1500\n}");
+  expect(lint(inward, { ruleset }).map((d) => d.code)).not.toContain("W_EXIT_APPROACH_BLOCKED");
+});
+
 it("leaves beside a jamb the wall the rules ask for", () => {
   // The stub's face is at 3050. A door whose jamb needs 100 stands nearer to it than one whose jamb needs 400.
   const source = `plan "P" {

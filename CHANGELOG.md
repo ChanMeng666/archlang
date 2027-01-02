@@ -34,11 +34,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `W_DOOR_NEAR_CORNER`, `W_EXIT_APPROACH_BLOCKED` or `W_GRID_SNAPPED`. It can still sweep a stair, open on
   the side of a flight or put a window behind a tall cabinet. A suggested door clears the furniture on both
   sides of its wall and the leaves of other doors, and the text says `hinge` and `swing` where the plain
-  leaf would not fit. Its width and its place are written on the `grid`, the width never under 900 mm
-  (1200 mm for a window), and a turned or mirrored plan is given the same place. Where a wall has no such
-  place, nothing is offered on it. With a `profile` or `ruleset` all of this is measured by its figures, and
-  the width is never under the one it asks for. Without one, a plan with no furniture and no door is given
-  the same suggestions as before.
+  leaf would not fit. Its width and its place are written on the `grid`, the width being the first grid step at
+  or above 900 mm (1200 mm for a window), and a turned or mirrored plan is given the same place. Where a wall has
+  no such place, nothing is offered on it. With a `profile` or `ruleset` all of this is measured by its figures,
+  except the wall left between two openings, and a rule that asks for a wider door than the grid draws is given
+  the next grid step up. A plan with no furniture and no door is the exception: with or without a `profile` or
+  `ruleset`, each opening stays where it was offered before and can still bring one of these warnings. Its door is
+  also still written `width 900` under the default rules, which a coarse grid can draw narrower (700 mm on `grid 700`).
 - Dimension numbers, wall-thickness figures and opening tags are no longer printed over one another
   while there is clear paper beside them. A number of a `dims auto` chain changes row or slides
   within its own span, and stays nearest its own line; a thickness figure moves along its wall, across
