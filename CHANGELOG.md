@@ -130,6 +130,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- In the repository only: [tools/editor-host/interchange](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/interchange/README.md#is-this-draft-really-that-sheet)
+  also compares a draft made from a sheet with a separate list of what should be there and points measured on
+  that sheet. It lists what is off, missing, extra or not checked.
 - In the repository only: the sources of the short npm names `archlang-mcp` and `archlang-3d`, in `short-names/`,
   as published, with a test that holds them to those files and runs each one offline.
 - In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/README.md#the-detail-of-one-door)

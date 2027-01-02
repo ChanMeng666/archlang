@@ -86,3 +86,83 @@ a plain number and a number `from start` or `from end`. Any other form is `canno
 rewrites literal numbers in the walls and the room. If they are names, `refused` says so and the
 expected centre is still given. The [tests](../../../test/interchange-next-edit.test.ts) compare these
 answers with the compiler's own positions.
+
+## Is this draft really that sheet?
+
+A program read a sheet and wrote a plan. It compiles without a warning, but one window is 300 mm off and
+another was never read. [`lint` cannot tell](../../../docs/recognition-to-plan-json.md#what-the-checks-do-and-do-not-tell-you),
+because it has not seen the sheet. This example holds the draft against a list of what should be there
+and lengths taken from the sheet itself. It asks both ways, so it also lists what is missing and what nobody asked for.
+
+```sh
+node compare-input.mjs survey.json recognised.json
+node compare-input.mjs survey.json corrected.arch
+node compare-input.mjs underlay.json
+```
+
+The draft is `.arch` or Plan JSON. The command prints JSON and writes no files. It exits 0 only when
+`coverage.complete` is true, 1 when anything is open and 2 when it cannot read a file.
+
+| Object in [survey.json](survey.json) | On the sheet | [recognised.json](recognised.json) | `status` |
+| --- | --- | --- | --- |
+| W1, centre | 3000 | 3300 | `changed`, `offMm` 300 |
+| W1, width | 1200 | 1200 | `kept` |
+| W2 | 4000 on the south wall | Not there | `not expressed` |
+| North wall, height | 2700 in a note | Not written | `not expressed` |
+
+[corrected.arch](corrected.arch) agrees on all 13 properties. [underlay.json](underlay.json) is a scan without
+a scale and no draft. Nothing in it is checked, and each place that was read keeps its pixels for the day a scale turns up.
+
+### What goes into the survey
+
+- `checklist`, what should be there and who says so. Make it from the originals or on site, not from the draft.
+  `total` is the number of objects there should be, or null if nobody knows. `properties` names what is
+  compared and `toleranceMm`, up to 100, how far apart is still the same.
+- `evidence`, [the record of sheets, revisions and statements](../../quantity-review/README.md#what-the-host-supplies).
+  Labels, schedules and notes go here, with `width`, `thickness`, `height`, `sill` or `head` as the property.
+- `views`. Each drawing on a sheet has its own unit, scale and layers, and two `anchors`: points whose place
+  in the building is known, in the draft's coordinates. `checks` are more such points. `y` says
+  whether the sheet counts down the page, like an image, or up, like a PDF. For a mirrored view give the
+  other one. `readTo` is the smallest step that could be read on it.
+- `readings`, points on a view in the sheet's own unit. `by` is `measured`, or `recognised` if the program
+  that wrote the draft also supplied the point.
+- `matches`, for an object with another name in the draft. Otherwise an object pairs with the same name, or its
+  `mark`, on the same storey. A generated name such as `window_2` never pairs by itself. `edge` picks one
+  side of a wall with several, counted from 0.
+
+| Kind | Properties |
+| --- | --- |
+| `window`, `door`, `opening` | `centre` (1 point), `width` (2), `sill`, `head` |
+| `wall` | `line` (its 2 ends), `thickness` (2), `height` |
+| `room` | `corners` (2 opposite ones, for a room drawn with `size`) |
+
+### What comes back
+
+`status` has the [meanings above](#what-each-one-can-still-tell), with the sheet as the source. A position that is `kept`
+is in the right place. What it follows is still unknown. `number only` is a number in the draft that nobody read on
+the originals, or a height that it states for the storey or the plan and not on the wall. `originals` gives the sheet, revision, place,
+view, layer, unit, scale and raw points behind each answer.
+
+Only `checked: true` counts. A value can be `kept` and still not be checked, and `reason` says why.
+
+| Looks right | But |
+| --- | --- |
+| The draft agrees with the view | Nothing but the two anchors fixed its scale, or an anchor came from the draft |
+| The third point fits | It lies on the line of the anchors, where a mirrored view would fit as well, or the object lies farther out |
+| The window is where it was measured | That point also set the scale, or the recogniser supplied it |
+| The label and the draft say 1200 | The drawing measures 1120. `draftAgreesWith` names the side and the question stays open until a confirmation has looked at both |
+| The wall is 3000 high | No sheet says so. 3000 is the default |
+| Every listed object is there | The list is short, its `total` is null or it was made from the draft |
+| There are two windows | Both names lead to one (`merged`), one is drawn as two (`split`), or one is on another storey |
+
+A length taken at the scale of another view shows as `changed`, and `fitsScaleOf` names the view that it fits.
+`notOnList` has the draft's elements and the evidence's objects that the checklist leaves out. `notLookedAt` counts the draft's other
+kinds and storeys, and lists layers that were not read and statements with a property that is not compared. `notAsked` gives the
+properties nobody put on the list, so check it before you rely on `complete`.
+
+The script takes the survey's word for who measured what. It reads no image, PDF or DXF, and corrects nothing. Curved walls and rooms of
+other shapes are `cannot tell`. A survey has up to 524,288 characters, 500 objects, 50 views and 800 readings. Its
+`evidence` keeps [its own limits](../../quantity-review/README.md#what-comes-back). A draft has up to 65,536 characters
+of `.arch`, no `import` and up to 2000 elements. Together they make
+up to 10,000 pairs of an object and an element. Lists are cut at 20 with a `LeftOut` count. The
+[tests](../../../test/interchange-compare-input.test.ts) try each row of this table.
