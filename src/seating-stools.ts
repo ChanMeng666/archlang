@@ -51,6 +51,11 @@ export const sameIsland = (a: RFurniture, b: RFurniture): boolean => {
   return host !== undefined && (a._seat?.of ?? a) === (b._seat?.of ?? b);
 };
 
+/** How a hint asks for `f` to be moved: a stool an island places moves with the island, which is what the source holds.
+ *  Undefined for a piece that was written, which each hint names its own way. */
+export const islandOf = (f: RFurniture): string | undefined =>
+  f._seat ? `island "${f.id}", whose stool it is,` : undefined;
+
 /** Tells a warning that one island's `seating` has already raised word for word, its hints
  *  included, as each of its stools in one wall does.
  *  Nothing to ask with no stool among `pieces`. */
@@ -60,9 +65,9 @@ export function repeatedOfStools(pieces: readonly RFurniture[]): ((d: Diagnostic
   const said = new Set<string>();
   return (d) => {
     if (!d.span || !clauses.has(d.span.start)) return false;
-    const key = [d.code, d.file ?? "", d.span.start, ownerOfSpan(d.span)?.id ?? "", d.message, ...(d.hints ?? [])].join(
-      "\n",
-    );
+    // Two things alike in the stools' way read alike, and are two: the other piece tells them apart.
+    const { id = "", pairedWith = "" } = ownerOfSpan(d.span) ?? {};
+    const key = [d.code, d.file ?? "", d.span.start, id, pairedWith, d.message, ...(d.hints ?? [])].join("\n");
     return said.size === said.add(key).size;
   };
 }

@@ -7,6 +7,7 @@
  * nothing to the step meter (the attach-position probe only parses).
  */
 
+import { MODEL_RANGE_MM } from "../num-format.js";
 import { MAX_STOOLS } from "../stool-limits.js";
 import { an } from "../article.js";
 import {
@@ -1153,8 +1154,8 @@ function validateSeating(f: Record<string, unknown>, path: string, val: Validato
     val.err(`${at}/stools`, `expected a whole number from 1 to ${MAX_STOOLS}`);
   if (!isNum(overhang)) val.err(`${at}/overhang`, "expected a number");
   else nonNegative(overhang, `${at}/overhang`, val);
-  if (behind !== undefined && !(isNum(behind) && behind > 0))
-    val.err(`${at}/clear_behind`, "expected a positive number");
+  if (behind !== undefined && !(isNum(behind) && behind > 0 && behind <= MODEL_RANGE_MM))
+    val.err(`${at}/clear_behind`, `expected a positive number, at most ${MODEL_RANGE_MM}`);
 }
 
 function validateFurniture(f: unknown, path: string, val: Validator, inComponent: boolean): void {

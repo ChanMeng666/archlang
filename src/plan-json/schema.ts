@@ -8,6 +8,7 @@
  * the step meter.
  */
 
+import { MODEL_RANGE_MM } from "../num-format.js";
 import { MAX_STOOLS } from "../stool-limits.js";
 import {
   ARC_DIRS,
@@ -714,6 +715,7 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
                 clear_behind: {
                   type: "number",
                   exclusiveMinimum: 0,
+                  maximum: MODEL_RANGE_MM,
                   description: "Free floor asked for behind the stools, in millimetres (`clear behind`).",
                 },
               },

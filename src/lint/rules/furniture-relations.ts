@@ -403,7 +403,7 @@ export const seatSpacing: LintRule = {
           severity: "warning",
           code: "W_SEAT_SPACING",
           ...ctx.at({ ...f, span: s.stoolsSpan }),
-          message: `${s.stools} ${one ? "stool" : "stools"} on this ${pasted(Math.round(length))} mm edge ${one ? "leaves" : "leave"} ${pasted(per)} mm per person. Allowing ${pasted(need)} mm${one ? "" : " each"} would take ${pasted(need * s.stools)} mm.`,
+          message: `${s.stools} ${one ? "stool" : "stools"} on this ${pasted(Math.min(Math.round(length), Math.ceil(need * s.stools) - 1))} mm edge ${one ? "leaves" : "leave"} ${pasted(per)} mm per person. Allowing ${pasted(need)} mm${one ? "" : " each"} would take ${pasted(need * s.stools)} mm.`,
           hints: [fits > 0 ? `Try \`stools ${fits}\`, or choose a longer edge.` : "Choose a longer edge."],
         }),
       );

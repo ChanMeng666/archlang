@@ -4,7 +4,8 @@
  *
  * Measured against the `src/` before the clause (1abfb5e3, by `git archive`) with these two digests and these rows: the
  * plans under `examples/` that hold an island, then programs whose own names are the clause's words. A digest here moving
- * is a finding to explain before it is a diff to re-measure.
+ * is a finding to explain before it is a diff to re-measure. The two rows of kinds after `allow` are measured so against
+ * `main` at 92e5dd90c, which has no clause either.
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -31,6 +32,11 @@ const BASELINE: [digest: string, row: string][] = WHOLE.digestFirst([
     "bindings stools and behind in an island's clauses",
     "307ab691890cd79ed804ccbaa32d8a9cdd99d836020c070ec1c5e318f4038131",
   ],
+  ["the kind seating after `allow`", "70dfcb8238656c57a22f45ca624385395d501e4fee8adf5b539fb7f21fb8e59e"],
+  [
+    "the kinds top, bottom, edge, from, to, stools, overhang and behind after `allow`",
+    "2f3e73ca88d82b868703f942d8f68235c0818588969c5c8eabd28defdee6a5eb",
+  ],
 ]);
 const PLAN_JSON: [digest: string, row: string][] = [
   ["d513a50a2f5fbb78f048bfb2fbbc44caaf6e29689073908c39e4695fbcc504de", "examples/furnished-flat.arch"],
@@ -42,6 +48,11 @@ const PLAN_JSON: [digest: string, row: string][] = [
   [
     "46e16964cdd84c7ef68d0267e0402e88b29a1f06df7e6022ca62256934d46122",
     "bindings stools and behind in an island's clauses",
+  ],
+  ["682a9a2d75c64a154942530363141ac52be818040c51ed91e62b9be04c6f20bb", "the kind seating after `allow`"],
+  [
+    "756a6dc95aaadca540f465d21e68d4d32f6cea0755a0894135958f37e46a4c79",
+    "the kinds top, bottom, edge, from, to, stools, overhang and behind after `allow`",
   ],
 ];
 

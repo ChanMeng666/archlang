@@ -3197,8 +3197,8 @@ furniture island at (1200,1500) size 2400x1000 seating bottom stools 3 overhang 
 - A `stool` or chair you write on top of one of these stools is
   [`W_SEAT_DRAWN_TWICE`](error-codes.md#w_seat_drawn_twice).
 - One island takes one seated side for now. A second clause is [`E_FURN_SEATING`](error-codes.md#e_furn_seating).
-- `describe()` keeps one furniture entry, with the worktop's numbers and, in `seating`, the seated edge and where each
-  stool stands. `cabinet` is the outline of the cabinets. A `clear behind` adds `seating[].clear`.
+- `describe()` keeps one furniture entry. Its `seating` gives the seated edge and where each stool stands, and `cabinet`
+  gives the outline of the cabinets. A `clear behind` adds `seating[].clear`.
 
 Each clause shows in `describe()` only when written (`relation`, `facing`, `clear`, `seating`). Undeclared,
 lint still reports a chair at a table or desk in the same room drawn with its back to it

@@ -122,6 +122,27 @@ suite("`clear behind`: the floor between the stools and the nearest thing", () =
     for (const side of [199, -249]) expect(behind(block(side))!.measured, `${side}`).toBeCloseTo(200, 2);
   });
 
+  it("names the same one of two as near, mirrored, turned or with the corners in another order", () => {
+    const things =
+      "furniture sofa id=s at (200,1900) size 400x500\n    furniture bench id=b at (1800,1900) size 400x500";
+    const says = (body: string, turn: string) =>
+      found(plan(`component kit() {\n    ${body}\n  }\n  place kit() as a at (9000,9000) ${turn}`))
+        .filter((d) => d.code === "W_FURN_CLEAR_FRONT")
+        .map((d) => d.message);
+    const want = ["The bench leaves 500 mm behind the stools. You asked for 900 mm."];
+    const ring = ["(0,0)", "(2400,0)", "(2400,1000)", "(0,1000)"];
+    const outlined = (ps: string[], from: string, to: string) =>
+      `furniture island id=isl polygon ${ps.join(" ")} seating edge from ${from} to ${to} stools 3 overhang 300 clear behind 900`;
+    for (const isl of [
+      `${BOX} ${SEATS} clear behind 900`,
+      outlined(ring, ring[2]!, ring[3]!),
+      outlined([...ring].reverse(), ring[3]!, ring[2]!),
+    ])
+      for (const turn of ["", "mirror x", "mirror y", "rotate 90", "rotate 270 mirror x"])
+        for (const body of [`${isl}\n    ${things}`, `${things.split("\n    ").reverse().join("\n    ")}\n    ${isl}`])
+          expect(says(body, turn), `${isl} ${turn}`).toEqual(want);
+  });
+
   it("never prints the depth asked for as the depth left", () => {
     const src = plan(`${BOX} ${SEATS} clear behind 900\n  furniture sofa at (0,2299.8) size 2400x900`);
     expect(found(src).map((d) => d.message)).toEqual([
@@ -287,26 +308,140 @@ suite("each stool is an obstacle by its own outline", () => {
     for (const y of [1050, 1200]) expect(codes(binned(y, ""))).toEqual([]);
   });
 
-  /** What each check says of the stools alone: nothing without the clause, its code with it. */
+  /** What each check says of the stools alone: nothing without the clause, its code and every hint that names a thing
+   *  to move with it. An author reads these, and no edit moves a stool by itself. */
   const ROOMED = (rest: string) => `room id=r at (-3000,-3000) size 9000x9000\n  ${rest}`;
+  const LOW = "wall id=w interior thickness 100 { (-500,1550) (3000,1550) }\n  ";
   it.each([
-    ["W_FURNITURE_WALL_COLLISION", "wall id=w interior thickness 100 { (-500,1300) (3000,1300) }"],
-    ["W_FURNITURE_OVERLAP", "column id=c at (300,1150) size 200x200"],
-    ["W_FURNITURE_ON_VOID", "void id=v at (200,1100) size 400x250"],
-    ["W_FURNITURE_ON_STAIR", "stair id=s at (0,1100) size 3000x900 dir up"],
+    [
+      "W_FURNITURE_WALL_COLLISION",
+      "wall id=w interior thickness 100 { (-500,1300) (3000,1300) }",
+      ['Move island "isl", whose stool it is, further from wall "w", or seat another side of it.'],
+    ],
+    [
+      "W_FURNITURE_OVERLAP",
+      "column id=c at (300,1150) size 200x200",
+      [
+        'Move island "isl", whose stool it is, clear of column "c", or seat fewer: whether a column can move is not in the plan.',
+      ],
+    ],
+    [
+      "W_FURNITURE_OVERLAP",
+      "furniture trash_bin id=b at (300,1100) size 200x200",
+      ['Move "b" or island "isl" so that they stand apart: a stool moves with its island.'],
+    ],
+    [
+      "W_FURNITURE_ON_VOID",
+      "void id=v at (200,1100) size 400x250",
+      [
+        'Move island "isl", whose stool it is, or seat another side of it, so it clears `v` (3200–3600 mm from the left of the room, 4100–4350 mm from its top), or move the void.',
+      ],
+    ],
+    [
+      "W_FURNITURE_ON_STAIR",
+      "stair id=s at (0,1100) size 3000x900 dir up",
+      [
+        'Move island "isl", whose stool it is, or seat another side of it, so it clears the part of `s` with too little headroom to stand under (x 1000–3000, y 1100–2000), or move the stair.',
+      ],
+    ],
     [
       "W_SWING_OBSTRUCTED",
       "wall id=w interior thickness 100 { (-500,1850) (3000,1850) }\n  door id=d at (1200,1850) width 800 wall w hinge left swing in\n  door id=e at (2500,1850) width 800 wall w hinge left swing out",
+      [
+        'Move the door along its wall (`on <wall> at <pos>`), or the obstruction (a stool moves with its island, "isl").',
+      ],
     ],
-  ])("%s", (code, thing) => {
+    [
+      "W_DOORWAY_BLOCKED",
+      `${LOW}door id=d at (1000,1550) width 900 wall w hinge left swing in`,
+      [
+        'Move island "isl", whose stool it is, 200 mm clear of the opening, or seat another side of it.',
+        "Or move the door along its wall (`on <wall> at <pos>`) so its landing misses every piece.",
+      ],
+    ],
+    [
+      "W_DOORWAY_BLOCKED",
+      `${LOW}opening id=o at (400,1550) width 900 wall w`,
+      [
+        'Move island "isl", whose stool it is, 200 mm clear of the opening, or seat another side of it.',
+        'Or move the opening along its wall (`on <wall> at <pos>`) so its landing misses "stool".',
+      ],
+    ],
+    [
+      "W_DOORWAY_BLOCKED",
+      `${LOW}opening id=o at (1000,1550) width 2400 wall w`,
+      [
+        'Move island "isl", whose stool it is, out of the opening\'s approach (300 mm past each face of the wall) or along it, so 1200 mm of the opening stays clear.',
+        'Or widen the opening, or move it along its wall (`on <wall> at <pos>`), so a 1200 mm stretch of it misses island "isl".',
+      ],
+    ],
+    [
+      "W_FURN_CLEARANCE",
+      "furniture sink id=k at (200,1900) size 600x500 rotate 180",
+      ['Move island "isl", whose stool it is, 50 mm further from the front of "sink".'],
+    ],
+  ])("%s %s", (code, thing, hints) => {
     const src = (seats: string) => plan(ROOMED(`${BOX}${seats}\n  ${thing}`));
     const without = codes(src(""));
     expect(without).not.toContain(code);
     const ds = found(src(` ${SEATS}`)).filter((d) => d.code === code);
-    expect(ds.length).toBeGreaterThan(0);
-    // Three stools in one wall are one thing to put right.
-    expect(new Set(ds.map((d) => d.message)).size).toBe(ds.length);
-    for (const d of ds) expect(JSON.stringify([d.message, d.hints])).toMatch(/stool/);
+    expect(ds).toHaveLength(1);
+    expect(ds[0]!.hints!.filter((h) => /isl|stool|misses/.test(h))).toEqual(hints);
+    for (const d of ds) expect(d.hints!.join()).not.toMatch(/resize|repair/);
+  });
+
+  it("a worktop and a stool of it before one exit go as far as the stool must", () => {
+    const src = plan(
+      `wall id=w exterior thickness 200 { (-3000,-3000) (6000,-3000) (6000,2000) (-3000,2000) close }\n  room id=r at (-3000,-3000) size 9000x5000\n  ${BOX} ${SEATS}\n  door id=d at (1200,2000) width 900 wall w hinge left swing out`,
+    );
+    const hint = (s: string) => found(s).find((d) => d.code === "W_EXIT_APPROACH_BLOCKED")?.hints![0];
+    // The stools reach y 1400, and the wall's face is at 1900.
+    expect(hint(src)).toBe(
+      'Move island "isl" and its stools 414 mm further from the wall, so it stands 914 mm clear of the doorway, or slide it along the wall clear of the door\'s span.',
+    );
+    expect(hint(src.replace("at (0,0) size", "at (0,-414) size"))).toBeUndefined();
+  });
+
+  it("two things alike in two stools' way are two warnings", () => {
+    const src = plan(
+      `${BOX} ${SEATS}\n  furniture trash_bin id=b1 at (300,1100) size 200x200\n  furniture trash_bin id=b2 at (1900,1100) size 200x200`,
+    );
+    expect(found(src).map((d) => [d.code, d.hints])).toEqual(
+      ["b1", "b2"].map((b) => [
+        "W_FURNITURE_OVERLAP",
+        [`Move "${b}" or island "isl" so that they stand apart: a stool moves with its island.`],
+      ]),
+    );
+    // One thing in two stools' way is one.
+    const one = plan(`${BOX} ${SEATS}\n  furniture bench id=b at (300,1100) size 1800x200`);
+    expect(codes(one)).toEqual(["W_FURNITURE_OVERLAP"]);
+  });
+
+  it("two slanted walls as deep in two stools are two warnings", () => {
+    const isl = `furniture island id=isl polygon ${ISLAND.ring} ${ISLAND.seat}`;
+    const { stools: s, facing: f } = describePlan(plan(isl)).furniture[0]!.seating![0]!;
+    // 210 mm to the outer side of each stool's middle, so that 40 of the 100 mm are in the stool.
+    const at = (i: number, x: number, y: number) => `(${s[i]!.x - f.y * x - f.x * y},${s[i]!.y + f.x * x - f.y * y})`;
+    const wall = (id: string, i: number, x: number) =>
+      `wall id=${id} interior thickness 100 { ${at(i, x, 0)} ${at(i, x, 600)} }`;
+    const ds = found(plan(`${isl}\n  ${wall("w1", 0, -210)}\n  ${wall("w2", 1, 210)}`));
+    expect(ds.map((d) => d.message)).toEqual(
+      Array(2).fill('Furniture "stool" penetrates an interior wall — 40 mm into its 100 mm thickness.'),
+    );
+    expect(ds.map((d) => /wall "(\w+)"/.exec(d.hints![0]!)![1])).toEqual(["w1", "w2"]);
+  });
+
+  it.each([
+    ["(-100,1500) (2500,1350)", "up to the right"],
+    ["(-100,1350) (2500,1500)", "up to the left"],
+  ])("one slanted wall %s in several stools is named once, at its deepest", (line) => {
+    const ds = found(plan(`${BOX} ${SEATS}\n  wall id=w interior thickness 100 { ${line} }`));
+    // Its near face is 50 mm off the line. The outer corner of the end stool, (2200,1400) or its mirror image, stands
+    // 2300 along the line's 2600, where the line has fallen 150 x 2300 / 2600 from 1500.
+    const depth = ((1400 - (1500 - (150 * 2300) / 2600)) * 2600) / Math.hypot(2600, 150) + 50;
+    expect(ds.map((d) => d.message)).toEqual([
+      `Furniture "stool" penetrates an interior wall — ${Math.round(depth)} mm into its 100 mm thickness.`,
+    ]);
   });
 
   it("an island and its own stools are no collision, turned or mirrored or drawn by an outline", () => {
@@ -405,7 +540,11 @@ suite("one island's stools against two others", () => {
     const hints = lint(src)
       .filter((d) => d.code === "W_FURNITURE_OVERLAP")
       .map((d) => d.hints![0]);
-    expect(hints.sort()).toEqual([expect.stringMatching(/"a" and "b"/), expect.stringMatching(/"a" and "c"/)]);
+    expect(hints.sort()).toEqual(
+      ["b", "c"].map(
+        (o) => `Move island "a" or island "${o}" so that they stand apart: a stool moves with its island.`,
+      ),
+    );
   });
 });
 
@@ -479,5 +618,50 @@ suite("repair", () => {
     const out = repair(src);
     expect(codes(out.source)).not.toContain("W_FURNITURE_OVERLAP");
     expect(out.unresolved.map((u) => u.id)).toContain("isl");
+  });
+
+  it("leaves an island where it is when its stools would go into the next wall", () => {
+    // 1,350 mm between the faces, for a worktop of 1,000 and stools of 400.
+    const src = (room: number) =>
+      `plan "P" {\n  units mm\n  wall id=w exterior thickness 200 { (0,0) (8000,0) (8000,${room}) (0,${room}) close }\n  ${isl(2000, 50)}\n}`;
+    const out = repair(src(1550));
+    expect(out.changed).toBe(false);
+    expect(out.unresolved).toMatchObject([
+      {
+        id: "isl",
+        reason:
+          "moving it to (2000,100) would leave a stool of it in a wall, which the plan does not have now — left in place; adjust manually",
+      },
+    ]);
+    // With the room for both, it is moved and nothing is left.
+    const wide = repair(src(1600));
+    expect(wide.source).toContain(isl(2000, 100));
+    expect(codes(wide.source)).not.toContain("W_FURNITURE_WALL_COLLISION");
+  });
+
+  it("does not call an island clear of a sofa its stools stay in, and says what of the stools", () => {
+    const sofa = "furniture sofa id=s at (2000,2900) size 2400x900";
+    const src = roomed(`${sofa}\n  ${isl(2000, 2000)}`);
+    const out = repair(src);
+    expect(out.changes).toEqual([]);
+    expect(out.unresolved.map((u) => [u.id, u.reason])).toEqual([
+      ["isl", 'moving it to (2000,1900) would leave a stool of it in "s" — left in place; adjust manually'],
+      ["isl", "W_FURNITURE_OVERLAP — its stools stand there — move the island, or change its `seating`, by hand"],
+    ]);
+    expect(repair(src.replace(` ${SEATS}`, "")).changes).toHaveLength(1);
+  });
+
+  it("clears a wide opening that the stools help to block, as lint reads it", () => {
+    // The opening runs x 2,900-5,500. The stools leave 1,300 mm of it, and the bin across the wall 600 mm of that.
+    const src = (seats: string) =>
+      roomed(
+        `wall id=p interior thickness 100 { (0,3550) (8000,3550) }\n  opening id=o at (4200,3550) width 2600 wall p\n  ${isl(2000, 2000)}\n  furniture trash_bin id=bin at (4800,3700) size 200x200`,
+      ).replace(SEATS, seats);
+    expect(codes(src(SEATS))).toContain("W_DOORWAY_BLOCKED");
+    const out = repair(src(SEATS));
+    expect(out.changes.map((c) => c.id)).toEqual(["bin"]);
+    expect(codes(out.source)).not.toContain("W_DOORWAY_BLOCKED");
+    expect(codes(src(""))).not.toContain("W_DOORWAY_BLOCKED");
+    expect(repair(src("")).changed).toBe(false);
   });
 });

@@ -69,7 +69,7 @@ import { maxOf, minOf } from "../../many.js";
 import { pieceName, writtenLabel } from "../../element-name.js";
 import { clippedFootprintBounds } from "../../furniture-relation.js";
 import { canonicalFixture } from "../../elements/fixture-families.js";
-import { sameIsland } from "../../seating-stools.js";
+import { islandOf, sameIsland } from "../../seating-stools.js";
 
 /** The separate seats `W_SEAT_DRAWN_TWICE` judges, by family (aliases included: `barstool` is a
  *  `stool`). Arranged seating (a sofa, a pouffe, a bench) is not a second drawing of a drawn seat. */
@@ -79,9 +79,11 @@ export const SEPARATE_SEATS: ReadonlySet<string> = new Set(["chair", "office_cha
 const seatOnSeat = (a: RFurniture, b: RFurniture): boolean =>
   !a._seat !== !b._seat && SEPARATE_SEATS.has(canonicalFixture((a._seat ? b : a).category) ?? "");
 
-/** The islands of a pair that holds a stool, for a hint. */
-const quotedIsland = (a: RFurniture, b: RFurniture): string =>
-  [...new Set([a, b].flatMap((f) => (f._seat ? [`"${f.id}"`] : [])))].join(" and ");
+/** The hint of a pair that holds a stool an island places, which names both by id. */
+const partSeats = (a: RFurniture, b: RFurniture): string => {
+  const [p, q] = [a, b].map((f) => `${f._seat ? "island " : ""}"${f.id}"`);
+  return `Move ${p} or ${q} so that they stand apart: a stool moves with its island.`;
+};
 
 /** File why {@link pairAllowance} stopped a rule, if it did. */
 export function filePairSkips(skip: LintContext["skip"], pairs: StoreyAllowance): void {
@@ -161,7 +163,7 @@ export const furnitureOverlap: LintRule = {
           message: `Furniture "${nameJ}" overlaps "${nameI}".`,
           hints:
             a._seat || b._seat
-              ? [`Move the two apart: the stools of ${quotedIsland(a, b)} move with the island.`]
+              ? [partSeats(a, b)]
               : without === null
                 ? ["Move or resize one piece so they don't intersect; leave a walkway between them."]
                 : [
@@ -282,7 +284,7 @@ function columnMoves(ctx: LintContext): (f: RFurniture, c: RColumn) => string {
       spent = true;
       ctx.skip("hint-budget");
     }
-    if (f._seat) return `Move island "${f.id}", whose stool it is, clear of column "${c.id}"`;
+    if (f._seat) return `Move ${islandOf(f)} clear of column "${c.id}"`;
     return (run && !run.stop && run.value) || `Move it clear of column "${c.id}"`;
   };
 }
@@ -339,7 +341,8 @@ export const furnClearance: LintRule = {
       if (!pairs.take(pairReads(bodies.length))) break;
       const others: RFurniture[] = [];
       for (const { piece, rect } of bodies) {
-        if (piece === f) continue;
+        // An island's own stools are where its front is used from.
+        if (piece === f || piece._seat?.of === f) continue;
         const { ox, oy } = rectOverlapAmounts(zone, rect);
         if (ox > 0 && oy > 0) others.push(piece);
       }
@@ -392,7 +395,11 @@ export const furnClearance: LintRule = {
       const pieces = column && beside ? blockers.filter((g) => g.kind !== "column") : [];
       const away =
         beside && body !== null && pieces.length > 0 && opensWithout(metered, f, clear, pieces, beside.piece)
-          ? { name: pieceName(beside.piece), by: deficitMm(body, beside.gap).short }
+          ? {
+              name: pieceName(beside.piece),
+              ref: islandOf(beside.piece) ?? `"${pieceName(beside.piece)}"`,
+              by: deficitMm(body, beside.gap).short,
+            }
           : undefined;
       const found: Diagnostic = {
         severity: "warning",
@@ -404,11 +411,11 @@ export const furnClearance: LintRule = {
           ...(column
             ? away
               ? [
-                  `Move "${away.name}" ${away.by} mm further from the front of "${fn}": the column closes it only together with "${away.name}".`,
+                  `Move ${away.ref} ${away.by} mm further from the front of "${fn}": the column closes it only together with "${away.name}".`,
                 ]
               : []
             : [
-                `Move "${gn}" ${short} mm further from the front of "${fn}".`,
+                `Move ${(named && islandOf(named)) ?? `"${gn}"`} ${short} mm further from the front of "${fn}".`,
                 ...(less ? [`Or shrink "${gn}" ${less.words} on the axis facing "${fn}".`] : []),
               ]),
           `${column && !away ? "Turn" : "Or turn"} "${fn}" (\`rotate 0|90|180|270\`) so its front faces clear floor — its back must stay on a wall.`,
@@ -656,6 +663,8 @@ export const furnitureWallCollision: LintRule = {
     const { furniture, wallSegs, wallOpenings, at } = ctx;
     const out: Diagnostic[] = [];
     const search = offsetSearch(ctx);
+    /** What was said of an island's stools in each wall, and how deep: one warning a wall, of the deepest. */
+    const seats = new Map<string, { at: number; depth: number }>();
     for (const f of furniture) {
       elementSite(f);
       chargeSteps(1);
@@ -680,19 +689,27 @@ export const furnitureWallCollision: LintRule = {
         const where = axisLine(hit);
         // The wall is named by its kind and the line it runs on, never its id: a consumer may
         // show the message to someone who never sees the source. The hint names it by id.
-        out.push({
+        let place = out.length;
+        if (f._seat) {
+          const key = `${f.id}|${hit.wallId}|${hit.index}`;
+          const said = seats.get(key);
+          if (said && said.depth >= depth) continue;
+          place = said?.at ?? place;
+          seats.set(key, { at: place, depth });
+        }
+        out[place] = {
           severity: "warning",
           code: "W_FURNITURE_WALL_COLLISION",
           ...at(f),
           message: `Furniture "${name}" penetrates ${where ? `the ${hit.category}` : an(hit.category)} wall${where} — ${mm(depth)} mm into its ${mm(hit.thickness)} mm thickness.`,
           hints: f._seat
-            ? [`Move island "${f.id}", whose stool it is, further from the wall, or seat another side of it.`]
+            ? [`Move ${islandOf(f)} further from ${wallRef(ctx.ir.walls, hit)}, or seat another side of it.`]
             : offer(
                 "Move or resize it so it clears the wall.",
                 (generic) => (f.poly ? generic : collisionHint(f, fr, wall, ctx, search, generic)),
                 () => moveHint(ctx, wall),
               ),
-        });
+        };
       }
     }
     return out;

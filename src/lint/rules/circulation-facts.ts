@@ -760,7 +760,7 @@ function pinchPieces(
   for (const [roomId, set] of found) {
     if ((without.get(roomId) ?? 0) < min) continue;
     const at = places.get(roomId);
-    out.set(roomId, { names: set.map((f) => pieceRef(f)), ...(at ? { at } : {}) });
+    out.set(roomId, { names: [...new Set(set.map((f) => pieceRef(f)))], ...(at ? { at } : {}) });
   }
   return out;
 }
@@ -775,7 +775,8 @@ function facing(a: RFurniture, b: RFurniture, p: Point): boolean {
 }
 
 /** A piece as a hint names it: its id when written, else its label or category. */
-const pieceRef = (f: RFurniture): string => (f._idAuthored ? `\`${f.id}\`` : `"${pieceName(f)}"`);
+const pieceRef = (f: RFurniture): string =>
+  f._seat ? `island \`${f.id}\`` : f._idAuthored ? `\`${f.id}\`` : `"${pieceName(f)}"`;
 
 function narrowRemedies(
   min: number,

@@ -16,9 +16,12 @@ import {
   lint,
   planFromJson,
   planToJson,
+  type FurnitureSummary,
   type Point,
 } from "../src/index.js";
 import type { SceneNode } from "../src/scene.js";
+import { SEATING_SIDES } from "../src/ast.js";
+import { MODEL_RANGE_MM } from "../src/num-format.js";
 import { ISLAND, plan, SEATED } from "./tables/island-seating-plans.js";
 
 const refused = (src: string) => compile(src).diagnostics.filter((d) => d.severity === "error");
@@ -199,22 +202,46 @@ const carried = (
   [a, b, c, d]: readonly [number, number, number, number],
 ): readonly [number, number] => [x + a * p.x + b * p.y, y + c * p.x + d * p.y];
 
+/** The eight turns and reflections. */
+const SYMMETRIES = [
+  [1, 0, 0, 1],
+  [0, -1, 1, 0],
+  [-1, 0, 0, -1],
+  [0, 1, -1, 0],
+  [-1, 0, 0, 1],
+  [1, 0, 0, -1],
+  [0, 1, 1, 0],
+  [0, -1, -1, 0],
+] as const;
+
+suite("a rectangle in a `place`", () => {
+  const TURNS = ["", "rotate 90", "rotate 180", "rotate 270"].flatMap((r) => [r, `${r} mirror x`, `${r} mirror y`]);
+  const cases = SEATING_SIDES.flatMap((side) => TURNS.map((turn) => [side, turn] as const));
+  it.each(cases)("`seating %s`, placed `%s`, moves as the outline beside it", (side, turn) => {
+    // The scalene triangle tells which of the eight the place is; the stools and the cabinets have to follow it.
+    const body = `furniture table polygon (3000,0) (3700,0) (3000,300)\n    furniture island at (0,0) size 2400x1000 rotate 90 mirror seating ${side} stools 2 overhang 200`;
+    const pieces = (src: string) => describePlan(src).furniture;
+    const [flag, was] = pieces(plan(body)) as [FurnitureSummary, FurnitureSummary];
+    const src = plan(`component kit() {\n    ${body}\n  }\n  place kit() as a at (9000,9000) ${turn}`);
+    expect(compile(src).errors).toEqual([]);
+    const [moved, got] = pieces(src) as [FurnitureSummary, FurnitureSummary];
+    const key = (ps: readonly (readonly [number, number])[]) => ps.map((p) => p.map((v) => v.toFixed(2)).join()).sort();
+    const here = (ps: readonly Point[]) => key(ps.map((p) => [p.x, p.y]));
+    const maps = SYMMETRIES.flatMap((m) => {
+      const o = carried(flag.polygon![0]!, 0, 0, m);
+      return moved.polygon!.map((p) => (q: Point) => carried(q, p.x - o[0], p.y - o[1], m));
+    }).filter((map) => key(flag.polygon!.map(map)).join(";") === here(moved.polygon!).join(";"));
+    expect(maps).toHaveLength(1);
+    expect(here(got.seating![0]!.stools)).toEqual(key(was.seating![0]!.stools.map(maps[0]!)));
+    expect(here(got.cabinet!)).toEqual(key(was.cabinet!.map(maps[0]!)));
+  });
+});
+
 suite("the same kitchen placed twice, turned and mirrored, on two storeys", () => {
   const out = describePlan(SEATED.storeys);
   it("carries the stools, the cabinets and the way the sitters look", () => {
     expect(out.diagnostics.filter((d) => d.severity === "error")).toEqual([]);
     const alone = row(SEATED.diagonal);
-    // Every placed copy is the original under one of the eight symmetries and one shift, the same for all its points.
-    const SYMMETRIES = [
-      [1, 0, 0, 1],
-      [0, -1, 1, 0],
-      [-1, 0, 0, -1],
-      [0, 1, -1, 0],
-      [-1, 0, 0, 1],
-      [1, 0, 0, -1],
-      [0, 1, 1, 0],
-      [0, -1, -1, 0],
-    ] as const;
     const islands = out.levels!.flatMap((l) => l.furniture.filter((f) => f.category === "island"));
     expect(islands).toHaveLength(2);
     const used = islands.map((f) => {
@@ -259,7 +286,12 @@ suite("what it refuses, at the clause", () => {
     [
       "no depth behind",
       rect("seating bottom stools 2 overhang 300 clear behind 0"),
-      "`clear behind` takes a positive depth",
+      "`clear behind` needs a positive depth",
+    ],
+    [
+      "a depth past the model's range",
+      rect(`seating bottom stools 2 overhang 300 clear behind ${MODEL_RANGE_MM + 1}`),
+      `\`clear behind\` needs a positive depth in mm, at most ${MODEL_RANGE_MM}`,
     ],
     ["an overhang as deep as the island", rect("seating bottom stools 2 overhang 1400"), "must be less than 1400 mm"],
     [
@@ -270,7 +302,7 @@ suite("what it refuses, at the clause", () => {
     [
       "stools that overlap",
       plan(`furniture island polygon ${ISLAND.ring} ${ISLAND.seat.replace("stools 2", "stools 4")}`),
-      "4 stools need 1600 mm and this edge is 1328 mm long",
+      "4 stools need 1600 mm and this edge is 1329 mm long",
     ],
     [
       "another kind",
@@ -307,6 +339,32 @@ suite("what it refuses, at the clause", () => {
     expect(errors[0]!.message).toContain(says);
     expect(src.slice(errors[0]!.span!.start, errors[0]!.span!.end)).toMatch(/^(seating|stools) /);
   });
+
+  it("takes a depth at the model's range and reports it finite", () => {
+    const src = rect(`seating bottom stools 2 overhang 300 clear behind ${MODEL_RANGE_MM}`);
+    expect(errorsOf(src)).toEqual([]);
+    expect(row(src).seating![0]!.clear).toEqual({ declared: MODEL_RANGE_MM, measured: MODEL_RANGE_MM });
+    expect(refused(rect(`seating bottom stools 2 overhang 300 clear behind 1${"0".repeat(300)}`))).toHaveLength(1);
+  });
+
+  it("says one stool in the singular, and an edge a hair short as short", () => {
+    const one = (w: string) =>
+      errorsOf(plan(`grid 0.1\n  furniture island at (0,0) size ${w}x900 seating bottom stools 1 overhang 100`));
+    expect(one("399.7")).toEqual(["E_FURN_SEATING: 1 stool needs 400 mm and this edge is 399 mm long"]);
+    expect(one("400")).toEqual([]);
+  });
+
+  it.each(["(0,0) (1000,0) (2000,0)", "(0,0) (2000,2000) (2000,0) (0,1500)"])(
+    "an outline that is none, %s, is reported once",
+    (ring) => {
+      const src = plan(`furniture island polygon ${ring} seating edge from (0,0) to (2000,0) stools 2 overhang 300`);
+      expect(
+        compile(src)
+          .diagnostics.filter((d) => d.severity === "error")
+          .map((d) => d.code),
+      ).toEqual(["E_FURN_POLYGON"]);
+    },
+  );
 
   it("takes the largest overhang and the closest stools that fit, and nothing past them", () => {
     expect(errorsOf(rect("seating bottom stools 5 overhang 1399"))).toEqual([]);
@@ -362,6 +420,19 @@ suite("written back", () => {
     expect(lint(back.source!).map((d) => d.code)).toEqual(lint(src).map((d) => d.code));
   });
 
+  it.each(["", "rotate 90", "mirror x", "rotate 270 mirror x"])("goes through Plan JSON in a `place … %s`", (turn) => {
+    const src = plan(
+      `component kit() {\n    furniture island id=isl at (0,0) size 2400x1000 seating bottom stools 3 overhang 300 clear behind 900\n    furniture island id=five polygon (4000,483) (4000,0) (6007,0) (6007,1422) (4940,1422) seating edge from (4940,1422) to (4000,483) stools 2 overhang 300\n  }\n  place kit() as a at (9000,9000) ${turn}`,
+    );
+    expect(compile(src).errors).toEqual([]);
+    const { json } = planToJson(src);
+    const back = planFromJson(JSON.parse(JSON.stringify(json)));
+    expect(back.diagnostics).toEqual([]);
+    expect(back.source!.match(/seating /g)).toHaveLength(2);
+    expect(compile(back.source!).svg).toBe(compile(src).svg);
+    expect(describePlan(back.source!).furniture).toEqual(describePlan(src).furniture);
+  });
+
   it("checks a Plan JSON row before it prints one", () => {
     const base = (seating: unknown, polygon?: unknown) => ({
       version: 1,
@@ -384,6 +455,7 @@ suite("written back", () => {
       planFromJson(json as never).diagnostics.map((d) => /\/furniture\/0(\S*?):? /.exec(d.message)?.[1]);
     expect(paths(base([good]))).toEqual([]);
     expect(paths(base([edge], ring))).toEqual([]);
+    expect(paths(base([{ ...good, clear_behind: MODEL_RANGE_MM }]))).toEqual([]);
     for (const [seating, path, polygon] of [
       [good, "/seating"],
       [[good, good], "/seating"],
@@ -394,6 +466,7 @@ suite("written back", () => {
       [[{ ...good, overhang: -1 }], "/seating/0/overhang"],
       [[{ ...good, overhang: undefined }], "/seating/0/overhang"],
       [[{ ...good, clear_behind: 0 }], "/seating/0/clear_behind"],
+      [[{ ...good, clear_behind: MODEL_RANGE_MM + 1 }], "/seating/0/clear_behind"],
       [[{ ...good, from: ring[0] }], "/seating/0/from"],
       [[{ ...edge, side: "top" }], "/seating/0/side", ring],
       [[{ ...edge, to: undefined }], "/seating/0/to", ring],

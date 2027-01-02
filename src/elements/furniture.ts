@@ -21,7 +21,7 @@ import type {
   FurniturePlace,
   Point,
 } from "../ast.js";
-import { CLEAR_ZONES, FURNITURE_ANCHORS } from "../ast.js";
+import { SEATING_SIDES, CLEAR_ZONES, FURNITURE_ANCHORS } from "../ast.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import { evaluateIn } from "../evaluator.js";
 import type { ElementDef, ParseCtx, RenderCtx, ResolveCtx, TransformCtx } from "../registry.js";
@@ -1472,6 +1472,19 @@ function placeInRing(
   return backed.length === 1 ? { at, rotate: rotateForBackEdge(backed[0]!), ...sized } : { at, ...sized };
 }
 
+/** Is the next word `seating` with a side after it on its line: the clause, where alone it is a kind of furniture? */
+function startsSeating(ctx: ParseCtx): boolean {
+  const [word, side, after] = [ctx.peek(), ctx.peek(1), ctx.peek(2).type];
+  return (
+    word.value === "seating" &&
+    side.type === "ident" &&
+    side.line === word.line &&
+    (side.value === "edge" || (SEATING_SIDES as readonly string[]).includes(side.value)) &&
+    after !== "equals" &&
+    after !== "lparen"
+  );
+}
+
 /** `[allow <kind> [within <mm>]]…` after a `clear` zone's depth. Each word is read only on the line of the
  *  token before it and never before `=` or `(` ({@link isClause}), so a statement that begins with it stays one. */
 function eatAllows(ctx: ParseCtx): FurnitureAllow[] {
@@ -1479,7 +1492,7 @@ function eatAllows(ctx: ParseCtx): FurnitureAllow[] {
   while (isClause(ctx, "allow")) {
     const kw = ctx.next();
     const t = ctx.peek();
-    if (t.type !== "ident" || t.line !== kw.line || ALLOW_NO_KIND.has(t.value))
+    if (t.type !== "ident" || t.line !== kw.line || ALLOW_NO_KIND.has(t.value) || startsSeating(ctx))
       ctx.fail("Expected a kind of furniture after `allow`, e.g. `allow bedside_table`");
     ctx.next();
     const a: FurnitureAllow = { kind: t.value, span: { start: kw.start, end: t.end } };

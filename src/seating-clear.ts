@@ -37,6 +37,21 @@ const stepsOf = (reads: number): number => Math.ceil(reads / RING_READS_PER_STEP
 /** What a curved wall costs beside one strip, in steps: two circles against three lines, and the two ends. */
 const CURVE_STEPS = 8;
 
+/** Names a thing by what it is and its id, so that of two as near the same one is named however the plan is turned,
+ *  mirrored or its outlines are written. */
+const rankOf = (o: DeclaredObstacle): string => {
+  switch (o.kind) {
+    case "furniture":
+      return `0 ${o.piece.category} ${o.piece.id}`;
+    case "wall":
+      return `1 ${o.seg.wallId} ${o.seg.index}`;
+    case "swing":
+      return `2 ${o.door.id}`;
+    case "column":
+      return `3 ${o.column.id}`;
+  }
+};
+
 type Near = { o: DeclaredObstacle } & ({ ring: Point[] } | { swing: DoorSwing } | { arc: Arc; half: number });
 
 /** How far past the strip's face the floor of an outline, in the strip's frame, comes inside `box`, or `null`. The least
@@ -197,9 +212,10 @@ export function measureBehind(
       if (found === null) continue;
       // What reaches the face itself leaves nothing.
       const free = found > TOUCH_MM ? found + TOUCH_MM : 0;
-      if (free >= measured) continue;
-      measured = free;
-      by = n.o;
+      if (free >= depth || free > measured + TOUCH_MM) continue;
+      // Turned, the same depth reads a hair off: as near is as near.
+      if (by === null || free < measured - TOUCH_MM || rankOf(n.o) < rankOf(by)) by = n.o;
+      measured = Math.min(measured, free);
     }
   }
   return { measured, by };

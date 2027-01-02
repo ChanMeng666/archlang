@@ -50,4 +50,10 @@ export const SEATING_NAMES: Readonly<Record<string, string>> = {
   "bindings stools and behind in an island's clauses": plan(
     "let stools = 2000 let behind = 900\n  furniture island at (0,0) size stools x 1000 clear front behind",
   ),
+  "the kind seating after `allow`": plan(
+    'furniture table id=t at (1000,0) size 1000x1000 clear sides 600 allow seating\n  furniture seating at (500,200) size 400x400 label "Seating"',
+  ),
+  "the kinds top, bottom, edge, from, to, stools, overhang and behind after `allow`": plan(
+    "furniture table id=t at (1000,0) size 1000x1000 clear sides 600 allow top allow bottom allow edge within 900 allow from allow to allow stools allow overhang allow behind\n  furniture top at (500,200) size 400x400\n  furniture behind at (2100,200) size 400x400",
+  ),
 };
