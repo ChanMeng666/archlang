@@ -139,8 +139,8 @@ A room's `floor_offset` is not drawn yet: the room, its doors and its windows st
 note, with the level the plan gives each of these floors. It names up to eight rooms and counts the rest.
 A window or a door that writes `reveal` or `frame` has its frame, glass and leaf there in the wall, as deep as the plan
 says. The outer sill and the inner board run from the frame, so a frame near the outer face leaves a deep ledge inside. A
-door's leaf closes on a lining behind it, as deep as the rest of the frame, and only a face the frame is flush with has a
-casing. `archlang3d section` cuts them there. The splayed sides of an opening, a rebate and shutters are not built.
+door's leaf closes on a lining behind it, as deep as the rest of the frame. A casing stands on a face the
+frame is flush with, and on no other. `archlang3d section` cuts them there. The splayed sides of an opening, a rebate and shutters are not built.
 A door that writes `leaf` is built that wide. No door frame fills the gap beside it, and `assumptions` has a
 `door-leaf-frame-omitted` row for it.
 

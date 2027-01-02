@@ -115,10 +115,12 @@ export function frameJambs(o: Opening): [Pt, Pt] {
   if (!f || !o.frame) return o.jambs;
   const { offset, depth } = o.frame;
   const ends = o.jambForm === "parallel" ? null : cutEnds(o, f.w);
-  const at = (end: 0 | 1): number[] => [offset - depth / 2, offset + depth / 2].map((v) => ends?.u(end, v) ?? 0);
+  /** How far along the wall end `end` of the frame reaches: the further of its two corners there. */
+  const reach = (end: 0 | 1, further: (a: number, b: number) => number): number =>
+    further(ends?.u(end, offset - depth / 2) ?? 0, ends?.u(end, offset + depth / 2) ?? 0);
   return [
-    f.at(ends?.mitred[0] ? Math.min(...at(0)) : 0, offset),
-    f.at(ends?.mitred[1] ? Math.max(...at(1)) : f.w, offset),
+    f.at(ends?.mitred[0] ? reach(0, Math.min) : 0, offset),
+    f.at(ends?.mitred[1] ? reach(1, Math.max) : f.w, offset),
   ];
 }
 

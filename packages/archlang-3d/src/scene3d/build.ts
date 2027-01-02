@@ -795,8 +795,7 @@ function inCut(at: Point, host: RDoor["host"], loop: EdgeLoop): Point {
 
 /** The frame of an opening that says where it stands in its wall. A core before the clauses has no such answer. */
 function frameOf(el: RDoor | RWindow | ROpening | undefined): Pick<Opening, "frame"> {
-  const { openingFrame } = core as Partial<typeof core>;
-  const at = el && openingFrame?.(el);
+  const at = el && (core as Partial<typeof core>).openingFrame?.(el);
   return at ? { frame: { offset: um(at.offset), depth: um(at.depth) } } : {};
 }
 
