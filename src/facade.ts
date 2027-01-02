@@ -789,6 +789,16 @@ function outlineOuter(
   return out * best;
 }
 
+/**
+ * The line of the exterior wall the outer face `o` was read from, when a thicker one stands on that line too. The wall
+ * can be one that closes a bay off from a room no wider than the bay (RM9.1084), and {@link readArcs} asks the arcs
+ * whether it is. Two passes over the segments.
+ */
+function thinLine(profile: FacadeProfile, out: 1 | -1, o: number): number | undefined {
+  const own = profile.segs.find((s) => s.shell && !s.m && Math.abs(s.c0 + out * s.half - o) <= CONTACT_EPS);
+  return own && profile.segs.some((s) => s.shell && !s.m && s.c0 === own.c0 && s.half > own.half) ? own.c0 : undefined;
+}
+
 /** The four facades' chain geometry, derived once. */
 export function sideGeoms(ir: ResolvedPlan, ext: Extent): Record<Side, SideGeom> {
   const probes = {} as Record<Side, ReturnType<typeof probeSide>>;
@@ -833,6 +843,7 @@ export function sideGeoms(ir: ResolvedPlan, ext: Extent): Record<Side, SideGeom>
       drawnInside,
     );
   };
+  const chords = new Map<Side, number>();
   const missed = SIDES.filter((s) => {
     const profile = profiles[SIDE_AXIS[s]];
     o[s] = outline(s);
@@ -847,13 +858,16 @@ export function sideGeoms(ir: ResolvedPlan, ext: Extent): Record<Side, SideGeom>
     // also put its opposite return within probe distance. Only a straight
     // run on this side can take precedence over the curve (RM-D93).
     const [lo, hi] = sideSpan(ext, profile === h ? "v" : "h");
-    return mixed && !besideArcs(profile, h.linked, s, (lo + hi) / 2, o[s]);
+    if (!mixed) return false;
+    if (!besideArcs(profile, h.linked, s, (lo + hi) / 2, o[s])) return true;
+    const chord = hasRooms ? thinLine(profile, sign, o[s]) : undefined;
+    if (chord !== undefined) chords.set(s, chord);
+    return false;
   });
-  // Without an outline or a run that holds an arc, a missed side stands as read.
-  if (missed.length && (h.rings.length || chains.length)) {
+  if (chords.size || (missed.length && (h.rings.length || chains.length))) {
     const limit = READ_LIMIT / (ir._storeyCount ?? 1);
     const probed = (s: Side) => probedWall(ext, s, profiles[SIDE_AXIS[s]]);
-    readArcs({ ir, ext, rooms, missed, profiles, chains, limit, o, contact, outline, probed, arcRoomSides });
+    readArcs({ ir, ext, rooms, missed, chords, profiles, chains, limit, o, contact, outline, probed, arcRoomSides });
   }
   if (ext.unread) for (const s of SIDES) contact[s] = null;
   const mk = (side: Side, lo: Side, hi: Side, sign: 1 | -1): SideGeom => ({

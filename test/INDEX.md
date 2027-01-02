@@ -66,6 +66,7 @@ The first sentence of each file's header comment, then the `src` modules and `te
 - `test/axes.test.ts` — axes — GB/T 50001 numbering (derived, never authored); axes — parsing; axes — render pass; axes — the `dims auto` middle chain becomes the axis chain; axes — de… Imports `src/axes.ts`, `src/backends/ascii.ts`, `src/format.ts`, `src/index.ts`, `src/ir.ts`, `src/parser.ts`, `src/resolve-full.ts`, `src/scene.ts`, `test/helpers/cli.ts`.
 - `test/backlog-index.test.ts` — The backlog holds open work only, and `docs/backlog-index.md` lists exactly its entries (card EH3.2).
 - `test/band.test.ts` — `src/geometry/band.ts` — a wall's two faces, its mitred corners and its caps, as exact edge loops. Imports `src/ast.ts`, `src/geometry.ts`, `src/geometry/arc.ts`, `src/geometry/band.ts`, `src/geometry/intersect.ts`, `src/geometry/union.ts`, `src/scene.ts`.
+- `test/bay-thin-chord.test.ts` — RM9.1084: a thin exterior wall on the chord of a bay does not end the overall dimension. Imports `src/index.ts`.
 - `test/bbox-derived-position.test.ts` — door `swing into <room>` asks the room's floor, not its bounding box; `furniture … against wall <w> in <room>` probes the floor, not the bounding box; dimReach'… Imports `src/chrome-layout.ts`, `src/index.ts`, `src/scene.ts`.
 - `test/bench-compare.test.ts` — bench/compare.mjs.
 - `test/between-face-probes.test.ts` — between is read off the host wall's faces. Imports `src/analyze.ts`, `src/geometry/rect.ts`, `src/index.ts`, `src/ir.ts`, `src/resolve-full.ts`.
