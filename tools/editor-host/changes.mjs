@@ -23,7 +23,7 @@ export const IMPACT_RULES = "default";
  * `slope-budget`, `roof-line-budget`, `roof-conflict-budget`, `front-budget`, `furniture-budget`, `opening-budget`,
  * `plan-budget`), the caps (`net-area-cap`, `enclosure-pieces`, `block-stair`'s riser tries), a
  * floor that could not be measured (`unmeasured-floor`), and the skips filed for one element the
- * rule does not measure (`unsupported-host-geometry`, `curved-window-host`, `curved-wc-wall`,
+ * rule does not measure (`unsupported-host-geometry`, `curved-approach`, `curved-window-host`, `curved-wc-wall`,
  * `curved-landing-wall`, `wide-wc-pan`, `no-roof-plane`, `roof-junction`, `curved-opening-host`,
  * `curved-room-under-roof`, `overlapping-roofs`, `stair-roof-unclear`, `roof-outline`,
  * `curved-front-wall`, `unsized-column`, `landing-door`, `roof-not-carried`), and the checks the

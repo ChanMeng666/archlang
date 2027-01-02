@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-250 -650 6400 3450" width="960" height="518" font-family="Helvetica, Arial, sans-serif"><rect x="-250" y="-650" width="6400" height="3450" fill="#fff"/><g transform="translate(0 0)"><defs><pattern id="pocheA" patternUnits="userSpaceOnUse" width="36.4" height="36.4" patternTransform="rotate(45)"><rect width="36.4" height="36.4" fill="#e9e4db"/><line x1="0" y1="0" x2="0" y2="36.4" stroke="#b9b1a4" stroke-width="3.14"/></pattern></defs>
+
+<g>
+<polygon points="0,0 2600,0 2600,2600 0,2600" fill="#fbfaf7"/>
+</g>
+<g>
+<path d="M 140,100 L 1060,100 A 40 40 0 0 1 1100,140 L 1100,1460 A 40 40 0 0 1 1060,1500 L 140,1500 A 40 40 0 0 1 100,1460 L 100,140 A 40 40 0 0 1 140,100 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="4.48"/>
+<path d="M 180,160 L 1020,160 A 20 20 0 0 1 1040,180 L 1040,1420 A 20 20 0 0 1 1020,1440 L 180,1440 A 20 20 0 0 1 160,1420 L 160,180 A 20 20 0 0 1 180,160 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="3.24"/>
+<line x1="177" y1="184.72" x2="568.84" y2="754.68" stroke="#a8a29a" stroke-width="3.24"/>
+<line x1="1023" y1="184.72" x2="631.16" y2="754.68" stroke="#a8a29a" stroke-width="3.24"/>
+<line x1="1023" y1="1415.28" x2="631.16" y2="845.32" stroke="#a8a29a" stroke-width="3.24"/>
+<line x1="177" y1="1415.28" x2="568.84" y2="845.32" stroke="#a8a29a" stroke-width="3.24"/>
+<circle cx="600" cy="800" r="55" fill="none" stroke="#a8a29a" stroke-width="3.24"/>
+<circle cx="600" cy="800" r="20" fill="#a8a29a" stroke="#a8a29a" stroke-width="3.24"/>
+<path d="M 1550.16,100 L 1849.84,100 A 20.16 20.16 0 0 1 1870,120.16 L 1870,223.84 A 20.16 20.16 0 0 1 1849.84,244 L 1550.16,244 A 20.16 20.16 0 0 1 1530,223.84 L 1530,120.16 A 20.16 20.16 0 0 1 1550.16,100 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="4.48"/>
+<path d="M 1700,667 A 131.41 131.41 0 0 1 1593.89,613.11 A 279.88 279.88 0 0 1 1593.89,282.89 A 131.41 131.41 0 0 1 1700,229 A 131.41 131.41 0 0 1 1806.11,282.89 A 279.88 279.88 0 0 1 1806.11,613.11 A 131.41 131.41 0 0 1 1700,667 Z" fill="#ffffff" stroke="#6c6864" stroke-width="4.48"/>
+<path d="M 1700,628.6 A 101.59 101.59 0 0 1 1618.86,588.14 A 200.98 200.98 0 0 1 1618.86,346.26 A 101.59 101.59 0 0 1 1700,305.8 A 101.59 101.59 0 0 1 1781.14,346.26 A 200.98 200.98 0 0 1 1781.14,588.14 A 101.59 101.59 0 0 1 1700,628.6 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="3.24"/>
+<line x1="1632" y1="259.45" x2="1632" y2="290.35" stroke="#a8a29a" stroke-width="3.24"/>
+<line x1="1768" y1="259.45" x2="1768" y2="290.35" stroke="#a8a29a" stroke-width="3.24"/>
+<circle cx="1700" cy="172" r="16" fill="#a8a29a" stroke="#a8a29a" stroke-width="3.24"/>
+</g>
+<g>
+<path d="M -100,-100 L 2700,-100 L 2700,2700 L 1700,2700 L 1700,2500 L 2500,2500 L 2500,100 L 100,100 L 100,2500 L 900,2500 L 900,2700 L -100,2700 Z" fill="url(#pocheA)" fill-rule="nonzero"/>
+<path d="M -100,-100 L 2700,-100 L 2700,2700 L 1700,2700 L 1700,2500 L 2500,2500 L 2500,100 L 100,100 L 100,2500 L 900,2500 L 900,2700 L -100,2700 Z" fill="none" stroke="#1b1b1b" stroke-width="7.84" stroke-linejoin="miter" stroke-miterlimit="4"/>
+</g>
+<g>
+<polygon points="1700,2500 900,2500 900,2700 1700,2700" fill="none"/>
+<polygon points="1700,2600 1700,1800 1660,1801 1660,2600" fill="#ffffff" stroke="#555555" stroke-width="5.82"/>
+<path d="M 1700,1800 A 800 800 0 0 0 900,2600" fill="none" stroke="#555555" stroke-width="3.24"/>
+</g>
+<g>
+<text x="1300" y="1283.2" font-size="84" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Bath</text>
+<text x="1300" y="1375.6" font-size="61.6" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">5.8 m²</text>
+</g>
+<g><polygon points="2574,-487.8 2511,-286.2 2574,-330.3 2637,-286.2" fill="#333333" transform="rotate(0 2574 -361.8)"/><text x="2574" y="-546.04" font-size="72.8" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
+<g><rect x="-100" y="2840" width="250" height="39.2" fill="#333333"/><rect x="150" y="2840" width="250" height="39.2" fill="none" stroke="#333333" stroke-width="4.48"/><text x="-100" y="2935.2" font-size="56" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="400" y="2935.2" font-size="56" fill="#333333" text-anchor="middle" dominant-baseline="central">0.5 m</text></g>
+<text x="-436" y="3106" font-size="61.6" fill="#333333" dominant-baseline="central">Room areas net of walls (* room outline)</text>
+</g><g transform="translate(3300 0)"><defs><pattern id="pocheB" patternUnits="userSpaceOnUse" width="36.4" height="36.4" patternTransform="rotate(45)"><rect width="36.4" height="36.4" fill="#e9e4db"/><line x1="0" y1="0" x2="0" y2="36.4" stroke="#b9b1a4" stroke-width="3.14"/></pattern></defs>
+
+<g>
+<polygon points="0,0 2600,0 2600,2600 0,2600" fill="#fbfaf7"/>
+</g>
+<g>
+<path d="M 140,100 L 1060,100 A 40 40 0 0 1 1100,140 L 1100,1460 A 40 40 0 0 1 1060,1500 L 140,1500 A 40 40 0 0 1 100,1460 L 100,140 A 40 40 0 0 1 140,100 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="4.48"/>
+<path d="M 180,160 L 1020,160 A 20 20 0 0 1 1040,180 L 1040,1420 A 20 20 0 0 1 1020,1440 L 180,1440 A 20 20 0 0 1 160,1420 L 160,180 A 20 20 0 0 1 180,160 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="3.24"/>
+<line x1="177" y1="184.72" x2="568.84" y2="754.68" stroke="#a8a29a" stroke-width="3.24"/>
+<line x1="1023" y1="184.72" x2="631.16" y2="754.68" stroke="#a8a29a" stroke-width="3.24"/>
+<line x1="1023" y1="1415.28" x2="631.16" y2="845.32" stroke="#a8a29a" stroke-width="3.24"/>
+<line x1="177" y1="1415.28" x2="568.84" y2="845.32" stroke="#a8a29a" stroke-width="3.24"/>
+<circle cx="600" cy="800" r="55" fill="none" stroke="#a8a29a" stroke-width="3.24"/>
+<circle cx="600" cy="800" r="20" fill="#a8a29a" stroke="#a8a29a" stroke-width="3.24"/>
+<path d="M 1550.16,100 L 1849.84,100 A 20.16 20.16 0 0 1 1870,120.16 L 1870,223.84 A 20.16 20.16 0 0 1 1849.84,244 L 1550.16,244 A 20.16 20.16 0 0 1 1530,223.84 L 1530,120.16 A 20.16 20.16 0 0 1 1550.16,100 Z" fill="#f4f2ee" stroke="#6c6864" stroke-width="4.48"/>
+<path d="M 1700,667 A 131.41 131.41 0 0 1 1593.89,613.11 A 279.88 279.88 0 0 1 1593.89,282.89 A 131.41 131.41 0 0 1 1700,229 A 131.41 131.41 0 0 1 1806.11,282.89 A 279.88 279.88 0 0 1 1806.11,613.11 A 131.41 131.41 0 0 1 1700,667 Z" fill="#ffffff" stroke="#6c6864" stroke-width="4.48"/>
+<path d="M 1700,628.6 A 101.59 101.59 0 0 1 1618.86,588.14 A 200.98 200.98 0 0 1 1618.86,346.26 A 101.59 101.59 0 0 1 1700,305.8 A 101.59 101.59 0 0 1 1781.14,346.26 A 200.98 200.98 0 0 1 1781.14,588.14 A 101.59 101.59 0 0 1 1700,628.6 Z" fill="#ffffff" stroke="#a8a29a" stroke-width="3.24"/>
+<line x1="1632" y1="259.45" x2="1632" y2="290.35" stroke="#a8a29a" stroke-width="3.24"/>
+<line x1="1768" y1="259.45" x2="1768" y2="290.35" stroke="#a8a29a" stroke-width="3.24"/>
+<circle cx="1700" cy="172" r="16" fill="#a8a29a" stroke="#a8a29a" stroke-width="3.24"/>
+</g>
+<g>
+<path d="M -100,-100 L 2700,-100 L 2700,2700 L 1700,2700 L 1700,2500 L 2500,2500 L 2500,100 L 100,100 L 100,2500 L 900,2500 L 900,2700 L -100,2700 Z" fill="url(#pocheB)" fill-rule="nonzero"/>
+<path d="M -100,-100 L 2700,-100 L 2700,2700 L 1700,2700 L 1700,2500 L 2500,2500 L 2500,100 L 100,100 L 100,2500 L 900,2500 L 900,2700 L -100,2700 Z" fill="none" stroke="#1b1b1b" stroke-width="7.84" stroke-linejoin="miter" stroke-miterlimit="4"/>
+</g>
+<g>
+<polygon points="1700,2500 900,2500 900,2700 1700,2700" fill="none"/>
+<polygon points="1700,2600 1700,1800 1660,1801 1660,2600" fill="#ffffff" stroke="#555555" stroke-width="5.82"/>
+<path d="M 1700,1800 A 800 800 0 0 0 900,2600" fill="none" stroke="#555555" stroke-width="3.24"/>
+</g>
+<g>
+<text x="1300" y="1283.2" font-size="84" fill="#222222" text-anchor="middle" dominant-baseline="central" font-weight="600">Bath</text>
+<text x="1300" y="1375.6" font-size="61.6" fill="#7a7a7a" text-anchor="middle" dominant-baseline="central">5.8 m²</text>
+</g>
+<g><polygon points="2574,-487.8 2511,-286.2 2574,-330.3 2637,-286.2" fill="#333333" transform="rotate(0 2574 -361.8)"/><text x="2574" y="-546.04" font-size="72.8" fill="#333333" text-anchor="middle" dominant-baseline="central">N</text></g>
+<g><rect x="-100" y="2840" width="250" height="39.2" fill="#333333"/><rect x="150" y="2840" width="250" height="39.2" fill="none" stroke="#333333" stroke-width="4.48"/><text x="-100" y="2935.2" font-size="56" fill="#333333" text-anchor="start" dominant-baseline="central">0</text><text x="400" y="2935.2" font-size="56" fill="#333333" text-anchor="middle" dominant-baseline="central">0.5 m</text></g>
+<text x="-436" y="3106" font-size="61.6" fill="#333333" dominant-baseline="central">Room areas net of walls (* room outline)</text>
+<rect x="98" y="98" width="1004" height="1404" fill="#fff"/><rect x="100" y="100" width="1000" height="1400" fill="#fff" stroke="#6c6864" stroke-width="4.48"/><rect x="200" y="200" width="800" height="70" fill="#f4f2ee" stroke="#6c6864" stroke-width="4.48"/><line x1="235" y1="235" x2="965" y2="235" stroke="#a8a29a" stroke-width="3.24"/><line x1="180" y1="1420" x2="300" y2="300" stroke="#a8a29a" stroke-width="3.24"/><line x1="1020" y1="1420" x2="900" y2="300" stroke="#a8a29a" stroke-width="3.24"/></g><text x="1300" y="-250" font-size="130" font-weight="700" text-anchor="middle" fill="#222">today</text><text x="4600" y="-250" font-size="130" font-weight="700" text-anchor="middle" fill="#222">proposed (drawn by hand)</text></svg>

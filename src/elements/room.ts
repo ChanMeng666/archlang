@@ -10,6 +10,7 @@
  *  carries its exact edges beside its tessellation, whose vertices it charges to the step meter
  *  (one step each) before it builds them. */
 
+import { drawnLabelPoint } from "../label-anchor.js";
 import type {
   ExprPoint,
   FloorBoards,
@@ -68,13 +69,7 @@ import { boxesMeet, curveCrossings, curvesOfLoop, netAreaPairWork, ON_MM } from 
 import { onFace } from "../analyze/connectors.js";
 import { ROOM_CONTAINMENT_SLACK_MM } from "../analyze/rooms.js";
 import { arcRadiusAdvice, readArcClause } from "./wall.js";
-import {
-  distPointToSegment,
-  effectiveVertices,
-  polygonBounds,
-  polygonLabelPoint,
-  polygonSelfIntersects,
-} from "../geometry/polygon.js";
+import { distPointToSegment, effectiveVertices, polygonBounds, polygonSelfIntersects } from "../geometry/polygon.js";
 import { roomStamp, type StampContext } from "../room-stamp.js";
 import { fmt3, fmtMessage, fmtOutOfRange, MODEL_RANGE_MM, outOfRangeDiagnostic, plainDigits } from "../num-format.js";
 import {
@@ -273,7 +268,8 @@ const axisHint = (dir: RelDir): string => {
  * relocation: the author's `label … at (x,y)` when written (it always wins), else the
  * room centre for a rectangle, the circle's centre, or the area CENTROID for a polygon
  * — via {@link polygonLabelPoint}, which returns the centroid itself whenever the
- * centroid is legal, so a convex ring's bytes are untouched.
+ * centroid is legal, so a convex ring's bytes are untouched. While a storey is drawn the search is
+ * charged to the drawing's meter (`drawnLabelPoint`, `src/label-anchor.ts`).
  *
  * Exported because the label-relocation post-pass (`src/label-placement.ts`) must know
  * the exact incumbent point in order to measure the translation it applies, and a second
@@ -283,11 +279,7 @@ const axisHint = (dir: RelDir): string => {
 export function roomLabelAnchor(r: RRoom): Point {
   return (
     r.labelAt ??
-    (r.circle
-      ? r.circle.c
-      : r.poly
-        ? polygonLabelPoint(r.poly)
-        : { x: r.at.x + r.size.w / 2, y: r.at.y + r.size.h / 2 })
+    (r.circle ? r.circle.c : r.poly ? drawnLabelPoint(r.poly) : { x: r.at.x + r.size.w / 2, y: r.at.y + r.size.h / 2 })
   );
 }
 

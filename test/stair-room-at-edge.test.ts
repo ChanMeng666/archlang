@@ -966,7 +966,7 @@ suite("a stair with both its ends in one room is read as it was", () => {
     // RM9.936 (RM-D487, was fbdde8f5): hillside-villa's garage is 200 mm short of two bays and says `expect`.
     // RM9.949 (was 61d123b3): a sliding door is read by its one moving panel, or the example door changed.
     // RM9.820 (was 61d123b3): overall size rounded to 0.01 mm.
-    ["hillside-villa.arch", "6ee9328f942d7994231a954df2293eb536986e6dc6620b80dee2a51e6d857836"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 4a4cc11a)
+    ["hillside-villa.arch", "4a746c160feb6cf4df2533c0a5feaf78b783475a7b9d2da5700d196235b33e90"], // RM9.1013: a `sofa_l` is checked by the L it draws (was 6ee9328f). RM9.621: the wall-thickness figures leave the floor for one line of words (was 4a4cc11a)
     // RM9.621: the wall-thickness figures leave the floor for one line of words, and a room's name a figure had pushed aside goes back (was 8e4277dc)
     ["townhouse.arch", "d83784cac5f5b1d625dae89a1e4300db79004cd69bbac924a3241e4e3253af32"], // RM9.949 (was 0cfb237d)
     ["turning-stair.arch", "8a7dbb755ef79afdd7f531ed979373aa78b1bd8a5429b6245d3f95e57d21bcf7"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 9c4345e2). RM9.516: a default sill is marked `sill_default` (was 4e85972b)

@@ -672,7 +672,7 @@ function ensureEditor(rerender = true): Promise<EditMode | undefined> {
     ([m, c]) => {
       edit = m.mountEditMode({
         doc: currentSource(),
-        facts: analysis?.ok && analysis.source === currentSource() ? lastSummary : null,
+        facts: analysis?.ok && analysis.source === currentSource() ? analysis.whole : null,
         inspectAt(offset) {
           inspectRequest = { text: currentSource(), offset };
           selectStorey("all");

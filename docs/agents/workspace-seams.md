@@ -17,6 +17,7 @@ imports `archlang-3d` or `three`.
 | File | Specifier | Why |
 | --- | --- | --- |
 | `playground/src/glb-export.ts` | `../../packages/archlang-3d/src/glb/write.js` | writeGlb is exported only from archlang-3d's Node entry, but the writer is browser-agnostic; read from source |
+| `playground/src/lint-profile-suggest.ts` | `../../src/analyze/dwelling.js` | whether a plan reads as a home is the lint rules' own judgement, which no package name or build entry exports; read from source so the editor keeps no second copy (RM9.1056) |
 | `playground/tsconfig.json` | `paths archlang` | mirrors the Vite alias: a root node_modules/archlang symlink points at the vscode extension |
 | `playground/tsconfig.json` | `paths archlang/inspect-path` | types for the private 3D measurements entry come from source because it has no declaration file |
 | `playground/tsconfig.json` | `paths archlang/review` | types for the review sheet come from src/: the build emits no declaration for dist/cli/review.js |

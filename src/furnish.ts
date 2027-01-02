@@ -49,6 +49,7 @@
  * It imports nothing from `intent-concepts.ts` or `eval/`.
  */
 
+import { bodiesOf } from "./drawn-runs.js";
 import { resolvePlan } from "./resolve-full.js";
 import { gapOfResolved } from "./written-faces.js";
 import type { FurnitureAnchor, LevelNode, PlanNode, Point, Statement, UseKind, VerticalDir } from "./ast.js";
@@ -86,7 +87,14 @@ import {
 import { roomRing } from "./geometry/room-ring.js";
 import { wallIntrusionDepth } from "./geometry/wall-intrusion.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "./geometry/rect.js";
-import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock } from "./geometry/door-rects.js";
+import {
+  approachAt,
+  DOORWAY_WIDTH_MM,
+  doorLandingRect,
+  narrowsExit,
+  openingBlock,
+  withBow,
+} from "./geometry/door-rects.js";
 import type { RColumn, RDoor, RFurniture, ROpening, ResolvedLevel, ResolvedPlan, RRoom, RWall, RWindow } from "./ir.js";
 import { lex } from "./lexer.js";
 import { ADVISORY_CODE_PROFILES, DEFAULT_RULESET, LINT_CODE_LAYERS, LINT_PROFILES, LINT_RULES } from "./lint.js";
@@ -100,7 +108,7 @@ import {
   wcWorld,
 } from "./lint/clearance-measure.js";
 import { type BuildingContext, buildLintContext, type LintContext } from "./lint/context.js";
-import { frontBlockers, inApproach } from "./lint/fixture-paste.js";
+import { frontBlockers } from "./lint/fixture-paste.js";
 import { pairReads } from "./lint/pair-steps.js";
 import { withRise } from "./lint/climb-rise.js";
 import { floorColumns } from "./lint/standing-columns.js";
@@ -1411,6 +1419,7 @@ interface Blockers {
   columns?: number;
   walls?: number;
   windows?: number;
+  curves?: number;
   run?: { count: number; followers: string[]; short: boolean };
 }
 
@@ -1419,6 +1428,8 @@ const obstacles = (blocked: Blockers): string => {
   if (blocked.columns) hits.push(`${positions(blocked.columns)} blocked by a column`);
   if (blocked.walls) hits.push(`${positions(blocked.walls)} too close to a wall`);
   if (blocked.windows) hits.push(`${positions(blocked.windows)} at a window`);
+  if (blocked.curves)
+    hits.push(`${positions(blocked.curves)} near a doorway in a curved wall whose clear floor is not measured`);
   return hits.length ? `. The search ruled out candidates including ${hits.join(" and ")}` : "";
 };
 
@@ -1699,10 +1710,13 @@ const footOf = (f: RFurniture): BBox => ({ x: f.at.x, y: f.at.y, w: f.size.w, h:
  * `W_FIXTURE_WRONG_ROOM` (`rectInRoomBox`, which shrinks the same way — a piece smaller
  * than twice the band shrinks to its centre).
  */
-function beyondBand(f: RFurniture): BBox {
-  const m = Math.min(ROOM_CONTAINMENT_SLACK_MM, f.size.w / 2, f.size.h / 2);
-  return { x: f.at.x + m, y: f.at.y + m, w: f.size.w - 2 * m, h: f.size.h - 2 * m };
+function beyondBand({ x, y, w, h }: BBox): BBox {
+  const m = Math.min(ROOM_CONTAINMENT_SLACK_MM, w / 2, h / 2);
+  return { x: x + m, y: y + m, w: w - 2 * m, h: h - 2 * m };
 }
+
+/** {@link footOf} by what the piece's symbol covers of it: the two runs of an L-sofa, not the floor between them. */
+const feetOf = (f: RFurniture): BBox[] => bodiesOf(f).map((b) => b.rect);
 
 /** The pieces a room lacks for one use: for each, the words that would do. */
 interface Lacks {
@@ -1750,10 +1764,10 @@ function roomsByFill(
     const declaredHere = (f: RFurniture): boolean => f.room === e.id;
     const held = furniture.filter((f) =>
       f.room === undefined || !rooms.has(f.room)
-        ? standsIn(footOf(f), floor)
+        ? feetOf(f).some((r) => standsIn(r, floor))
         : declaredHere(f)
-          ? standsIn(footOf(f), floor)
-          : standsIn(beyondBand(f), floor, 0),
+          ? feetOf(f).some((r) => standsIn(r, floor))
+          : feetOf(f).some((r) => standsIn(beyondBand(r), floor, 0)),
     );
     if (held.length === 0) {
       const strayed = furniture.filter(declaredHere);
@@ -2389,7 +2403,13 @@ class Site {
       if (q !== behind && q.strip && rectsOverlap(p.rect, q.strip)) return false;
       if (p.strip && rectsOverlap(p.strip, q.rect)) return false;
     }
-    for (const d of this.passages) if (inApproach(d, p.rect, LANDING_MM) && !this.above(d, p.rect)) return false;
+    let unsure = false;
+    for (const d of this.passages) {
+      const at = approachAt(d, p.rect, LANDING_MM);
+      if (at === "clear" || this.above(d, p.rect)) continue;
+      if (at === "blocked") return false;
+      unsure = true;
+    }
     for (const d of this.doors)
       for (const swing of doorLeaves(d))
         if (sectorIntersectsRect(swing, p.rect, SWING_MM) && !this.above(d, p.rect)) return false;
@@ -2399,7 +2419,15 @@ class Site {
       const block = openingBlock(x.door, x.depth, hit);
       if (block && block.stretch < Math.min(x.door.width, DOORWAY_WIDTH_MM)) return false;
     }
-    return this.zone === null || wcZoneClear(pieceOf(p), placed.map(pieceOf), this.zone);
+    if (this.zone !== null && !wcZoneClear(pieceOf(p), placed.map(pieceOf), this.zone)) return false;
+    // A position where the clear floor before a doorway is not measured is not known to be clear of it.
+    unsure ||= this.exits.some((x) => {
+      if (!x.past || !rectsOverlap(x.past, p.rect)) return false;
+      const rects = [p.rect, ...placed.map((q) => q.rect)];
+      return narrowsExit(x.door, x.horiz ? "x" : "y", withBow(x.strip, x.past), rects);
+    });
+    if (unsure && blocked) blocked.curves = (blocked.curves ?? 0) + 1;
+    return !unsure;
   }
 }
 

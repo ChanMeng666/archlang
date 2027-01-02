@@ -11,10 +11,19 @@ import { edgeIds } from "../../analyze/edge-ids.js";
 import { CLI_NAME } from "../../command-name.js";
 import type { Diagnostic } from "../../diagnostics.js";
 import { fixesFrom } from "../../fix-producers.js";
-import { DOORWAY_WIDTH_MM, doorLandingRect, openingBlock, spanAxis } from "../../geometry/door-rects.js";
+import {
+  blockIn,
+  DOORWAY_WIDTH_MM,
+  doorLandingRect,
+  openingBlock,
+  pastBow,
+  spanAxis,
+  withBow,
+} from "../../geometry/door-rects.js";
 import type { RColumn, RDoor, RFurniture, ROpening } from "../../ir.js";
 import {
   type ApproachBlock,
+  approachUnsure,
   blockedApproach,
   columnsInApproach,
   isServiceCounter,
@@ -77,7 +86,10 @@ export const doorwayBlocked: LintRule = {
       // A vehicle door is not a pedestrian doorway: the car in front of it is what it is for.
       if (d.doorKind === "garage") continue;
       const hit = blockedApproach(d, ctx);
-      if (!hit) continue;
+      if (!hit) {
+        if (approachUnsure(d, ctx)) ctx.skip("curved-approach");
+        continue;
+      }
       const { blocker, depth, gap, short } = hit;
       if (blocker.kind === "column") {
         out.push(columnBlocks(ctx, d, blocker, hit, () => true));
@@ -123,7 +135,10 @@ export const doorwayBlocked: LintRule = {
       }
       const counts = (f: RFurniture): boolean => !isServiceCounter(f.category);
       const hit = blockedApproach(o, ctx, counts);
-      if (!hit) continue;
+      if (!hit) {
+        if (approachUnsure(o, ctx, counts)) ctx.skip("curved-approach");
+        continue;
+      }
       const { blocker, depth, gap, short } = hit;
       if (blocker.kind === "column") {
         out.push(columnBlocks(ctx, o, blocker, hit, counts));
@@ -323,7 +338,17 @@ function wideOpeningBlocked(o: ROpening, ctx: LintContext): Diagnostic | null {
     depth,
     [...bodies, ...parts].map((p) => p.rect),
   )!;
-  if (!block.blocked) return null;
+  if (!block.blocked) {
+    const past = pastBow(o, depth);
+    if (past) {
+      const axis = spanAxis(o, depth)!;
+      const all = withBow(landing, past);
+      const near = [...partsAlong(ctx, pieces, all, axis), ...(columnsInApproach(ctx, o, all) ?? [])];
+      const rects = near.map((p) => p.rect);
+      if (blockIn(o, axis, all, rects).blocked) ctx.skip("curved-approach");
+    }
+    return null;
+  }
   const columns = [...new Set(parts.map((p) => p.column))];
   const stands = openingBlock(
     o,

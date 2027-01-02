@@ -442,7 +442,7 @@ const BASELINE: [string, string][] = [
   // RM9.936 (RM-D487, was 5be35231): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   // RM9.949 (was 58a66527): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was 58a66527): overall size rounded to 0.01 mm.
-  ["examples/hillside-villa.arch", "fc470eae654d14841f071d950c29964c3028d62e5302d53709afbd9cb9b7da07"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 96124579)
+  ["examples/hillside-villa.arch", "0e7e0bf84f367ecf89b86c34cff52103b2c7fc24ba6f20e668866983f63f8193"], // RM9.1013: a `sofa_l` is checked by the L it draws (was fc470eae). RM9.621: the wall-thickness figures leave the floor for one line of words (was 96124579)
 
   ["examples/imports.arch", "606a46ebbf5997dbedf7745a2961556348755e6c6154d2f192d83e8b0cdf9fdb"],
 
@@ -453,11 +453,11 @@ const BASELINE: [string, string][] = [
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 250d412a).
   ["examples/laneway-house.arch", "f0782cc351fb5a06d5901a165642718875e1775cf02496a2907206d5f2e47b40"], // RM9.949 (was 900880d1); RM9.621: the wall-thickness figures leave the floor for one line of words (was ee2ecc1c). RM1.5b: a printed negative half rounds away from zero (was ddfbcd18)
 
-  ["examples/lib/doors.arch", "0c4f4d715db8324c7c4ff39c02f6a1a63502d1df275491cf16940aec24d577a3"],
+  ["examples/lib/doors.arch", "9e57c747048d009299a4febd815da83e26aeae9f145ef333df2c6876e4b8d4e6"],
 
-  ["examples/lib/fixtures.arch", "3b769ae12daeb64e22a53f5bfa1d4fb54f2ea27027be94f45a6a0d1925ee0802"],
+  ["examples/lib/fixtures.arch", "c214b54b77ba913fcd4fc5adf4ec713dabacb3f08a95e888bac87241cdfdbb5a"],
 
-  ["examples/lib/furniture.arch", "6aafcd726095ba99cf2fbad59e5c2d00134dfe88d24a1dba72aad7a369eef6b5"],
+  ["examples/lib/furniture.arch", "252dbfed395bfef4acd9909912e3f64609da53b9cca1e122695ade2c521f02d7"],
 
   // RM9.630: parallel jambs on curved doorways (was 9565a275).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was f8f15fe0).
@@ -589,11 +589,11 @@ const BASELINE: [string, string][] = [
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was a19dbecb).
   ["examples/showcase/kit-of-parts.inline.arch", "b97e70a5a3326888e3e3415fe3cc605dfdef0f1f5ba694b1d1b78e4669040bd2"], // RM9.621: the wall-thickness figures leave the floor for one line of words (was 60ce3577). RM9.516: a default sill is marked `sill_default` (was d9b8850a)
 
-  ["examples/showcase/lib/bathrooms.arch", "05856f83a8f93873fd8e112087617444b130bdb8d1c4648aff5134000caec9ee"],
+  ["examples/showcase/lib/bathrooms.arch", "97584879f18030f7175a04333b956d0cbb2b982c38718429c237ddc27511187e"],
 
-  ["examples/showcase/lib/furniture-sets.arch", "1256f68fe55ae6907786ffa379fe8081c719d17bea5322e0d2880d02fcc550e9"],
+  ["examples/showcase/lib/furniture-sets.arch", "28107d41cb2b01706b8822e8cc4984c0386e2523daa3916d6724596392f55b7b"],
 
-  ["examples/showcase/lib/kitchens.arch", "e151ccbbe1b53fad18d20cf67f787c7ea1d8e5d5581555cce800617a30b1a10b"],
+  ["examples/showcase/lib/kitchens.arch", "2d20149f2b9102d6f6d10922c869535f33283dc682c23e6705c522fe86cb5ae8"],
 
   // RM9.630: parallel jambs on curved doorways (was fb7a8f7d).
   // RM9.667: round deducted stamps once (was 40a7b19f).
@@ -676,7 +676,8 @@ const BASELINE: [string, string][] = [
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 2beccd58).
   ["test/fixtures/diff-circ-b.arch", "0f253ca2cebbdcf4979531f0acd71f41ec81ad570215047703451a55894e2fcf"],
 
-  ["test/fixtures/gaps/gaps.arch", "93281daf468101bbb62e424fbe625a63dfbb28a3301ad0a5bf5dc6c7abf757ca"],
+  // RM9.1013: a `sofa_l` is checked by the L it draws (was 93281daf).
+  ["test/fixtures/gaps/gaps.arch", "32786d9866609e39906509e4182608c0882cd9af1240fe181858862f3455775a"],
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 55031a19).
   ["test/fixtures/lock-before.arch", "588da5e4ad4327873f874eaf49cfab434e72074f02ed268170b8a03af83c5947"],

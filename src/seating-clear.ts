@@ -8,6 +8,7 @@
  */
 
 import type { Point } from "./ast.js";
+import { footprintOutline } from "./drawn-runs.js";
 import { type Arc, arcContainsRay, arcTangentAt } from "./geometry/arc.js";
 import type { BBox } from "./geometry/rect.js";
 import { pointInPolygon, polygonBounds, RING_READS_PER_STEP, rectRing } from "./geometry/polygon.js";
@@ -163,7 +164,7 @@ export function measureBehind(
   for (const piece of world.furniture) {
     if (piece === f || piece._seat?.of === f) continue;
     const box = { x: piece.at.x, y: piece.at.y, w: piece.size.w, h: piece.size.h };
-    if (beside(box) && !keep({ kind: "furniture", piece }, piece.poly ?? rectRing(box))) return null;
+    if (beside(box) && !keep({ kind: "furniture", piece }, footprintOutline(piece) ?? rectRing(box))) return null;
   }
   for (const seg of world.segments) {
     const o: DeclaredObstacle = { kind: "wall", seg };

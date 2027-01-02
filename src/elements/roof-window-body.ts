@@ -17,7 +17,7 @@ import { KEYWORDS, STATEMENT_STARTS } from "../grammar/tokens.js";
 import { planeOf, zAt } from "../geometry/roof-plane.js";
 import { isClause } from "../clause-order.js";
 import { faceOrder } from "./roof-edges.js";
-import { parseWallStatus } from "./wall.js";
+import { parseWallStatus } from "../wall-clauses.js";
 
 /** How often a window reads a ring at most: its host and face found, the plane's two passes, the fit. */
 const PASSES = 5;
