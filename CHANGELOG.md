@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- In the repository only: a push to `main` that changes only records now reads the CI runs behind it back to the
+  last full one, when it starts and when it ends. If one of them was run again and is not green, the push runs
+  every leg or fails, and it no longer closes the issue that says `main` is red.
 - Dimension numbers, wall-thickness figures and opening tags are no longer printed over one another
   while there is clear paper beside them. A number of a `dims auto` chain changes row or slides
   within its own span, and stays nearest its own line; a thickness figure moves along its wall, across

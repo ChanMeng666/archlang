@@ -69,10 +69,10 @@ job map is in the `ci.yml` comments. See [which tests pin each part](ci-pins.md)
   check, green, and Node 22 runs the docs leg instead: a best-effort list of suites known to read a record,
   never proof. A records-only push to `main` (the same verdict over `before..sha`, when
   `scripts/ci-push-range.mjs` finds the range usable: not forced, a fast-forward that changed a file,
-  `before`'s push run green) runs the whole Node 22 leg and skips only the platform, build, E2E and 3D
+  the push runs from `before` back to the last full one green) runs the whole Node 22 leg and skips only the platform, build, E2E and 3D
   legs (`ci.yml` header says why each is safe); otherwise, or on any error, it runs in full. A records
-  run re-reads the run of its direct `before` when it ends and fails if that run has been re-run and is
-  red or still running, or if GitHub cannot answer; it follows no longer chain (`ci.yml` header).
+  run re-reads those runs when it ends and fails if one has been re-run and is red or still running, or
+  if GitHub cannot answer (`ci.yml` header).
   Every record glob ends in `.md`, so no code file is ever a record.
 - **Code PRs.** Node 22 always runs (checks plus seven shards). Ordinary PRs, including forks, skip
   the Node 18, Node 20 and Windows shards. The checks report green with a summary, subject to
