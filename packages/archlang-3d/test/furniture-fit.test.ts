@@ -57,6 +57,19 @@ describe("a piece under a pitched roof", () => {
     expect(rows(bed)).toEqual([]);
   });
 
+  it("a tall cabinet with `sections` is told with the height the plan writes, as written", () => {
+    const at = (block: string) =>
+      built(attic(`furniture larder at (1000,100) size 600x600 ${block}`)).assumptions.filter(
+        (a) => a.rule === "furniture-through-roof",
+      );
+    const roof = 845 + 200;
+    expect(at("sections height 2400 { oven height 600 cabinet height 1800 }")).toMatchObject([
+      { value: { top: 2400, roof }, provenance: "authored" },
+    ]);
+    expect(at("")).toMatchObject([{ value: { top: 2100, roof }, provenance: "default" }]);
+    expect(at("sections height 900 { drawer height 900 }")).toEqual([]);
+  });
+
   it("a grey box is asked too", () => {
     const m = built(
       attic("furniture terrarium at (1000,100) size 1800x600", "roof overhang 300 wall w ridge x pitch 45 eaves 500"),

@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**213 errors** · **152 warnings**
+**214 errors** · **152 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -79,6 +79,7 @@ is the kind `open-boundary` and has no `id`. `side` is a word, not a number.
 | [`E_FURN_ROOM`](#e_furn_room) | error | Furniture placed `in` an unknown room. |
 | [`E_FURN_ROTATE`](#e_furn_rotate) | error | Furniture rotation must be a quarter-turn. |
 | [`E_FURN_SEATING`](#e_furn_seating) | error | Invalid `seating` on an island. |
+| [`E_FURN_SECTIONS`](#e_furn_sections) | error | Invalid `sections` on a tall cabinet. |
 | [`E_FURN_SIZE`](#e_furn_size) | error | Furniture needs a positive size: written, or its kind's catalogued footprint. |
 | [`E_GROUND_RANGE`](#e_ground_range) | error | A site's `ground` level is more than 100 m from the datum. |
 | [`E_HEIGHT_RANGE`](#e_height_range) | error | A height is outside the range a storey can be built at. |
@@ -1294,6 +1295,26 @@ furniture island at (0,0) size 2000x1000 seating bottom stools 6 overhang 300   
 furniture island at (0,0) size 2000x1000 seating bottom stools 3 overhang 300   # fixed: 667 mm each
 ```
 
+## E_FURN_SECTIONS
+
+*error* — Invalid `sections` on a tall cabinet.
+
+**Cause.** `sections height <mm> { … }` lists what a `tall_cabinet`, `pantry` or `larder` holds, from the floor up. Each line is a `drawer`, an `oven`, a `microwave` or a `cabinet`, then `height <mm>`. The heights must add up to the height of the cabinet: nothing is stretched and no gap is filled. A cabinet takes 1 to 24 sections.
+
+**Fix.** Change the heights until they add up to the cabinet's, or write their total as the cabinet's height. On any other kind of piece, leave the block out.
+
+```arch static
+furniture tall_cabinet at (0,0) size 600x600
+  sections height 2400 { drawer height 300 oven height 600 cabinet height 1400 }   # error: 2300 mm of 2400
+```
+
+**Fixed.**
+
+```arch static
+furniture tall_cabinet at (0,0) size 600x600
+  sections height 2400 { drawer height 300 oven height 600 cabinet height 1500 }   # fixed: 2400 mm
+```
+
 ## E_FURN_SIZE
 
 *error* — Furniture needs a positive size: written, or its kind's catalogued footprint.
@@ -1334,9 +1355,9 @@ site { street south ground -450 }   # fixed: 450 mm below the datum
 
 *error* — A height is outside the range a storey can be built at.
 
-**Cause.** A `height`, `slab`, `clear`, `sill` or `head` clause, or a `roof`'s `eaves`, `ceiling` or `flat`, evaluated to a number no building has: zero or negative, not finite, or above 100 m. A clause value must lie in (0, 100 m]; a roof plane's derived height must lie in [−100 m, 100 m] (the lower bound is a terrain's ground bound): a steep `pitch` over a wide span or a long `overhang` is refused at its `pitch`, and a lining that a `slope` lifts past 100 m at its `slope`. A wall or a head at zero is not a low one, it is a missing one. A window `sill` of exactly 0 is the one exception and is legal — it means a floor-length window. **The range guards the ENDS, not the units:** heights are millimetres like every other number in the language, so `height 3` is three millimetres, is inside the range, and is accepted — the compiler will not guess that three metres was meant, because that would put a number in the datum the author never wrote.
+**Cause.** A `height`, `slab`, `clear`, `sill` or `head` clause, a `roof`'s `eaves`, `ceiling` or `flat`, or a `height` in a cabinet's `sections`, evaluated to a number no building has: zero or negative, not finite, or above 100 m. A clause value must lie in (0, 100 m]; a roof plane's derived height must lie in [−100 m, 100 m] (the lower bound is a terrain's ground bound): a steep `pitch` over a wide span or a long `overhang` is refused at its `pitch`, and a lining that a `slope` lifts past 100 m at its `slope`. A wall or a head at zero is not a low one, it is a missing one. A window `sill` of exactly 0 is the one exception and is legal — it means a floor-length window. **The range guards the ENDS, not the units:** heights are millimetres like every other number in the language, so `height 3` is three millimetres, is inside the range, and is accepted — the compiler will not guess that three metres was meant, because that would put a number in the datum the author never wrote.
 
-**Fix.** Write the height in millimetres. Dropping a `height`, `sill` or `head` clause restores its default — 3000 for a storey, 2100 for a door or window head, 900 for a window sill. For an opening, the automatic fix can drop a lone height clause if the defaults fit. A storey without its `slab` or `clear` simply states none. A roof clause carries no automatic fix. Lower the clause value or the `pitch` or `overhang` that determines it.
+**Fix.** Write the height in millimetres. Dropping a `height`, `sill` or `head` clause restores its default — 3000 for a storey, 2100 for a door or window head, 900 for a window sill. For an opening, the automatic fix can drop a lone height clause if the defaults fit. A storey without its `slab` or `clear` simply states none. A `height` in a cabinet's `sections` has no default and no automatic fix: write one in range. A roof clause carries no automatic fix. Lower the clause value or the `pitch` or `overhang` that determines it.
 
 ```arch static
 wall id=w1 exterior thickness 200 height 0 { (0,0) (4000,0) close }   # error: a wall with no height

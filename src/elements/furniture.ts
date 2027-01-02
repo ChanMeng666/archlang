@@ -53,6 +53,7 @@ import { noteIdUse, notingIds, pendRefSpan, recordWordSpan, wordSpanOf } from ".
 import { mirrorGlyph } from "./glyph-chirality.js";
 import { mapSceneNode } from "./glyph-lib.js";
 import { besideRoom } from "./furniture-beside.js";
+import { readSections, resolveSections, startsSections } from "./cabinet-sections.js";
 import { drawSeating, readSeating, resolveSeating, seatingOf, settleSeating, symbolCabinet } from "./seating.js";
 import { chargeSteps, indelDistance } from "../expr.js";
 import { OUTSIDE_UNREAD, type Standing } from "../host-spot.js";
@@ -333,6 +334,7 @@ export const furniture: ElementDef = {
     let clear: FurnitureClear | undefined;
     let trailingRoom: string | undefined;
     let seating: FurnitureNode["seating"];
+    let sections: FurnitureNode["sections"];
     const clauses: Parameters<typeof readClauses>[2] = [
       {
         word: "size",
@@ -471,6 +473,17 @@ export const furniture: ElementDef = {
           if (room === undefined) pendRefSpan("room", r);
         },
       },
+      {
+        // `sections height <mm> { <kind> height <mm> … }`, on its own line or the piece's. The word is compared here
+        // and not looked for (`isKeyword`), so no other statement's error lists it.
+        word: "sections",
+        rank: 6,
+        at: () => ctx.peek().type === "ident" && ctx.peek().value === "sections" && !startsStatement(ctx, "sections"),
+        read(keep) {
+          const s = readSections(ctx);
+          if (keep) sections = s;
+        },
+      },
     ];
     // An outline has its own size and no front, so every other clause is refused at its word.
     readClauses(
@@ -510,6 +523,7 @@ export const furniture: ElementDef = {
     }
     if (clear) node.clear = clear;
     if (seating) node.seating = seating;
+    if (sections) node.sections = sections;
     if (node.room === undefined && trailingRoom !== undefined) node.room = trailingRoom;
     recordWordSpan(node, { start: kindTok.start, end: kindTok.end });
     return node;
@@ -772,6 +786,7 @@ export const furniture: ElementDef = {
       ...(againstWall !== undefined ? { _againstWall: againstWall } : {}),
       span: n.span,
     };
+    if (n.sections) resolveSections(n, piece, ctx);
     return seated(n, piece, ctx);
   },
 
@@ -1413,7 +1428,13 @@ function eatAllows(ctx: ParseCtx): FurnitureAllow[] {
   while (isClause(ctx, "allow")) {
     const kw = ctx.next();
     const t = ctx.peek();
-    if (t.type !== "ident" || t.line !== kw.line || ALLOW_NO_KIND.has(t.value) || startsSeating(ctx))
+    if (
+      t.type !== "ident" ||
+      t.line !== kw.line ||
+      ALLOW_NO_KIND.has(t.value) ||
+      startsSeating(ctx) ||
+      (t.value === "sections" && startsSections(ctx))
+    )
       ctx.fail("Expected a kind of furniture after `allow`, e.g. `allow bedside_table`");
     ctx.next();
     const a: FurnitureAllow = { kind: t.value, span: { start: kw.start, end: t.end } };

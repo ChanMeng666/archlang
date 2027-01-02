@@ -19,6 +19,8 @@ import type {
   FloorClause,
   FurnitureAllow,
   FurnitureSeating,
+  FurnitureSection,
+  FurnitureSections,
   FurnitureNode,
   FurniturePlace,
   RoofEdges,
@@ -41,6 +43,15 @@ import { segmentExprText, segmentSelectText } from "./segment-select.js";
 // prints through the same lossless literal printer.
 import { exprToSource as exprStr, numLiteral as numStr } from "./expr-source.js";
 import { ptStr, openingText, dimText, keepFormText } from "./statement-print-placed.js";
+
+/** A `sections` block up to its `{`, shared with the formatter, which weaves comments into the block. */
+export const sectionsHeadStr = (s: FurnitureSections): string => `sections height ${exprStr(s.height)} `;
+
+/** One line of a `sections` block, shared with the formatter. */
+export const sectionStr = (s: FurnitureSection): string => `${s.kind} height ${exprStr(s.height)}`;
+
+/** A piece and its `sections` block on the lines under it. */
+export const sectionedDoc = (own: Doc, block: Doc): Doc => concat([own, indent(concat([hardline, block]))]);
 
 /** An island's `seating` clause, after a space. */
 function seatingStr(s: FurnitureSeating): string {
@@ -333,7 +344,13 @@ export function statementText(s: LeafStatement): Doc {
         return depth === undefined ? "" : ` clear ${zone} ${exprStr(depth)}${allowed(s.clear?.[`${zone}Allow`])}`;
       }).join("");
       const corners = s.clear?.corners ? ` clear corners${allowed(s.clear.cornersAllow)}` : "";
-      return `furniture ${id}${s.category} ${pos}${s.size ? ` size ${sizeStr(s.size)}` : ""}${s.label ? ` label ${exprStr(s.label)}` : ""}${s.rotate ? ` rotate ${exprStr(s.rotate)}` : ""}${facing}${s.mirror ? " mirror" : ""}${clear}${corners}${s.seating ? seatingStr(s.seating) : ""}${roomTail}`;
+      const own = `furniture ${id}${s.category} ${pos}${s.size ? ` size ${sizeStr(s.size)}` : ""}${s.label ? ` label ${exprStr(s.label)}` : ""}${s.rotate ? ` rotate ${exprStr(s.rotate)}` : ""}${facing}${s.mirror ? " mirror" : ""}${clear}${corners}${s.seating ? seatingStr(s.seating) : ""}${roomTail}`;
+      if (!s.sections) return own;
+      const lines: Doc[] = s.sections.items.map(sectionStr);
+      const block = lines.length
+        ? concat(["{", indent(concat([hardline, join(hardline, lines)])), hardline, "}"])
+        : "{ }";
+      return sectionedDoc(own, concat([sectionsHeadStr(s.sections), block]));
     }
     case "strip": {
       const head = stripHeadStr(s);

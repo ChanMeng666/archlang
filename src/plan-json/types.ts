@@ -15,6 +15,7 @@ import type {
   FenceStyle,
   FurnitureAnchor,
   SeatingSide,
+  SectionKind,
   Hemisphere,
   KeepGrade,
   OutdoorKind,
@@ -376,7 +377,15 @@ export interface FurnitureJson extends InstanceMark {
   clear_allow?: { [Z in ClearZone | "corners"]?: ClearAllowJson[] };
   /** The `seating` clause of an island: one row today. */
   seating?: SeatingJson[];
+  /** The `sections` block of a tall cabinet. Its `height` is over the floor: the piece's own is a plan size. */
+  sections?: SectionsJson;
   label?: string;
+}
+
+/** `sections height <mm> { <kind> height <mm> … }`, from the floor up. The heights add up to `height`. */
+export interface SectionsJson {
+  height: number;
+  items: { kind: SectionKind; height: number }[];
 }
 
 /** `seating <edge> stools <n> overhang <mm> [clear behind <mm>]`. The stools' places are worked out again on import. */

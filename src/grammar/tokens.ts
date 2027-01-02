@@ -181,6 +181,9 @@ export const ATTRIBUTE_KEYWORDS = [
   "seating",
   "stools",
   "behind",
+  // `furniture tall_cabinet … sections height <mm> { … }`: contextual like them. The kinds of section are
+  // furniture words, read as kinds only inside the block.
+  "sections",
   // `segment containing <room>.<edge>` (plan card PS3.5): a segment selector. The compass
   // selector words (`segment north`) are already here or in `enum`.
   "containing",
@@ -750,13 +753,15 @@ export const TOKEN_TEXT = {
  * Nor is `turn`, read only after a `landing` in a block `stair` and before `left` or `right`: it is never offered
  * for a misspelt word outside one.
  *
- * Nor is `corners`, read only after a furniture `clear` (ADR 0029 §4), nor the words of an island's `seating` clause.
+ * Nor is `corners`, read only after a furniture `clear` (ADR 0029 §4), nor the words of an island's `seating` clause,
+ * nor a tall cabinet's `sections`, which is never offered for a misspelt word either.
  */
 export const UNRESERVED_KEYWORDS: readonly string[] = [
   "corners",
   "seating",
   "stools",
   "behind",
+  "sections",
   "section",
   "slab",
   "look",

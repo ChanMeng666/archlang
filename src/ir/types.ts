@@ -23,6 +23,7 @@ import type {
   RelDir,
   RouteKind,
   SeatingSide,
+  SectionKind,
   SiteNode,
   SiteNodeWithoutStreet,
   SheetTextNode,
@@ -800,6 +801,9 @@ export interface RFurniture extends RBase {
    *  worked out from the piece as it stands ({@link import("../elements/seating.js").seatingOf}), so a moved, turned
    *  or mirrored piece keeps its stools on the same side. */
   _seating?: RSeating;
+  /** What a tall cabinet holds (`sections`), checked: the heights add up to the cabinet's. Present only when written.
+   *  Data for `describe()`, Plan JSON and 3D. Nothing in the drawing or the checks reads it. */
+  sections?: RSections;
   /** Set on a stool that {@link RFurniture._seating} places, never on a written piece: the island it belongs to and
    *  its place along the side (`src/seating-stools.ts`). Such a stool is in no plan's `elements`. */
   _seat?: { of: RFurniture; i: number };
@@ -808,6 +812,12 @@ export interface RFurniture extends RBase {
   /** `against wall <id|category>`: the id of the one wall it resolved to, namespaced by a
    *  `place` frame as the piece's own id is. Read only by `describe --facts depends`. Internal. */
   _againstWall?: string;
+}
+/** The `sections` of a tall cabinet, evaluated, in mm over the local finished floor. */
+export interface RSections {
+  height: number;
+  /** From the floor up; each begins where the one before it ends. */
+  items: readonly { kind: SectionKind; base: number; height: number }[];
 }
 /** One seated side of an island, evaluated. */
 export interface RSeating {

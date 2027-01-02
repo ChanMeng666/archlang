@@ -4,6 +4,11 @@
 
 ### Added
 
+- A tall cabinet with a `sections` block is built as the plan lists it: one case of the height written, and in it a
+  drawer, an oven, a microwave or a pair of doors for each section, all facing the cabinet's front. The height written
+  takes the place of the 2100 mm a `tall_cabinet` stands at otherwise. `assumptions` lists the details the plan does
+  not write, such as the size of each door, window and handle. Needs a core that reads `sections`; update the two
+  packages together (#2782).
 - `squat_wc` and `squat_toilet` are built with a model of their own: a slab 20 mm high with the pan let into it, and
   footrests to 30 mm. Nothing is built below the floor (card RM9.1031).
 - `assumptions` has a `room-floor-offset-omitted` row for each room that writes a `floor_offset` other than 0: the

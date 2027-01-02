@@ -207,6 +207,11 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
     note: "`seating[]`: `side` or `from`/`to`, `stools`, `overhang`, `clear_behind`",
   },
   {
+    form: "furniture tall_cabinet … sections height <mm> { <section> height <mm> … }",
+    status: "round-trips",
+    note: "`sections`: `height`, and `items` of `kind` and `height` from the floor up",
+  },
+  {
     form: "dim (x,y)->(x,y)",
     status: "round-trips",
     note: "`dims[]`; rows of one looped statement share `statement` where a dimension warning depends on it (RM9.953)",

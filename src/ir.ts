@@ -259,6 +259,7 @@ export type {
   RClearAllow,
   RFurniture,
   RSeating,
+  RSections,
   RDim,
   RColumn,
   RStairPiece,

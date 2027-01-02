@@ -9,6 +9,7 @@
  */
 
 import { MODEL_RANGE_MM } from "../num-format.js";
+import { MAX_SECTIONS } from "../cabinet-limits.js";
 import { MAX_STOOLS } from "../stool-limits.js";
 import {
   ARC_DIRS,
@@ -17,6 +18,7 @@ import {
   FENCE_STYLES,
   FURNITURE_ANCHORS,
   SEATING_SIDES,
+  SECTION_KINDS,
   HEMISPHERES,
   OUTDOOR_KINDS,
   RAIL_EDGES,
@@ -769,6 +771,40 @@ export const PLAN_JSON_SCHEMA = /* @__PURE__ */ pure(() => ({
                   exclusiveMinimum: 0,
                   maximum: MODEL_RANGE_MM,
                   description: "Free floor asked for behind the stools, in millimetres (`clear behind`).",
+                },
+              },
+            },
+          },
+          sections: {
+            type: "object",
+            additionalProperties: false,
+            required: ["height", "items"],
+            description:
+              "What a `tall_cabinet`, `pantry` or `larder` holds (`sections`), from the floor up. The heights of the items add up to `height`.",
+            properties: {
+              height: {
+                type: "number",
+                exclusiveMinimum: 0,
+                maximum: MAX_HEIGHT,
+                description: "Height of the cabinet over the finished floor, in millimetres.",
+              },
+              items: {
+                type: "array",
+                minItems: 1,
+                maxItems: MAX_SECTIONS,
+                items: {
+                  type: "object",
+                  additionalProperties: false,
+                  required: ["kind", "height"],
+                  properties: {
+                    kind: { enum: [...SECTION_KINDS], description: "What the section is." },
+                    height: {
+                      type: "number",
+                      exclusiveMinimum: 0,
+                      maximum: MAX_HEIGHT,
+                      description: "The section's own height in millimetres.",
+                    },
+                  },
                 },
               },
             },

@@ -3354,6 +3354,8 @@ function levelNodes(
       const floor = FLOOR_FINISH_MM * MM + pieceOn(f).down;
       const reach = t0Reach(f);
       if (reach) return [floor + reach[0], floor + reach[1]];
+      // A cabinet of `sections` keeps the height written at any turn.
+      if (f.sections) return [floor, floor + f.sections.height];
       // A T0 piece at a turn that is not a quarter turn is built as a grey box (below), at its
       // category's grey-box height.
       return [floor, floor + (FURNITURE_HEIGHT_MM[f.category] ?? FURNITURE_DEFAULT_MM) * MM];
@@ -3689,13 +3691,20 @@ function levelNodes(
         rule: "furniture-on-ground",
       });
     const family = parts ? f.asset.slice("t0:".length) : undefined;
-    const h = family ? (T0_HEIGHT_MM[family] ?? 0) : (FURNITURE_HEIGHT_MM[f.category] ?? FURNITURE_DEFAULT_MM);
+    // What `sections` build takes nothing of its family's: the height is written and the rest has rows of its own.
+    const h = f.sections
+      ? f.sections.height / MM
+      : family
+        ? (T0_HEIGHT_MM[family] ?? 0)
+        : (FURNITURE_HEIGHT_MM[f.category] ?? FURNITURE_DEFAULT_MM);
+    // Two storeys can each hold a cabinet of one id, so each row names its storey.
+    for (const row of parts?.assumptions ?? []) ledger.push({ ...row, field: `${row.field}(L${lv.level})` });
     // A wall follows its lowest ground. Measure each hung piece at its own centre instead.
     const localTop =
       outside && ground && family && isHung(family) && ground.at(f.centre)
         ? ground.zAt(f.centre) + FLOOR_FINISH_MM * MM
         : floorTop + down;
-    const first = !defaulted.has(f.category);
+    const first = !f.sections && !defaulted.has(f.category);
     if (first) {
       defaulted.add(f.category);
       ledger.push({
@@ -3817,7 +3826,7 @@ function levelNodes(
         id: f.id,
         field: "top_mm",
         value: h,
-        provenance: "default",
+        provenance: f.sections ? "authored" : "default",
         rule: "furniture-above-walls",
       });
     }
@@ -3838,7 +3847,7 @@ function levelNodes(
         id: f.id,
         field: "top_mm",
         value: { top: h, roof: overFoot(lowRoof) },
-        provenance: "default",
+        provenance: f.sections ? "authored" : "default",
         rule: "furniture-through-roof",
       });
     const behind =

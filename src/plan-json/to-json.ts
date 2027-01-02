@@ -643,6 +643,14 @@ function frameJson(
       ...(f._facing !== undefined && f._instance === undefined ? { facing: f._facing } : {}),
       ...(f._clear ? clearJson(f._clear) : {}),
       ...(f._seating ? { seating: [seatingJson(f, f._seating)] } : {}),
+      ...(f.sections
+        ? {
+            sections: {
+              height: f.sections.height,
+              items: f.sections.items.map(({ kind, height }) => ({ kind, height })),
+            },
+          }
+        : {}),
       ...(f.label !== undefined ? { label: f.label } : {}),
       ...mark(f),
     };

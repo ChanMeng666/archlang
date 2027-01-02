@@ -41,6 +41,7 @@ export const CODE_TOPICS: Readonly<Record<string, readonly string[]>> = {
   E_FURN_ROOM: ["furniture"],
   E_FURN_ROTATE: ["furniture"],
   E_FURN_SEATING: ["furniture"],
+  E_FURN_SECTIONS: ["furniture"],
   E_FURN_SIZE: ["furniture"],
   E_KEEP_LIMIT: ["keep"],
   E_KEEP_MEASURE: ["keep"],
