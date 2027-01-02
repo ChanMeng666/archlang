@@ -33,7 +33,7 @@ import type { BBox } from "../geometry/rect.js";
 import type { RDoor, RFurniture, ROpening, RStair, RWindow } from "../ir.js";
 import { fmt3 as numStr } from "../num-format.js";
 import { jambText } from "../opening-measure.js";
-import { relationText } from "../opening-relation.js";
+import { relationText } from "../opening-run.js";
 import { verticalRect } from "../vertical.js";
 import { sameStanding } from "./run-standing.js";
 import { relationalClause } from "./relational-clause.js";
