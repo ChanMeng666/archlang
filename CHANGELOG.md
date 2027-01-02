@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The playground loads it before the first drawing only for a plan that needs it, and otherwise just after it. The
   embed page loads it only for a plan that needs it. This split changes no drawing. If a plan needs that
   code and it does not load, the page says so and does not draw the plan without it.
+- The playground's embed page no longer downloads the code that checks suggested edits, which it never shows, when a
+  plan writes a `keep` or a table.
 - In the repository only: Windows and Node 18 CI shards assign and start test files using their
   own recorded durations. Each shard uploads a timing map for future refreshes.
 - In the repository only: the merge train, gate selection and main sync tests now copy shared Git
@@ -89,6 +91,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** Furniture, fixtures and stairs drawn with a colour that has alpha digits, such as
   `style furniture { stroke: "#33669980" }`, or beside walls that do, now get their darker outline as opaque ones do,
   with the furniture colour's own alpha. The outline used to be as light as the detail lines.
+- A plugin that wraps a door, a window or an opening and resolves it in a context of its own, built from the members
+  `ResolveCtx` declares, now gets the edit that moves an opening from past the end of its wall back onto it, as
+  `compile()` gives it. Such a context hands the `answer` of `diagWithOpenings` on as it was given.
 
 ### Added
 

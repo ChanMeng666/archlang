@@ -25,7 +25,7 @@ import { worldOf } from "../src/lib-world.js";
 import { libFilesFor, libFilesNow, mayImport } from "../src/libs.js";
 import { playgroundLibs as rowLibs } from "../scripts/example-rows.mjs";
 // A job here runs with the tables and measures an import may need in. Without them: tools-on-demand.test.ts.
-import "../src/keep-measures-core.js";
+import "../src/tools-core.js";
 
 const LINT_URL = new URL("../src/lint-core.ts", import.meta.url).href;
 const DESCRIBE_URL = new URL("../src/describe-core.ts", import.meta.url).href;

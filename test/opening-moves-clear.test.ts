@@ -280,10 +280,10 @@ describe("what the review of RM9.951 found", () => {
     expect(watched(paste(beside, errors(beside)[0]!.fixes![0]!))).toEqual([]);
     // A wide opening that no doorway's width of is clear: the widest clear one is a doorway or less.
     const wide = framed(
-      `${PAIR}wall partition thickness 100 { (4000,100) (7000,100) }\nwall partition thickness 100 { (4000,2000) (7000,2000) }\ncolumn at (4100,1250) size 300x300\nopening between a and b at 1050 from start width 1900`,
+      `${PAIR}wall partition thickness 100 { (4000,300) (7000,300) }\nwall partition thickness 100 { (4000,2000) (7000,2000) }\ncolumn at (4100,1500) size 300x300\nopening between a and b at 1150 from start width 1700`,
       "",
     );
-    expect(errors(wide)[0]!.hints![0]).toBe("The widest fit here is `width 400`.");
+    expect(errors(wide)[0]!.hints![0]).toBe("The widest fit here is `width 700`.");
     expect(watched(paste(wide, errors(wide)[0]!.fixes![0]!))).toEqual([]);
   });
 

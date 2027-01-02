@@ -331,7 +331,7 @@ const CHECKS: WallChecks = {
   },
   front(o, at, run, seen) {
     if (o.kind === "window") return "";
-    const columns = seen ? seen(pay) : [];
+    const columns = seen?.(pay);
     // The stretches of a wide opening are sorted.
     const reads = o.width > DOORWAY_WIDTH_MM ? sortSteps : (n: number) => n;
     if (!columns || !afford(reads(columns.length))) return UNCHECKED;
@@ -414,7 +414,7 @@ function wallIsMeant(
 }
 
 const checked: PositionFix = /* @__PURE__ */ Object.assign(
-  (...[f, others]: Parameters<PositionFix>) => attachPosFix(f, others, CHECKS),
+  (...[f, others, columns]: Parameters<PositionFix>) => attachPosFix(f, others, columns, CHECKS),
   {
     key: "",
     obstacles,

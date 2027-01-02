@@ -167,7 +167,11 @@ export interface ResolveCtx {
    * every opening of the group has resolved: a place on a wall is free only of the openings that stand
    * there, and some are written later (RM9.564). `openings` are the group's own, those of the instances
    * it places, and each one an earlier `answer` of the group placed (`stands`); `inInstance`: the group
-   * is a placed component, which sees nothing of the plan round it. Optional (append-only).
+   * is a placed component, which sees nothing of the plan round it. A context of the declared
+   * members alone hands `answer` on as it was given: the compiler passes it more than these two. One
+   * that spreads the compiler's own may pass it only these. In a context of the declared members alone, the places offered for an opening refused
+   * `between` two rooms or `on` a room's edge are not checked for what only `lint` reports there, a column
+   * in front among them. Optional (append-only).
    */
   diagWithOpenings?(
     d: Diagnostic,
