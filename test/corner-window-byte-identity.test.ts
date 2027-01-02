@@ -220,16 +220,19 @@ const BASELINE: [string, string][] = STAIR.digestFirst([
   // net room stamps and basis note (was a02cac39)
   ["inline:windows-past-the-junction", "910c21276167b9b1faea6c3ab116dbcecf9cace165555360c888fe8605d893a4"],
   // net room stamps and basis note (was 6a9eab35)
-  ["inline:the-word-corner", "b54619c6dcd5341a8aba201dbc99ceffed70f708726df6cc92009b89254f07b2"],
+  // RM9.1003 (was b54619c6): only W_PATH_TOO_NARROW under accessibility-advisory; it names the other rooms it holds.
+  ["inline:the-word-corner", "b1da702183cb98aac208c1fed37641a0820918bf46dd6f5553418acea26c92a7"],
   // net room stamps and basis note (was 8ce0fb7c); CV-F1 (was a0ad5260): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was df5e514e). W_HABITABLE_NO_WINDOW hint only.
   // RM9.905 (was e95b49de). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.1003 (was a0c0f425): only W_PATH_TOO_NARROW under accessibility-advisory; it is on the room nearest the entrance, not the first written.
   // RM9.923 F6: under `accessibility-advisory` `W_PATH_TOO_NARROW` (840 mm) is told of "Hall", not "Living". RM-D488: "Living"'s `detourRatio` 1.4 -> 1.39 (was e95b49de).
-  ["inline:open-whole-and-narrow", "1e4b1e29e11d7ffae20beace32a6d373c036506160b5c6e8acfdd782e1fcd0a4"],
+  ["inline:open-whole-and-narrow", "68d7eacb3da51fe880580e61b66bd4f03f6af79bc94950826e64d081b485d456"],
   // net room stamps and basis note (was 68aed91c); CV-F1 (was a039c78e): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was f89f9460). W_HABITABLE_NO_WINDOW hint only.
   // RM9.905 (was a35826f7). W_HABITABLE_NO_WINDOW hint only.
-  ["inline:opening-between", "957029ba69e450eea870d6a6316394f976f246be6e2c5e614921ab1279dfdb0b"],
+  // RM9.1003 (was 957029ba): only W_PATH_TOO_NARROW under accessibility-advisory; it names the other rooms it holds.
+  ["inline:opening-between", "7208c96fba84ee9c9e107f92603cea348f0da1dbc3cb98ded4cec3aa06a4bdb3"],
   // net room stamps and basis note (was 25438c61)
   ["inline:windows-through-a-frame", "3bc76d6037b09b42dd3e922ec5da6b682620f5b04375720e89f3ecb29330e0dc"],
 ]);

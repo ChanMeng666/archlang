@@ -55,6 +55,7 @@
  * nothing.
  */
 
+import { drawnRuns, runsIn } from "../../drawn-runs.js";
 import { an } from "../../article.js";
 import type { Point } from "../../ast.js";
 import { onFootprint } from "../../analyze/storey-walk.js";
@@ -72,6 +73,7 @@ import { clippedFootprintBounds } from "../../furniture-relation.js";
 import { type BBox, rectOverlapAmounts, rectsOverlap } from "../../geometry/rect.js";
 import { MAX_STEP_RISERS } from "../../elements/outdoor-steps.js";
 import { overlapsArea } from "../../elements/stair.js";
+import { headAboveStorey } from "../../opening-floor.js";
 import { echoName } from "../../element-name.js";
 import type { RDoor, REscalator, ROpening, ROutdoor, RStair } from "../../ir.js";
 import { lowByRisers, lowEnd, STAIR_HEADROOM_MM } from "../../stair-low.js";
@@ -323,7 +325,7 @@ export function leavesSweepStair(
   return (storeyStairs(ctx)?.stairs ?? []).some((sf) => {
     if (on && sf.v.id !== on.stair) return false;
     const over = (s: DoorSwing): boolean =>
-      (on ? landingHit(s, sf.v, on.landing) : swingHit(s, d.head, sf, ctx)) !== null;
+      (on ? landingHit(s, sf.v, on.landing) : swingHit(s, headAboveStorey(d), sf, ctx)) !== null;
     return leaves.some(over) && !old.some(over);
   });
 }
@@ -369,7 +371,7 @@ export const swingOverStair: LintRule = {
       const double = d.doorKind === "double";
       const { on } = d;
       const hitOf = (s: DoorSwing, sf: StairFacts): SwingHit | null =>
-        on ? landingHit(s, sf.v, on.landing) : swingHit(s, d.head, sf, ctx);
+        on ? landingHit(s, sf.v, on.landing) : swingHit(s, headAboveStorey(d), sf, ctx);
       if (on && f.stairs.length > 1) ctx.skip("landing-door");
       for (const sf of f.stairs) {
         const v = sf.v;
@@ -2225,12 +2227,14 @@ export const furnitureOnStair: LintRule = {
         let hit: StairZone | undefined;
         for (const z of zones) {
           if (z.sf !== sf || !zoneReads(z, piece.category) || !rectsOverlap(foot, z.rect)) continue;
-          if (piece.poly) {
-            if (!charge(f, 8 * piece.poly.length)) {
+          const { poly } = piece;
+          const runs = drawnRuns(piece);
+          if (poly || runs) {
+            if (!charge(f, poly ? 8 * poly.length : runs!.length)) {
               ctx.skip("stair-budget");
               break pieces;
             }
-            const bounds = clippedFootprintBounds(piece.poly, z.rect);
+            const bounds = runs ? runsIn(runs, z.rect) : clippedFootprintBounds(poly!, z.rect);
             if (!bounds || !rectsOverlap(bounds, z.rect)) continue;
             footprint = bounds;
           }

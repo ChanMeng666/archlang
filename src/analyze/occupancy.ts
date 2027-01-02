@@ -16,11 +16,11 @@
  * that is too little. It never moves anything — see ADR 0006.
  */
 
+import { bodiesOf } from "../drawn-runs.js";
 import { MAX_EVAL_STEPS } from "../expr.js";
 import type { Point } from "../ast.js";
 import type { RRoom, RDoor, ROpening, RFurniture, RWall } from "../ir.js";
 import { roomBox } from "../analyze.js";
-import { rectOf } from "./size-rect.js";
 import { solidFurniture } from "../fixture-layers.js";
 import { polarPoint } from "../geometry/arc.js";
 import { type BBox, pointInRect } from "../geometry/rect.js";
@@ -162,7 +162,7 @@ export interface WalkedStairs {
   /** The least clear floor a room is asked to have. */
   minAreaM2: number;
   take: (steps: number) => boolean;
-  short: () => void;
+  short: (roomId: string) => void;
 }
 
 type Entry = Pick<RDoor | ROpening, "at" | "width" | "host">;
@@ -213,7 +213,7 @@ export function computeRoomClearances(
   // An underlay (a rug) is walked ON, not round, so it is not an obstacle here either — the
   // predicate is `fixtures-catalog.ts`'s, shared with the whole-plan nav grid so the two
   // cannot disagree about what a rug is.
-  const pieces = solidFurniture(furniture).map((f) => ({ rect: rectOf(f), poly: f.poly }));
+  const pieces = solidFurniture(furniture).flatMap(bodiesOf);
   const connectors = [
     ...doors.filter((d) => !d._foot).map((d): { el: RDoor | ROpening } => ({ el: d })),
     ...openings.map((o) => ({ el: o })),
@@ -421,7 +421,7 @@ export function computeRoomClearances(
       for (let n = 0; n < 2 * onPerim.length && queue.length < totalFree; n++) {
         const from = startsOf(n);
         if (!from) {
-          stairs!.short();
+          stairs!.short(r.id);
           return { reached: totalFree, totalFree, seen: free };
         }
         for (const k of from) if (free[k]) seed(k);
@@ -438,7 +438,7 @@ export function computeRoomClearances(
       }, 0);
       // With the flood that follows, which visits every cell of the grid a few times.
       if (!stairs!.take(Math.ceil((stairs!.verticals.length + cells + 16 * nx * ny) / RING_READS_PER_STEP))) {
-        stairs!.short();
+        stairs!.short(r.id);
         return false;
       }
       const keep = new Set(feet);
@@ -453,7 +453,7 @@ export function computeRoomClearances(
       polygonSteps += Math.max(0, ix1 - ix0 + 1) * Math.max(0, iy1 - iy0 + 1) * poly.length;
     }
     if (polygonSteps > MAX_EVAL_STEPS || (polygonSteps > 0 && stairs && !stairs.take(polygonSteps))) {
-      stairs?.short();
+      stairs?.short(r.id);
       return { roomId: r.id, hasConnector: false, reachableClearAreaM2: 0, totalClearAreaM2: 0 };
     }
     for (const { rect, poly } of pieces) block(free, rect, undefined, poly);

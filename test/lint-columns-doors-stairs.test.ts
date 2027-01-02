@@ -343,8 +343,10 @@ suite("a column at a door jamb (RM9.503)", () => {
         'size 3000x3000 label "Bed 1" uses bedroom\nroom at (3000,0) size 3000x3000 label "Bed 2" uses bedroom',
       );
     expect(routes(src, [650, 650])).toEqual([
-      // Both squeeze at the same door: the shorter route speaks for it, whichever room is written first.
-      expect.stringContaining('route from "Bed 2" to "Bath" squeezes to 650 mm'),
+      // Both squeeze at the same door, and both bedrooms are as many doors in: the first by its name speaks for both.
+      expect.stringMatching(
+        /route from "Bed 1" to "Bath" squeezes to 650 mm .* The route from "Bed 2" to "Bath" meets the same bottleneck\.$/,
+      ),
     ]);
   });
 

@@ -54,8 +54,9 @@ export const STAIR = digestTable("STAIR", [
   ["b0fb44dfdde1961c1861fcf00f1e46ec306e0bcfe26ce0e61adff0bf7731330f", "examples/courtyard-house.arch"],
 
   // RM9.552: door hints offer only what fits (was 654ffc6e); RM9.496: swing gap wording and width at equality (was 63f994eb); RM9.299: dishwasher, dryer, fridge, laundry_sink redrawn (was 2c968c1a); RM9.299: vanity redrawn (was 6c36e86a); RM9.299: the bidet redrawn (was cd85abea); net room stamps and basis note (was 2a18fd8f); CV11-examples (was fcb5a98c): example source edited (hob landings added)
+  // RM9.1003 (was 77edd617): only W_PATH_TOO_NARROW under accessibility-advisory; the nearer room, written later, has its own.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 77edd617).
-  ["72a2ca49715dce88737eaf40b99da7790eb1ab2c1de944be117706acea5b2f8a", "examples/furnished-flat.arch"],
+  ["743ec15eeacda2df69e93a4067e9d8917373f990c08192cc370eed5d8109178a", "examples/furnished-flat.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 02b150b7). Net stamp precision (was a1fac46e). single rounding of room stamps (was 02b150b7); net room stamps and basis note (was 5ebdd5ec); H10: +21 ring scan, +8 overlap
   // RM9.667: round deducted stamps once (was d23418fc).
@@ -80,20 +81,22 @@ export const STAIR = digestTable("STAIR", [
   // RM9.923 F1: the circulation overlay only; RM-D488: `detourRatio` counts from the door's inner wall face (was 320ca14f).
   ["02193480650e6f5be8dd6e7d2627171795f5028cc221f3d80d5e4562ee8b72b3", "examples/hexagon-pavilion.arch"],
 
-  // RM9.621: the wall-thickness figures leave the floor for one line of words (was 85976218). RM9.594: `W_DOORWAY_BLOCKED` names the second piece in the approach, `sun_lounger`, under the accessibility profile (was 025065cf); RM9.551: lint hints name a change that was tried (was 1df930f9); RM9.552: door hints offer only what fits (was 2237773d); RM9.520: window_10 moves 28.3 mm onto its arc (was 7b093921); RM9.496: swing gap wording (was 282174c2); RM9.299: dishwasher, dryer, fridge redrawn (was d9ba5869). net room stamps and basis note (was 9a79dc59); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 0bade3f4); SR7.73: lounger drawn along its length (was 02886ed9); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6f7b5023); SR7.1 (was 17c592eb; chains stand off the building, not the ground); SR7.37 (was b82eb6d4; label mask); H10: +32 ring scan, +0 overlap; RM1.3a, see test/byte-identity-baseline.ts; RM1.3b, see test/byte-identity-baseline.ts; RM1.3b overlay, see test/byte-identity-baseline.ts; CO.1: the example writes its 3 snapped `against` sizes out (+40 bytes), so only spans and the steps of the written clauses (+12) moved; see the header of test/block-stair-byte-identity.test.ts (was 6a0a3529); RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was c9f89e9a); CV11-examples (was 2ddd96e7): example source edited (hob landings added); see the header of test/corner-window-byte-identity.test.ts (was 6a0a3529); see the header of test/gaps-byte-identity.test.ts (was 6a0a3529); see the header of test/shared-grid-byte-identity.test.ts (was 6a0a3529); see the header of test/sheet-text-byte-identity.test.ts (was 6a0a3529); see the header of test/void-rail-byte-identity.test.ts (was 6a0a3529); see the header of test/window-kinds-byte-identity.test.ts (was 6a0a3529); see the header of test/floor-materials-byte-identity.test.ts (was 6a0a3529); see the header of test/slab-clear-byte-identity.test.ts (was 6a0a3529)
-  // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 8fa6dc6e).
+  // RM9.1013: a `sofa_l` is checked by the L it draws (was 027ff802). RM9.621: the wall-thickness figures leave the floor for one line of words (was 85976218). RM9.594: `W_DOORWAY_BLOCKED` names the second piece in the approach, `sun_lounger`, under the accessibility profile (was 025065cf); RM9.551: lint hints name a change that was tried (was 1df930f9); RM9.552: door hints offer only what fits (was 2237773d); RM9.520: window_10 moves 28.3 mm onto its arc (was 7b093921); RM9.496: swing gap wording (was 282174c2); RM9.299: dishwasher, dryer, fridge redrawn (was d9ba5869). net room stamps and basis note (was 9a79dc59); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 0bade3f4); SR7.73: lounger drawn along its length (was 02886ed9); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6f7b5023); SR7.1 (was 17c592eb; chains stand off the building, not the ground); SR7.37 (was b82eb6d4; label mask); H10: +32 ring scan, +0 overlap; RM1.3a, see test/byte-identity-baseline.ts; RM1.3b, see test/byte-identity-baseline.ts; RM1.3b overlay, see test/byte-identity-baseline.ts; CO.1: the example writes its 3 snapped `against` sizes out (+40 bytes), so only spans and the steps of the written clauses (+12) moved; see the header of test/block-stair-byte-identity.test.ts (was 6a0a3529); RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was c9f89e9a); CV11-examples (was 2ddd96e7): example source edited (hob landings added); see the header of test/corner-window-byte-identity.test.ts (was 6a0a3529); see the header of test/gaps-byte-identity.test.ts (was 6a0a3529); see the header of test/shared-grid-byte-identity.test.ts (was 6a0a3529); see the header of test/sheet-text-byte-identity.test.ts (was 6a0a3529); see the header of test/void-rail-byte-identity.test.ts (was 6a0a3529); see the header of test/window-kinds-byte-identity.test.ts (was 6a0a3529); see the header of test/floor-materials-byte-identity.test.ts (was 6a0a3529); see the header of test/slab-clear-byte-identity.test.ts (was 6a0a3529)
   // RM9.936 (RM-D487, was 8fa6dc6e): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   // RM9.949 (was f99799a3): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was f99799a3): overall size rounded to 0.01 mm.
-  ["5e6ab220f05559e5d0ad74701c470b5ec04e50f43a9487b5c99a5bdac3156e54", "examples/hillside-villa.arch"],
+  // RM9.621: the wall-thickness figures leave the floor for one line of words (was 85976218). RM9.594: `W_DOORWAY_BLOCKED` names the second piece in the approach, `sun_lounger`, under the accessibility profile (was 025065cf); RM9.551: lint hints name a change that was tried (was 1df930f9); RM9.552: door hints offer only what fits (was 2237773d); RM9.520: window_10 moves 28.3 mm onto its arc (was 7b093921); RM9.496: swing gap wording (was 282174c2); RM9.299: dishwasher, dryer, fridge redrawn (was d9ba5869). net room stamps and basis note (was 9a79dc59); SR7.76: the island's hob plate stands a pan landing (HOB_LANDING_MM) from its end (was 0bade3f4); SR7.73: lounger drawn along its length (was 02886ed9); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 6f7b5023); SR7.1 (was 17c592eb; chains stand off the building, not the ground); SR7.37 (was b82eb6d4; label mask); H10: +32 ring scan, +0 overlap; RM1.3a, see test/byte-identity-baseline.ts; RM1.3b, see test/byte-identity-baseline.ts; RM1.3b overlay, see test/byte-identity-baseline.ts; CO.1: the example writes its 3 snapped `against` sizes out (+40 bytes), so only spans and the steps of the written clauses (+12) moved; see the header of test/block-stair-byte-identity.test.ts (was 6a0a3529); RM9.2, see test/byte-identity-baseline.ts; CV14: example source edited (stairwell void added) (was c9f89e9a); CV11-examples (was 2ddd96e7): example source edited (hob landings added); see the header of test/corner-window-byte-identity.test.ts (was 6a0a3529); see the header of test/gaps-byte-identity.test.ts (was 6a0a3529); see the header of test/shared-grid-byte-identity.test.ts (was 6a0a3529); see the header of test/sheet-text-byte-identity.test.ts (was 6a0a3529); see the header of test/void-rail-byte-identity.test.ts (was 6a0a3529); see the header of test/window-kinds-byte-identity.test.ts (was 6a0a3529); see the header of test/floor-materials-byte-identity.test.ts (was 6a0a3529); see the header of test/slab-clear-byte-identity.test.ts (was 6a0a3529)
+  // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 8fa6dc6e).
+  ["ef320bbcae1dfa006d946931f77b76073209c95aadb7a58f1f1fe864ac418ab0", "examples/hillside-villa.arch"],
 
   // RM9.552: door hints offer only what fits (was d6ba2984); RM9.496: swing gap wording (was 1b98f00a). net room stamps and basis note (was 8fa9d598); CV11-examples (was 943cb8db): example source edited (hob landings added)
   ["05aa1792db585e01cbde151ead44eb38cf055893c8d15a4dbdf0bf64f0a5e524", "examples/imports.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was a468a4e1). net room stamps and basis note (was ba3a52a9); new example (P4, the knobs example), as in ./block-stair-byte-identity.test.ts; CV11-examples (was 5ab98e5e): example source edited (hob landings added)
   // RM9.347: knob-flat bedroom window moved to the right wall (was 81e1b4db).
+  // RM9.1003 (was 31470992): only W_PATH_TOO_NARROW under accessibility-advisory; it is on the room nearest the entrance, not the first written.
   // RM9.923 F6, a narrow door is named once; RM-D488: `detourRatio` counts from the door's inner wall face (was 31470992).
-  ["2c4daf972b6a5fea57ee8dfb85bfa56cf03232116b7f8884e410daa449f6c455", "examples/knob-flat.arch"],
+  ["a80a7b31b4037e772d76e3dddff37ada841f678c5c4291985d0a786a4e12eb09", "examples/knob-flat.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 02a9d1c7). RM9.551: lint hints name a change that was tried (was b04f260d); RM1.5b: the north arrow's last decimal rounds a half away from zero (was 8bceaafb); RM9.299: fridge redrawn (was 3a5e3427). net room stamps and basis note (was 7bcd17e5); CV13 (was 9613d624): example source edited (chairs added); CV11-examples (was d454b143): example source edited (hob landings added)
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was cf1f030f).
@@ -133,12 +136,14 @@ export const STAIR = digestTable("STAIR", [
   ["6f1ee1749662850d3511625a4fcc284b6bc7ced198f3a435cf7e61918e9a40f3", "examples/practice-office.arch"],
 
   // RM9.551: lint hints name a change that was tried (was 708d0356); RM9.299: fridge redrawn (was d2b4275a). net room stamps and basis note (was 43ac28b2); `centreline_at`, see test/byte-identity-baseline.ts; CV11-examples (was 02918cde): example source edited (hob landings added)
+  // RM9.1003 (was 73f27a90): only W_PATH_TOO_NARROW under accessibility-advisory; it is on the room nearest the entrance, not the first written.
   // RM9.923 F6, a narrow door is named once; RM-D488: `detourRatio` counts from the door's inner wall face (was 73f27a90).
-  ["85281e6e12e7c3724eeae4f0ff56f1608afd147949778467eb03d996307d6f4b", "examples/relational.arch"],
+  ["a0093c60e6af39c0fca56e6b1cd19e7ec126a76c9b7490aa590f85b087720f0e", "examples/relational.arch"],
 
   // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was 1607a8c8); RM9.552: door hints offer only what fits (was 9f798ecb); RM9.299: fridge redrawn (was 50c9ad39). net room stamps and basis note (was 3f0e4c35); SR7.34: a plain `legend` lists no fixture symbol (`legend all` does), so its LEGEND table lost its fixture rows (was 5602f0aa); SR7.32 (was 603bf89e); SR.15 (was 478656af); `centreline_at`, see test/byte-identity-baseline.ts; CO.1: the example writes its snapped `against` size out (+13 bytes), so only spans and the steps of the written clauses (+2) moved; see the header of test/block-stair-byte-identity.test.ts (was a4a2014e); CV13 (was 0e04f3b7): example source edited (chairs added); CV11-examples (was b21d357f): example source edited (hob landings added); see the header of test/corner-window-byte-identity.test.ts (was a4a2014e); see the header of test/floor-materials-byte-identity.test.ts (was a4a2014e); see the header of test/gaps-byte-identity.test.ts (was a4a2014e); see the header of test/shared-grid-byte-identity.test.ts (was a4a2014e); see the header of test/sheet-text-byte-identity.test.ts (was a4a2014e); see the header of test/slab-clear-byte-identity.test.ts (was a4a2014e); see the header of test/void-rail-byte-identity.test.ts (was a4a2014e); see the header of test/window-kinds-byte-identity.test.ts (was a4a2014e)
+  // RM9.1003 (was 9c894272): only W_PATH_TOO_NARROW under accessibility-advisory; it is on the room nearest the entrance, not the first written.
   // RM9.923 F6, a narrow door is named once; RM-D488: `detourRatio` counts from the door's inner wall face (was 9c894272).
-  ["c9082ad3c400bb96645ff009162c707c4d4e0b3004557287217be331346f2f94", "examples/remodel.arch"],
+  ["c16fbacf8165d934c8ef3897945453e74d07d0c3af03c874995355baa61e45a1", "examples/remodel.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was a93e91bc). issued sheet note (was c7627dfe); net room stamps and basis note (was 43c61dc1); SR7.37 (was 76ddb8d1; tag fill)
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 9e28318b).
@@ -151,8 +156,9 @@ export const STAIR = digestTable("STAIR", [
   // RM1.5b: the north arrow's last decimal rounds a half away from zero (was 053446cf); RM9.299: fridge redrawn (was 20556d68); Net stamp precision (was 9b357ee5). single rounding of room stamps (was 20556d68); net room stamps and basis note (was 5a6702b7); CV08 (was bd6056a8): example source edited (sofa turned to face the room); CV11-examples (was 4cf26b4a): example source edited (hob landings added)
   // RM9.667: round deducted stamps once (was 26580119).
   // RM9.949: a sliding door is read by its one moving panel, and too narrow ones in the examples changed (was 5b92c849).
+  // RM9.1003 (was 1b67dc6c): only W_PATH_TOO_NARROW under accessibility-advisory; it names the other rooms it holds.
   // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 5b92c849).
-  ["5db3a7df31011ab9b879e90309ed31fb3522fa6a009879449e6da43f26337962", "examples/terrace-row.arch"],
+  ["afb7e0a8c648db355ed88f79e6183e0f03d9cd2c32277d967bc54f77d1912287", "examples/terrace-row.arch"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 52ec13a3). net room stamps and basis note (was 267462f9)
   // RM9.923 F2, the walk's cells stand in the middle of the plan; F6, a narrow door is named once; RM-D488: `detourRatio` counts from the door's inner wall face (was 1b3933fd).
@@ -174,8 +180,9 @@ export const STAIR = digestTable("STAIR", [
   ["ef8cb42a93b158ba17c75e29499fbada6fd444020e50418ce5bcc2d97efa0b65", "examples/transit-hall.arch"],
 
   // RM9.496: 150 mm gap clears the bed (was cf191ccd); RM9.299: fridge redrawn (was d8d59647). net room stamps and basis note (was 47b3d123); H10: +6 ring scan, +0 overlap; `centreline_at`, see test/byte-identity-baseline.ts; `W_SWING_OBSTRUCTED`'s hints name no `<wall>` on a derived wall (#401 residue): the accessibility lint's text alone, same steps; CO.1: the example writes its snapped `against` size out (+13 bytes), so only spans and the steps of the written clauses (+2) moved; see the header of test/block-stair-byte-identity.test.ts (was f220acec); CV13 (was ea10c4f2): example source edited (chairs added); CV11-examples (was 6fa4bd1d): example source edited (hob landings added); see the header of test/corner-window-byte-identity.test.ts (was f220acec); see the header of test/floor-materials-byte-identity.test.ts (was f220acec); see the header of test/gaps-byte-identity.test.ts (was f220acec); see the header of test/shared-grid-byte-identity.test.ts (was f220acec); see the header of test/sheet-text-byte-identity.test.ts (was f220acec); see the header of test/slab-clear-byte-identity.test.ts (was f220acec); see the header of test/void-rail-byte-identity.test.ts (was f220acec); see the header of test/window-kinds-byte-identity.test.ts (was f220acec)
+  // RM9.1003 (was 394e774c): only W_PATH_TOO_NARROW under accessibility-advisory; it is on the room nearest the entrance, not the first written.
   // RM9.923 F6, a narrow door is named once; RM-D488: `detourRatio` counts from the door's inner wall face (was 394e774c).
-  ["4458e13b93251e66d9d966a3daa19608a50c1f8d9a0872764a2829ff4061ca33", "examples/two-bed.arch"],
+  ["7f8783816be1738c3e83581571c390e1fbb249c3fc8d251f24c3d98e29e4d73b", "examples/two-bed.arch"],
 
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 22c20320). RM9.516: a default sill is marked `sill_default` (was bd07f615); RM9.438: example source edited (was 7d755c1b); RM9.299: fridge redrawn (was a54c3c03). net room stamps and basis note (was 3360d2ba); H10: +12 ring scan, +0 overlap; RM1.3a, see test/byte-identity-baseline.ts; RM1.2a, see test/byte-identity-baseline.ts; RM1.3b overlay, see test/byte-identity-baseline.ts; RM9.2, see test/byte-identity-baseline.ts; CV11-examples (was 9c3489d3): example source edited (hob landings added)
   ["7c8cb78175bcab8922bed58fa227386e51b127fa383c99962d650eae28495e23", "examples/two-storey.arch"],
@@ -187,8 +194,9 @@ export const STAIR = digestTable("STAIR", [
   ],
 
   // net room stamps and basis note (was d64569da)
+  // RM9.1003 (was d6a66586): only W_PATH_TOO_NARROW under accessibility-advisory; the nearer room, written later, has its own.
   [
-    "d6a66586ebc7fdb4a2b9dc9b070f48e64a190e05c37a4b6945131c97bc07641d",
+    "0e35ac561c9c1c08e8a22973d2d80d44354349db1a9f9dbe5310de16cfd6dfaf",
     "test/defect-corpus/stair-safety/door-onto-flank.clean.arch",
   ],
 
@@ -308,14 +316,16 @@ export const STAIR = digestTable("STAIR", [
 
   // net room stamps and basis note (was c3caa0da)
   // RM9.949 (was 98aa570b): a sliding door is read by its one moving panel, or the example door changed.
+  // RM9.1003 (was c5d2fefb): only W_PATH_TOO_NARROW under accessibility-advisory; the nearer room, written later, has its own.
   [
-    "c5d2fefb11bdbecd5ed5027e2eae7d5c752c4de107666b202638474120c1ba9b",
+    "5dbc479da7924e757bbed94901d3eb6ea7ab2205092b65ad9e9ac4228c3a7071",
     "test/defect-corpus/stair-safety/swing-over-stair.arch",
   ],
 
   // net room stamps and basis note (was c287517c)
+  // RM9.1003 (was 9b900c5d): only W_PATH_TOO_NARROW under accessibility-advisory; the nearer room, written later, has its own.
   [
-    "9b900c5d02b50d5fe1db976f3e6590698ab9cc3cda7a3ff326297f2b3c89441d",
+    "db3ea808b5f9da80db19e25147ee28e5af1f2903c023dcbffa3c58dfb7041f4a",
     "test/defect-corpus/stair-safety/swing-over-stair.clean.arch",
   ],
 
@@ -402,16 +412,18 @@ export const STAIR = digestTable("STAIR", [
   ["f5e15258fc1374b7a74da0a36fbc68aa25a43f928a97474ad8e7cdb22de5b58e", "test/fixtures/zones-wings.arch"],
 
   // RM9.551: lint hints name a change that was tried (was a2f304e2); RM9.299: fridge redrawn (was 21acf53f). net room stamps and basis note (was f4434d35); AF9 (was edc62a57): under `accessibility-advisory` (a 450 mm landing) `W_DOORWAY_BLOCKED` gains a maybe-incorrect move of the door; SVG, describe(), the diagnostics, the default lint() and the steps are unchanged, and with that fix taken out the old digest returns; CV11-examples (was 61565f38): example source edited (hob landings added)
+  // RM9.1003 (was 1ca9cf04): only W_PATH_TOO_NARROW under accessibility-advisory; it is on the room nearest the entrance, not the first written.
   // RM9.923 F6, a narrow door is named once; RM-D488: `detourRatio` counts from the door's inner wall face (was 1ca9cf04).
-  ["56947cde6ddb5691f11e937337c1a0700ad21928a61b25457606b07ab2686a7f", "test/walls-from-rooms/relational.arch"],
+  ["792e191e0047918ee7f227be24970269dedcd87d145b2633ab0bb17f4235b75c", "test/walls-from-rooms/relational.arch"],
 
   // RM9.299: fridge redrawn (was 63266c3e). net room stamps and basis note (was dcd7f821); CV11-examples (was beff13e3): example source edited (hob landings added)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was fbe184d8).
   ["63612bd6d6008c796f4288ac19d2bd469e6af72612b832c57e1f5db4940293ab", "test/walls-from-rooms/studio.arch"],
 
   // RM9.496: 150 mm gap clears the bed (was 424367cd); RM9.299: fridge redrawn (was fbd89ca4). net room stamps and basis note (was f904d9fa); H10: +6 ring scan, +0 overlap; RM1.4: snapping is now reported (this test plan's 850x2000 sofa and 450x600 basin under grid 100 raise W_GRID_SNAPPED; steps 629 -> 757, +128 = two DIAGNOSTIC_STEPS) (was 73d42f0e); CO.1: +1 W_GRID_SNAPPED (a sizeless `against` piece on a grid), steps +64 = 1 x 64; see the header of test/block-stair-byte-identity.test.ts (was cd33c0b4); CV13 (was 4a1ab38e): twin source edited (the two chairs examples/two-bed gained); CV11-examples (was ede95165): example source edited (hob landings added); see the header of test/corner-window-byte-identity.test.ts (was cd33c0b4); see the header of test/gaps-byte-identity.test.ts (was cd33c0b4); see the header of test/shared-grid-byte-identity.test.ts (was cd33c0b4); see the header of test/sheet-text-byte-identity.test.ts (was cd33c0b4); see the header of test/void-rail-byte-identity.test.ts (was cd33c0b4); see the header of test/window-kinds-byte-identity.test.ts (was cd33c0b4); see the header of test/floor-materials-byte-identity.test.ts (was cd33c0b4); see the header of test/slab-clear-byte-identity.test.ts (was cd33c0b4)
+  // RM9.1003 (was 39d6ab77): only W_PATH_TOO_NARROW under accessibility-advisory; it is on the room nearest the entrance, not the first written.
   // RM9.923 F6, a narrow door is named once; RM-D488: `detourRatio` counts from the door's inner wall face (was 39d6ab77).
-  ["8f9c1198e1fd9c61e0c95deb1c06f8b963975390d92c80aeb4520e383d15796e", "test/walls-from-rooms/two-bed.arch"],
+  ["8c57b57b57c2126592371d598d8a25c9c36bdbe986a7f95320a7354b4e97ac95", "test/walls-from-rooms/two-bed.arch"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 87cfb281). net room stamps and basis note (was ef6b4cf5)
   // RM9.718 (was 6a6e6501). W_HABITABLE_NO_WINDOW hint only.
@@ -519,14 +531,14 @@ export const STAIR = digestTable("STAIR", [
   // RM-D488: `detourRatio` counts from the door's inner wall face (was a38511f0).
   ["99d567e6b622197e81a49b39be8df79b0ef479716d8cedc47370b2aac3ea06d9", "inline:issue-hybrid"],
 
-  // RM1.5b: a printed negative half rounds away from zero (was 6d0478aa). net room stamps and basis note (was 82835f28)
-  ["feeac3cd1707d1bfb77deec15d83a02f1c9146ce7e72ab721e987ff3c18c29ad", "inline:mirror-macro"],
+  // RM9.1013: a `sofa_l` is checked by the L it draws (was feeac3cd). RM1.5b: a printed negative half rounds away from zero (was 6d0478aa). net room stamps and basis note (was 82835f28)
+  ["8e52370396a89a42ad8cc08713bf6aad679b673394916bbc3e994fd7ac21a9d4", "inline:mirror-macro"],
 
-  // net room stamps and basis note (was 83bcd0e4)
-  ["a4bcb61c3a8084a724b47a6221bc1aed69cb2960fd5702247b1c3c52f8f11e24", "inline:mirror-on-the-next-line"],
+  // RM9.1013: a `sofa_l` is checked by the L it draws (was a4bcb61c). net room stamps and basis note (was 83bcd0e4)
+  ["3cde50e4a5226341688cba83ba1307fb17fa3337c9a7f1cbb3e3d101c17d3e55", "inline:mirror-on-the-next-line"],
 
-  // net room stamps and basis note (was da06189e)
-  ["f8c17e176d9ca0a18d73f2f871939103bd3c5873d010c52819ee8cee0ab09dce", "inline:mirror-place"],
+  // RM9.1013: a `sofa_l` is checked by the L it draws (was f8c17e17). net room stamps and basis note (was da06189e)
+  ["984a8759b51db8ff3c8641814f58759c4b399eba7ea1317a37c561635110f1bf", "inline:mirror-place"],
 
   // RM1.5b: a printed negative half rounds away from zero (was 44e99951). net room stamps and basis note (was c8abca67)
   ["9dfb071e68bac5aadab8de37745df9ba22a20d5cc623187d0da266c7fbcbaf62", "inline:mirror-word-as-names"],
@@ -627,8 +639,9 @@ export const STAIR = digestTable("STAIR", [
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 50da7255). net room stamps and basis note (was 51afd9a7); SR7.1c (was 3aaa811b; SVG only: the 100 thickness figure leaves the boundary `open between a and b` voids whole, which the drawing does not show, for the drawn b|c wall; with that fix off the old digest returns); SR7.38 (was af558fd3; thickness figure outside its unchained wall); SR7.37 (was 3eb57e6f; tag fill); CV-F1 (was 3242407c): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was f18152fb). W_HABITABLE_NO_WINDOW hint only.
   // RM9.905 (was 5b0b078d). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.1003 (was 60621800): only W_PATH_TOO_NARROW under accessibility-advisory; it names the other rooms it holds, and the nearer room, written later, has its own.
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 5b0b078d).
-  ["68df3a7a56cf9a77e50e76c118a69290de8559dbd39c7b96acbe1ac69ff94b2b", "plans:open-plan"],
+  ["e6f3116f909fdfa02ccf8224353b76aee1aaf2c1c511b25394a59edb5486d96a", "plans:open-plan"],
 
   // net room stamps and basis note (was fa33d4d5); CV-F1 (was 51d28947): only lint()'s W_ROOM_NO_FIXTURE / W_ROOM_MISSING_DEFINING hint text moved (the CV-F1 quote); with that quote turned off the old digest returns
   // RM9.718 (was e68e9eb5). W_HABITABLE_NO_WINDOW hint only.

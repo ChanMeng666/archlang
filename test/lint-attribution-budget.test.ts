@@ -52,11 +52,11 @@ describe("W_PATH_TOO_NARROW's door attribution spends a bounded COUNT of re-meas
     for (const profile of [undefined, "accessibility-advisory"] as const) {
       it(`${name} (${profile ?? "default"}): one model, one union re-measure, and every room still named`, () => {
         const ds = lint(fixture(name), profile ? { profile } : {}).filter((d) => d.code === "W_PATH_TOO_NARROW");
-        // Behind the star's hall each door is its own room's. Down the chain the last room names all 29.
-        expect(ds).toHaveLength(name === "star30.arch" ? 30 : 1);
+        // Behind the star's hall each door is its own room's. Down the chain each room has one
+        // door more to name than the room before it (RM9.1003).
+        expect(ds).toHaveLength(name === "star30.arch" ? 30 : 29);
         const named = ds.flatMap((d) => [...d.hints!.join(" ").matchAll(/Widen door "(\w+)"/g)].map((m) => m[1]));
-        expect(named).toHaveLength(name === "star30.arch" ? 30 : 29);
-        expect(new Set(named).size).toBe(named.length);
+        expect(new Set(named).size).toBe(name === "star30.arch" ? 30 : 29);
         // Every warned room names its door(s): the union re-measure, proved per room by the
         // door graph, did the work an exact re-measure per room used to do.
         for (const d of ds) expect(d.message, d.message).toMatch(/ — the bottlenecks? (is|are) /);

@@ -380,8 +380,8 @@ function runsOn(a: Line, b: Line): boolean {
 
 /** The name of each face's run: that of the first face of it. Faces in one line, or round one centre, are one run where
  *  they meet end to end or overlap, as two walls drawn end to end do by half their thickness; apart they are two. So is
- *  a curve with the straight tail its wall's square end leaves of it, and with no longer straight: the arms either side
- *  of a bay with round corners are two places. `null` when `pay` refuses. */
+ *  a curve with the straight tail its wall's square end leaves of it, and with no other straight: the arms either side
+ *  of a bay with round corners are two places, and so are the crests of a wall that waves. `null` when `pay` refuses. */
 function runsOf(edges: readonly Band[], pay: (reads: number) => boolean): string[] | null {
   const first = edges.map((_, i) => i);
   const root = (i: number): number => {
@@ -394,14 +394,22 @@ function runsOf(edges: readonly Band[], pay: (reads: number) => boolean): string
     first[Math.max(a, b)] = Math.min(a, b);
   };
   const travel = (e: Edge, p: Point): Point => (e.t === "arc" ? arcTangentAt(e.arc, p) : unit2(sub2(e.b, e.a)));
+  /** Does face `i` run on into its next without a corner? */
+  const smooth = (i: number): boolean => {
+    const [e, f] = [edges[i]!.e, edges[edges[i]!.next]!.e];
+    const [p, q] = [edgeEnd(e), edgeStart(f)];
+    const [u, v] = [travel(e, p), travel(f, q)];
+    return Math.hypot(p.x - q.x, p.y - q.y) < TOUCH_MM && dot2(u, v) > 0 && Math.abs(cross2(u, v)) < SMOOTH;
+  };
+  const before = new Map(edges.map(({ next }, i) => [next, i]));
   for (const [i, { e, next, thickness }] of edges.entries()) {
     const f = edges[next]!.e;
     if (e.t === f.t) continue;
     const tail = e.t === "line" ? e : (f as Line);
-    if (Math.hypot(tail.b.x - tail.a.x, tail.b.y - tail.a.y) > thickness / 2 + TOUCH_MM) continue;
-    const [p, q] = [edgeEnd(e), edgeStart(f)];
-    const [u, v] = [travel(e, p), travel(f, q)];
-    if (Math.hypot(p.x - q.x, p.y - q.y) < TOUCH_MM && dot2(u, v) > 0 && Math.abs(cross2(u, v)) < SMOOTH) join(i, next);
+    if (Math.hypot(tail.b.x - tail.a.x, tail.b.y - tail.a.y) > thickness / 2 + TOUCH_MM || !smooth(i)) continue;
+    // The tail stops at the corner of the wall's end. One that runs on there links two curves.
+    const beyond = e.t === "line" ? before.get(i) : next;
+    if (beyond === undefined || !smooth(beyond)) join(i, next);
   }
   const lines = new Map<number, Line>();
   const arcs = new Map<number, Arc>();

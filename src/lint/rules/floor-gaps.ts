@@ -12,6 +12,7 @@
  * reports.
  */
 
+import { drawnRuns, runsIn } from "../../drawn-runs.js";
 import { rectOf } from "../../analyze/size-rect.js";
 import { gapOwners } from "../../analyze/room-holding-most.js";
 import type { Diagnostic } from "../../diagnostics.js";
@@ -82,8 +83,11 @@ export const furnitureOnVoid: LintRule = {
       const seen = new Set<FloorGap["of"]>();
       for (const g of gaps) {
         if (seen.has(g.of) || !rectsOverlap(foot, g.rect)) continue;
-        if (piece.poly && !pairs.take(8 * piece.poly.length)) break pieces;
-        const hit = piece.poly ? clippedFootprintBounds(piece.poly, g.rect) : foot;
+        const { poly } = piece;
+        const runs = drawnRuns(piece);
+        const steps = poly ? 8 * poly.length : (runs?.length ?? 0);
+        if (steps > 0 && !pairs.take(steps)) break pieces;
+        const hit = runs ? runsIn(runs, g.rect) : poly ? clippedFootprintBounds(poly, g.rect) : foot;
         if (!hit || !rectsOverlap(hit, g.rect)) continue;
         seen.add(g.of);
         const r = g.rect;

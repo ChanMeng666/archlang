@@ -10,6 +10,7 @@
  *  carries its exact edges beside its tessellation, whose vertices it charges to the step meter
  *  (one step each) before it builds them. */
 
+import { drawnLabelPoint } from "../label-anchor.js";
 import type {
   ExprPoint,
   FloorBoards,
@@ -68,13 +69,7 @@ import { boxesMeet, curveCrossings, curvesOfLoop, netAreaPairWork, ON_MM } from 
 import { onFace } from "../analyze/connectors.js";
 import { ROOM_CONTAINMENT_SLACK_MM } from "../analyze/rooms.js";
 import { arcRadiusAdvice, readArcClause } from "./wall.js";
-import {
-  distPointToSegment,
-  effectiveVertices,
-  polygonBounds,
-  polygonLabelPoint,
-  polygonSelfIntersects,
-} from "../geometry/polygon.js";
+import { distPointToSegment, effectiveVertices, polygonBounds, polygonSelfIntersects } from "../geometry/polygon.js";
 import { roomStamp, type StampContext } from "../room-stamp.js";
 import { fmt3, fmtMessage, fmtOutOfRange, MODEL_RANGE_MM, outOfRangeDiagnostic, plainDigits } from "../num-format.js";
 import {
@@ -105,6 +100,7 @@ import {
   MIN_BOARDS_PITCH_MM,
 } from "../hatches.js";
 import { LABEL_AREA_DROP, LABEL_LINE_PITCH, LABEL_NAME_RISE } from "../text-layout.js";
+import { floorOffsetClause, resolveFloorOffset } from "../floor-offset.js";
 import type { Theme } from "../theme.js";
 import type { FixtureMaterial } from "./fixtures-glyphs.js";
 import { parseHexColor, splitAlpha } from "./glyph-lib.js";
@@ -272,7 +268,8 @@ const axisHint = (dir: RelDir): string => {
  * relocation: the author's `label … at (x,y)` when written (it always wins), else the
  * room centre for a rectangle, the circle's centre, or the area CENTROID for a polygon
  * — via {@link polygonLabelPoint}, which returns the centroid itself whenever the
- * centroid is legal, so a convex ring's bytes are untouched.
+ * centroid is legal, so a convex ring's bytes are untouched. While a storey is drawn the search is
+ * charged to the drawing's meter (`drawnLabelPoint`, `src/label-anchor.ts`).
  *
  * Exported because the label-relocation post-pass (`src/label-placement.ts`) must know
  * the exact incumbent point in order to measure the translation it applies, and a second
@@ -282,11 +279,7 @@ const axisHint = (dir: RelDir): string => {
 export function roomLabelAnchor(r: RRoom): Point {
   return (
     r.labelAt ??
-    (r.circle
-      ? r.circle.c
-      : r.poly
-        ? polygonLabelPoint(r.poly)
-        : { x: r.at.x + r.size.w / 2, y: r.at.y + r.size.h / 2 })
+    (r.circle ? r.circle.c : r.poly ? drawnLabelPoint(r.poly) : { x: r.at.x + r.size.w / 2, y: r.at.y + r.size.h / 2 })
   );
 }
 
@@ -388,6 +381,7 @@ function parseTail(ctx: ParseCtx, node: RoomNode, start: number, sized = false):
       },
     },
     floorClause(ctx, 2, node),
+    floorOffsetClause(ctx, 2, node),
     usesClause(ctx, node),
   ];
   // A word at the cursor that this room cannot take (`clear` beside `size` or on a ring, `faces`
@@ -687,6 +681,12 @@ function rectSize(n: RoomNode, id: string, ctx: ResolveCtx): { size: { w: number
   return { size: centre, clear: { edges, span } };
 }
 
+/** A written `floor_offset`, resolved onto the room; omitted stays absent. */
+export function offsetOf(n: RoomNode, id: string, ctx: ResolveCtx): Pick<RRoom, "floorOffset"> {
+  const v = resolveFloorOffset(n, id, ctx);
+  return v === undefined ? {} : { floorOffset: v };
+}
+
 /** A room's `floor` word held to the patterns; another is `W_UNKNOWN_MATERIAL` and draws none. */
 export function floorOf(n: RoomNode, ctx: ResolveCtx): Pick<RRoom, "floor" | "boards"> {
   if (n.floor === undefined) return {};
@@ -967,6 +967,7 @@ export const room: ElementDef = {
         label: n.label !== undefined ? ctx.evalStr(n.label) : undefined,
         ...(n.uses ? { uses: n.uses } : {}),
         ...floorOf(n, ctx),
+        ...offsetOf(n, id, ctx),
         span: n.span,
       };
       boardsWithinBound(room, n, ctx);
@@ -1045,6 +1046,7 @@ export const room: ElementDef = {
         label: n.label !== undefined ? ctx.evalStr(n.label) : undefined,
         ...(n.uses ? { uses: n.uses } : {}),
         ...floorOf(n, ctx),
+        ...offsetOf(n, id, ctx),
         span: n.span,
         _rel: relConstraint(rel, gap, n.span),
       },
@@ -1076,6 +1078,7 @@ export const room: ElementDef = {
       const seam = boardsSeamPoint(r.boards, r.boards.width + r.boards.joint);
       out.push(r.boards.origin.x, r.boards.origin.y, seam.x, seam.y, r.boards.width + r.boards.joint);
     }
+    if (r.floorOffset !== undefined) out.push(r.floorOffset);
     return out;
   },
 
@@ -1270,6 +1273,7 @@ function resolveCircle(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
       label,
       ...(n.uses ? { uses: n.uses } : {}),
       ...floorOf(n, ctx),
+      ...offsetOf(n, id, ctx),
       span: n.span,
     },
     n,
@@ -1366,6 +1370,7 @@ function resolvePolygon(n: RoomNode, id: string, ctx: ResolveCtx): RRoom {
       label,
       ...(n.uses ? { uses: n.uses } : {}),
       ...floorOf(n, ctx),
+      ...offsetOf(n, id, ctx),
       span: n.span,
     },
     n,

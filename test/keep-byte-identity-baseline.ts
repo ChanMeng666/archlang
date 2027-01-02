@@ -529,7 +529,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   [
     "examples/hillside-villa.arch",
     // RM9.936 (RM-D487, was bb236a1e): hillside-villa's garage is 200 mm short of two bays and says `expect`.
-    "2b47772d8b3f20600edae5184ccd1418a67450cef61fd0b1549aed37ad645919",
+    // RM9.1013: a `sofa_l` is checked by the L it draws (was 5173e6b3).
+    "a004c0151aa994822341ad6aca1bb7128c6607da5646ae0d3c9fecd7d13f1c98",
     5554,
   ],
   [
@@ -1233,7 +1234,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/defect-corpus/clearances/sofa-l-transposed.arch",
-    "3bb1b42787ed923ccb1a7d5e21e1ca8571c7ecdb9971e892faa359bad7195784",
+    // RM9.1013: a `sofa_l` is checked by the L it draws (was 3bb1b427).
+    "6c3ac05a2e1f6aab61e5e8d4602295c9f9c465cdf64ad2c3c16ea63c9ca5f7aa",
     102,
   ],
   [
@@ -2024,7 +2026,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-25-rerun/5-townhouse.arch",
-    "12eb7080c810f520e944a598a8a4b163acacbcfd3fb37a43a6182f0b4fda321a",
+    // RM9.1013: a `sofa_l` is checked by the L it draws (was 26ba0fe3).
+    "1603aa32177f3029a76826f56ee28f337f61fcdd6679a2cd79346c528a8441d9",
     6228,
   ],
   [
@@ -2060,7 +2063,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armA/6-clinic.arch",
-    "20f67a7201c127f5dbd7b9f1a83af70a9d7488cfcb815d21374d3c0db49ce121",
+    // RM9.1013: a `sofa_l` is checked by the L it draws (was 4a633e9d).
+    "cba7425a8ae1cc7b148a1c786694808691d5f56475f4148b2852a2c3376ca225",
     1936,
   ],
   [
@@ -2070,7 +2074,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-armB/2-house.arch",
-    "ff5e173e379e84dce7241d36f2d60029972b01d5900ded1d6277ed666cb305ef",
+    // RM9.1013: a `sofa_l` is checked by the L it draws (was a41157bc).
+    "1df3f872555564f5bfb75b87a0b5b817f4d69d0761eb59361b9f7c67a709ed55",
     3250,
   ],
   [
@@ -2122,7 +2127,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-26-rerun-row6/6-clinic.arch",
-    "568675e6ba3659895126a2dbb147fe626f6d7aac864cb7c55ab7c07ac05ea816",
+    // RM9.1013: a `sofa_l` is checked by the L it draws (was c2b14e1c).
+    "b454e5fa2e1006772ae735b594f1009481933c48fee8a52aefb2df5c7beb3d19",
     2631,
   ],
   [
@@ -2164,7 +2170,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   ],
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm1/2-house.arch",
-    "5459f484ce96e193f5e719a2ca5b122389aac78e413aab28145740e0317d799e",
+    // RM9.1013: a `sofa_l` is checked by the L it draws (was be3ec8e8).
+    "e7dc352e0d0a3c881cf149be82a163c468211918359c2fe9cbe5164ce245224c",
     4837,
   ],
   [
@@ -2212,7 +2219,8 @@ export const KEEP_WEAK_BASELINE: readonly (readonly [string, string, number])[] 
   [
     "test/plans/plan-soundness/audits/first-contact-plans/2026-10-27-rerun-arm2/5-townhouse.arch",
     // RM9.347 bed-head warning and RM9.631 stair void guidance (was 1b7335aa and 185b76e9).
-    "c78878415010d920683b6331d2cdd1b780eb3e4f6e83ae2ff480f3dcf8967148",
+    // RM9.1013: a `sofa_l` is checked by the L it draws (was 31fad808).
+    "9700e577ee1a90cb60327b8cccb9ee5def013dbdcff3d39f482eafcedb07381c",
     5252,
   ],
   [

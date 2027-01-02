@@ -107,13 +107,13 @@ const BASELINE: [string, string][] = [
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 5e915de2).
   ["examples/hexagon-pavilion.arch", "5b4c24596263e886c49933cfa20181379cc21a013d2cfeecaabd89b2ff0493e8"], // RM9.949 (was 5e915de2); RM9.789: skip oblique approaches (was c164eaee). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2efefa7a). RM9.510: a free wall end stops on its last point (was d77b9df2). RM9.367: remove duplicate φ6000 (was 848edfc6)
 
-  // RM9.299: dishwasher, dryer, fridge redrawn (was a1c3842c) — lint work on the new marks 14239 → 14231
+  // RM9.1013: a `sofa_l` is checked by the L it draws (was fb08b04e). RM9.299: dishwasher, dryer, fridge redrawn (was a1c3842c) — lint work on the new marks 14239 → 14231
   // RM9.621: the wall-thickness figures leave the floor for one line of words (was 0eec775a). RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 14231 to 17480, for the index's columns (was 742778c4)
   // RM-D488: `detourRatio` counts from the door's inner wall face (was 91b369b5).
   // RM9.936 (RM-D487, was 91b369b5): hillside-villa's garage is 200 mm short of two bays and says `expect`.
   // RM9.949 (was 97211582): a sliding door is read by its one moving panel, or the example door changed.
   // RM9.820 (was 97211582): overall size rounded to 0.01 mm.
-  ["examples/hillside-villa.arch", "080ce6248b51c38170de77da5821e93bb6f33021dc2d9de06d7fab11afd674db"],
+  ["examples/hillside-villa.arch", "f519be66b1092a79443824002dfa0c2b40efb1731759ecec2b6ac0026ae8401e"],
 
   // RM9.183 (decision on #2401): only the analysis steps `lint()` notes, 926 to 1157, for the index's columns (was 0d6e470b)
   ["examples/imports.arch", "0d2a0c75325dbcf30a42a0cacb581e5cdb46d2f8021687dec643a13bc86d5ebf"],

@@ -639,7 +639,13 @@ suite("the reasons and the log", () => {
       pieces: [{ id: "f", kind: "shower", at: [100, 40], size: [900, 900] }],
     });
     for (const turn of TURNS) {
-      expect(repaired(plan(3950), turn).said).not.toContain("fixpoint");
+      const clean = repaired(plan(3950), turn);
+      expect(clean.said).toBe("");
+      expect(clean.at("f"), `turn ${turn}`).toEqual(boxOf(turn, [1500, 150], [900, 900]).at);
+      for (const code of ["W_FURNITURE_WALL_COLLISION", "W_DOORWAY_BLOCKED", "W_PATH_TOO_NARROW"]) {
+        expect(codes(clean.source)).toContain(code);
+        expect(codes(clean.out)).not.toContain(code);
+      }
       const r = repaired(plan(4000), turn);
       expect(r.said).not.toContain("fixpoint");
       if (turn > 0) continue;

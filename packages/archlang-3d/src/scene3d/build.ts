@@ -888,6 +888,17 @@ function levelOf(
     });
   }
   const rooms = of("room").map((r) => floorOf(r, tol));
+  for (const r of of("room")) {
+    if (!r.floorOffset) continue;
+    ledger.push({
+      kind: "floor",
+      id: r.id,
+      field: "floor_offset",
+      value: `${r.floorOffset} mm, not drawn: the room's floor, doors and windows stand on the storey floor`,
+      provenance: "authored",
+      rule: "room-floor-offset-omitted",
+    });
+  }
   const lifts = floorLifts(rooms, floorOverlaps(rooms));
   const floors = rooms.map((f) => {
     const lift = lifts.get(f.id);

@@ -484,12 +484,13 @@ describe("polygonal furniture", () => {
     // RM9.949 (was 67df1971): a sliding door is read by its one moving panel, or the example door changed.
     // RM9.820 (was 67df1971): overall size rounded to 0.01 mm.
     // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was 67df1971).
-    [6, "fb7efb03616875208405d6e44490a8889bd1f9b7812a453f99da6b9cc3de6e79"],
-    // RM9.936 (RM-D487, was 5ec43720): hillside-villa's garage is 200 mm short of two bays and says `expect`.
+    [6, "ed63c2d8fddf03f3ead438bc3f56bd99ff1ab4674d86015a06699cb8b2a137bb"],
+    // RM9.1013: a `sofa_l` is checked by the L it draws (was c434b2ec). RM9.936 (RM-D487, was 5ec43720): hillside-villa's garage is 200 mm short of two bays and says `expect`.
     // RM9.949 (was 0758890c): a sliding door is read by its one moving panel, or the example door changed.
     // RM9.820 (was 0758890c): overall size rounded to 0.01 mm.
+    // RM9.936 (RM-D487, was 5ec43720): hillside-villa's garage is 200 mm short of two bays and says `expect`.
     // RM-D488: `detourRatio` counts from the door's inner wall face (was 5ec43720).
-    [12, "3c258268d4f5309d0ef048a20849026aacb920c2863e154776b1ef17974cc365"],
+    [12, "6014ad1061d6a6327e1f90adbb6fd100e43511e1f6b6017de68dffc0e9462bdb"],
     // RM9.949 (was c4d4112c): a sliding door is read by its one moving panel, or the example door changed.
     // RM9.923 F2, the walk's cells stand in the middle of the plan; RM-D488: `detourRatio` counts from the door's inner wall face (was c4d4112c).
     [18, "29634fcbcd37682849a8bcacbdbd7f0bc579eddc7e0b7e83a50859af762075ff"],

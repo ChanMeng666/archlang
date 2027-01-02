@@ -53,7 +53,7 @@ Worked, storey height 3000, kitchen `floor_offset 300`, living on the storey flo
 | a window on the wall between living and kitchen | the higher floor, the kitchen | the same numbers as the kitchen's outer window |
 | `opening` with no `head` between living and kitchen | the wall's top, as today | head at 3000 above the storey floor, never above the wall |
 
-3D, which stays downstream: the slab of each room sits at its own floor, and a wall's foot follows the lower of the two floors it separates. Furniture stands on its room's floor.
+3D, which stays downstream: the slab of each room sits at its own floor, and a wall's foot follows the lower of the two floors it separates. On an upper storey the foot of an exterior wall goes down to the top of the wall below it, so a storey whose rooms are all raised leaves no gap. Furniture stands on its room's floor.
 
 ## Five cases, by hand
 

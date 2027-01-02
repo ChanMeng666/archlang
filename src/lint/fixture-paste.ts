@@ -29,6 +29,7 @@
  * Their step meters cover index construction, cells, candidates and source-order sorting.
  */
 
+import { drawnRuns, footprintOutline } from "../drawn-runs.js";
 import {
   ANCHOR_BACK_EDGES,
   backCandidateEdges,
@@ -229,7 +230,7 @@ const FIXED_PIECES = new Set([
 ]);
 
 /** A fixture whose front is measured: its footprint, quarter-turn and category. */
-type FrontOf = Pick<RFurniture, "at" | "size" | "rotate" | "category" | "poly">;
+type FrontOf = Pick<RFurniture, "at" | "size" | "rotate" | "category" | "poly" | "_mirror">;
 
 /** Only an offset trial supplies a meter. Its front checks can share cached wall facts
  *  with other placements on the storey, so pay for those scans on a miss. `W_FURN_CLEARANCE` hands in
@@ -560,13 +561,14 @@ function inFront<T extends FrontOf>(
 ): boolean | Near<T>[] {
   const zone = frontClearanceRect(f, clear);
   const whole = rectOf(g);
-  if (!g.poly || !rectsOverlap(zone, whole)) {
+  const drawn = g.poly !== undefined || drawnRuns(g) !== undefined;
+  if (!drawn || !rectsOverlap(zone, whole)) {
     const how = partInFront(ctx, f, clear, g, zone, whole, onCurve);
     return typeof how === "boolean" ? how : [how];
   }
-  // An outline by the rectangles it is made of inside the strip, each read as a piece of its own:
+  // An outline, or a drawn L, by the rectangles it is made of inside the strip, each read as a piece of its own:
   // two arms that pass beside the front do not fill the floor between them (card RM9.990).
-  const parts = outlineParts(ctx, g.poly, zone);
+  const parts = outlineParts(ctx, g, zone);
   if (!parts) return false;
   const near: Near<T>[] = [];
   for (const part of parts) {
@@ -577,27 +579,24 @@ function inFront<T extends FrontOf>(
   return near.length > 0 && near;
 }
 
-/** The rectangles of the outline `poly` inside the strip `zone`; `null` on refused work. */
-function outlineParts(ctx: LintContext, poly: readonly Point[], zone: BBox): BBox[] | null {
+/** The rectangles of the outline of `g` inside the strip `zone`, or the runs of its drawn L; `null` on refused work. */
+function outlineParts(ctx: LintContext, g: FrontOf, zone: BBox): readonly BBox[] | null {
+  const runs = drawnRuns(g);
+  if (runs) return takeFront(ctx, readSteps(runs.length)) ? runs : null;
+  const poly = g.poly!;
   if (!takeFront(ctx, readSteps(8 * poly.length))) return null;
   return outlineBoxes(clipToRect(poly, zone), (steps) => takeFront(ctx, steps));
 }
 
 /**
- * The least depth the parts of the outline of `g` that block the front of `f` leave: those that block
+ * The least depth the parts of the outline of `g`, or of its drawn L, that block the front of `f` leave: those that block
  * alone, and the near ones that stand at its middle. An arm that is near beside the middle is not what
  * is in the way, as a rectangle there is not among the {@link frontBlockers}. `null` when no part is one
  * of those (the front is closed together with another piece), or on refused work.
  */
-export function outlineFrontGap(
-  ctx: LintContext,
-  f: FrontOf,
-  clear: number,
-  g: FrontOf,
-  poly: readonly Point[],
-): number | null {
+export function outlineFrontGap(ctx: LintContext, f: FrontOf, clear: number, g: FrontOf): number | null {
   const zone = frontClearanceRect(f, clear);
-  const parts = outlineParts(ctx, poly, zone);
+  const parts = outlineParts(ctx, g, zone);
   if (!parts) return null;
   const { mid } = middleOf(f);
   let least: number | null = null;
@@ -925,9 +924,10 @@ export function placementClear(
   if (
     others.some((f) => {
       if (!rectsOverlap(fr, rectOf(f))) return false;
-      if (!f.poly) return true;
-      if (!takeFront(ctx, readSteps(f.poly.length))) return true;
-      return polygonArea(clipToRect(f.poly, fr)) > VERTEX_EPS;
+      const poly = footprintOutline(f);
+      if (!poly) return true;
+      if (!takeFront(ctx, readSteps(poly.length))) return true;
+      return polygonArea(clipToRect(poly, fr)) > VERTEX_EPS;
     })
   )
     return false;
@@ -955,7 +955,8 @@ export function placementClear(
   }
   // Check the proposed piece's front, then every existing front it could block.
   const clearance = frontNeedMm(ctx.rules, category);
-  const piece = { at: { x: fr.x, y: fr.y }, size: { w: fr.w, h: fr.h }, rotate, category };
+  const mirror = self?._mirror && { _mirror: self._mirror };
+  const piece = { at: { x: fr.x, y: fr.y }, size: { w: fr.w, h: fr.h }, rotate, category, ...mirror };
   if (clearance > 0) {
     pay?.(others.length);
     if (frontBlockers(ctx, piece, clearance, others).length > 0) return false;

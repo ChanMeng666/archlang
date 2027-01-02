@@ -18,6 +18,7 @@
  * also bounds the work without a caller's meter.
  */
 
+import { bodiesOf } from "../drawn-runs.js";
 import { cross2, sub2 } from "../geometry/intersect.js";
 import { chargeSteps, MAX_EVAL_STEPS } from "../expr.js";
 import { roundAway } from "../num-format.js";
@@ -593,7 +594,7 @@ function landingProbe(
   bodyRadius: number,
   atFoot: boolean,
 ): (p: Point, edge: Point) => boolean {
-  const solid = solidFurniture(furniture as RFurniture[]).map((f) => ({ rect: rectOf(f), poly: f.poly }));
+  const solid = solidFurniture(furniture as RFurniture[]).flatMap(bodiesOf);
   const holes = voids.map((v) => rectOf(v));
   const reaches = walls.map(capReach);
   const inBox = (p: Point, rb: RoomBox): boolean =>
@@ -1574,12 +1575,9 @@ function buildGrid(
   const standing = new Set((passages ?? []).flatMap((p) => p.lines.flatMap((l) => l.sides.map((side) => side.column))));
   const lined = new Set<RFurniture>(furniture.filter((f) => WALK_COLUMN in f).filter((_, i) => standing.has(i)));
   const obstacles: Array<VerticalObstacle & { column?: boolean }> = [
-    ...solidFurniture(furniture).map((f) => ({
-      rect: rectOf(f),
-      poly: f.poly,
-      open: [] as VerticalObstacle["open"],
-      column: lined.has(f),
-    })),
+    ...solidFurniture(furniture).flatMap((f) =>
+      bodiesOf(f).map((b) => ({ ...b, open: [] as VerticalObstacle["open"], column: lined.has(f) })),
+    ),
     ...withArrivalEdges(verticalObstacles(verticals, lifts), arrivals),
     // A floor void blocks the cells inside it — you cannot walk across a hole — with the
     // body-radius halo suppressed on EVERY edge: you can stand at the railing. Same

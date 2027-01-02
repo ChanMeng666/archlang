@@ -505,6 +505,16 @@ suite("RM9.984: what the lint says of it", () => {
     }
   });
 
+  it("reads a sofa_l in a passage as its L, whose empty corner is floor", () => {
+    // 2400 clear. The box ends at y 1500 and the column starts at 1800: 300 between them. The sofa's back ends at
+    // 1000, so there is more than the minimum in the corner the L leaves open, and none once it is mirrored.
+    const src = (piece: string): string =>
+      source(house(2550, { columns: [{ at: [4650, 2150], w: 300, h: 700 }] })).replace(/}$/, `furniture ${piece}\n}`);
+    const at = "at (22500,20100) size 2600x1400";
+    expect(narrow(src(`sofa_l ${at}`))).toEqual([]);
+    for (const box of [`sofa ${at}`, `sofa_l ${at} mirror`]) expect(narrow(src(box)), box).toHaveLength(1);
+  });
+
   it("finds the way along a passage so narrow that its slanted walls take a part of every cell", {
     timeout: 60_000,
   }, () => {
@@ -752,6 +762,137 @@ suite("RM9.984: a wall or column that stands in front of a door", () => {
   });
 });
 
+suite("a narrow place names every room it holds, as a narrow door does (RM9.984, RM9.1003)", () => {
+  /**
+   * A hall 12000 long and 1350 clear, its front door at `front`. A stub at 3000 leaves `left`, one at 9000 `right`.
+   * Six rooms 2000 wide stand along it, and "attic" is behind "f" alone, one door further in.
+   */
+  const row = (front: number, left: number, right?: number): Plan => {
+    const stub = (id: string, x: number, free: number): Wall => ({
+      id,
+      thickness: 100,
+      points: [
+        [x, 1500],
+        [x, 100 + free],
+      ],
+    });
+    const box = (id: string, uses: string, x: number, y: number, w: number, h: number) => ({
+      id,
+      uses,
+      ring: [
+        [x, y],
+        [x + w, y],
+        [x + w, y + h],
+        [x, y + h],
+      ] as P[],
+    });
+    const x6 = [0, 2000, 4000, 6000, 8000, 10000];
+    return {
+      walls: [
+        {
+          id: "ext",
+          thickness: 200,
+          points: [
+            [0, 0],
+            [12000, 0],
+            [12000, 8500],
+            [0, 8500],
+          ],
+          close: true,
+        },
+        {
+          id: "p",
+          thickness: 100,
+          points: [
+            [0, 1500],
+            [12000, 1500],
+          ],
+        },
+        {
+          id: "q",
+          thickness: 100,
+          points: [
+            [0, 5500],
+            [12000, 5500],
+          ],
+        },
+        ...x6.slice(1).map(
+          (x, i): Wall => ({
+            id: `w${i}`,
+            thickness: 100,
+            points: [
+              [x, 1500],
+              [x, 5500],
+            ],
+          }),
+        ),
+        stub("s1", 3000, left),
+        ...(right === undefined ? [] : [stub("s2", 9000, right)]),
+      ],
+      rooms: [
+        box("attic", "office", 0, 5500, 12000, 3000),
+        ...x6.map((x, i) => box("abcdef"[i]!, "office", x, 1500, 2000, 4000)),
+        box("hall", "hall", 0, 0, 12000, 1500),
+      ],
+      // Past a stub that stands at the middle of its room, the door is on the far side of it from the front door.
+      doors: [
+        ["ext", front],
+        ...[1000, 2300, 5000, 7000, 9700, 11000].map((x): [string, number] => ["p", x]),
+        ["q", 11000],
+      ],
+    };
+  };
+  /** The warnings with where they stand on the page taken out, and the room each is on. */
+  const said = (plan: Plan, turn?: Turn): string[] => {
+    const src = source(plan, turn);
+    return lint(src)
+      .filter((d) => d.code === "W_PATH_TOO_NARROW")
+      .map((d) => {
+        const on = /^room id=(\w+)/.exec(src.slice(d.span!.start))![1];
+        return `${on}: ${d.message.replace(/near \([^)]*\)/, "near here")}`;
+      });
+  };
+  const place = (mm: number, stub: string): string =>
+    `${mm} mm clear between wall "ext" and wall "${stub}", near here.`;
+  const back = (plan: Plan): Plan => ({ ...plan, rooms: [...plan.rooms].reverse() });
+
+  it("is one warning, on the room fewest doors in, whichever way the page lies and the rooms are written", () => {
+    // The stub's end at y 700, the outer wall's face at y 100.
+    const plan = row(11000, 600);
+    for (const [how, turn] of EIGHT)
+      for (const p of [plan, back(plan)]) {
+        const found = said(p, turn);
+        expect([how, found.length]).toEqual([how, 1]);
+        expect(found[0]).toMatch(/^a: The walk from the entrance to "a" squeezes to 600 mm /);
+        expect(found[0]).toContain(place(600, "s1"));
+        expect(found[0]!.endsWith('The walk to "b" meets the same bottleneck.')).toBe(true);
+      }
+    // From the other end five rooms are past it, four of them one door in.
+    for (const [how, turn] of EIGHT)
+      for (const p of [row(1000, 600), back(row(1000, 600))]) {
+        const found = said(p, turn);
+        expect([how, found.length]).toEqual([how, 1]);
+        expect(found[0]).toMatch(/^c: /);
+        expect(found[0]!.endsWith('The walk to "d", "e", "f" and "attic" meets the same bottleneck.')).toBe(true);
+      }
+  });
+
+  it("stays two warnings for two places, each with the rooms of its own", () => {
+    const plan = row(6000, 600, 650);
+    for (const [how, turn] of EIGHT)
+      for (const p of [plan, back(plan)]) {
+        const found = said(p, turn).sort();
+        expect([how, found.length]).toEqual([how, 2]);
+        expect(found[0]).toMatch(/^a: .* squeezes to 600 mm /);
+        expect(found[0]!.endsWith(`${place(600, "s1")} The walk to "b" meets the same bottleneck.`)).toBe(true);
+        expect(found[1]).toMatch(/^e: .* squeezes to 650 mm /);
+        expect(found[1]!.endsWith(`${place(650, "s2")} The walk to "f" and "attic" meets the same bottleneck.`)).toBe(
+          true,
+        );
+      }
+  });
+});
+
 suite("RM9.984: several narrow places in one passage", () => {
   /** A hall with a wide bay in the middle and an arm either side, `left` and `right` wide between the faces. */
   const arms = (left: number, right: number): string => {
@@ -800,6 +941,45 @@ suite("RM9.984: several narrow places in one passage", () => {
       door at (7000,750) width 1000 wall p
     }`;
     expect(narrow(bay)).toEqual([
+      expect.stringMatching(/"Left" squeezes to 600 mm/),
+      expect.stringMatching(/"Right" squeezes to 600 mm/),
+    ]);
+  });
+
+  it("says each of two crests of a wall that waves, its curves linked by short straights", () => {
+    // Arcs of radius 1500 over a quarter turn, 2121.32 from end to end and 439.34 high, linked by straights 80 long
+    // on the slant: less than half the wall's thickness. A crest's face is at 1239.34 - 439.34 - 100 = 700.
+    const at = (v: number): number => Number(v.toFixed(6));
+    const half = 1500 * Math.SQRT1_2;
+    const tail = 80 * Math.SQRT1_2;
+    const y = at(800 + 1500 - half);
+    const low = at(y + tail);
+    const x = [0, 2 * half, 2 * half + tail, 4 * half + tail, 4 * half + 2 * tail, 6 * half + 2 * tail].map((v) =>
+      at(1500 + v),
+    );
+    // The two rooms part at the trough between the crests.
+    const mid = at(1500 + 3 * half + tail);
+    const trough = `(${mid},${at(low + 1500 - half)})`;
+    const left = `(${x[0]},${y}) arc (${x[1]},${y}) radius 1500 cw (${x[2]},${low}) arc ${trough} radius 1500 ccw`;
+    const right = `arc (${x[3]},${low}) radius 1500 ccw (${x[4]},${y}) arc (${x[5]},${y}) radius 1500 cw`;
+    const back = [
+      `(${x[5]},${y}) arc (${x[4]},${y}) radius 1500 ccw`,
+      `(${x[3]},${low}) arc (${x[2]},${low}) radius 1500 cw`,
+      `(${x[1]},${y}) arc (${x[0]},${y}) radius 1500 ccw`,
+    ].join(" ");
+    const wave = `plan "Wave" {
+      units mm
+      wall id=ext exterior thickness 200 { (0,0) (9500,0) (9500,6000) (0,6000) close }
+      wall id=p partition thickness 200 { (0,${y}) ${left} ${right} (9500,${y}) }
+      room id=corr polygon (0,0) (9500,0) (9500,${y}) ${back} (0,${y}) uses hall
+      wall id=m partition thickness 100 { ${trough} (${mid},6000) }
+      room id=l polygon (0,${y}) ${left} (${mid},6000) (0,6000) label "Left" uses bedroom
+      room id=r polygon ${trough} ${right} (9500,${y}) (9500,6000) (${mid},6000) label "Right" uses bedroom
+      door on ext at 4750 width 1000
+      door at (700,${y}) width 1000 wall p
+      door at (8800,${y}) width 1000 wall p
+    }`;
+    expect(narrow(wave)).toEqual([
       expect.stringMatching(/"Left" squeezes to 600 mm/),
       expect.stringMatching(/"Right" squeezes to 600 mm/),
     ]);

@@ -478,12 +478,14 @@ cannot express. **A symbol that has a mirror axis renders byte-identical whether
 was reflected or not**, at every footprint;
 see `src/elements/glyph-chirality.ts` and `test/glyph-chirality.test.ts`.
 
-**Its footprint is the whole bounding rectangle, empty quadrant included**, which is what
-every furniture rule measures — so a coffee table tucked inside the L raises
-[`W_FURNITURE_OVERLAP`](error-codes.md) even though nothing touches. That is a known cost of
-having one shape seam rather than five: teaching the overlap rule about the L and leaving the
-clearance rule, the wall-collision rule and the two walkability grids on the box would make
-the drawing and the lint disagree in a way nothing tests.
+**A `sofa_l` is checked as the L it draws.** Its `size` is still the whole bounding rectangle, which
+is what you place it by and what `describe()` prints. The empty quadrant is floor: a coffee table, the end
+of a partition or a column there raises nothing, and a walk may cross it. Overlap with furniture and
+columns, walls, rooms, stairs, floor openings, doorway approaches, the clear space in front of other pieces
+and both walking checks read the same two runs as the symbol, whichever way it is turned or mirrored, and
+`repair` and `furnish` read them too. A door's swing is still checked against the whole rectangle, and so is a
+position that a hint or `repair` proposes for the sofa itself. `suggest` also keeps the doors and
+openings it offers clear of the whole rectangle.
 
 **A `piano` carries no footprint on purpose, so `furniture piano against wall <id>` is
 [`E_FURN_SIZE`](error-codes.md).** That form derives the rotation from the wall under the
@@ -758,13 +760,14 @@ In JavaScript, `fixtureSizes()` returns the same object. Both are read from the 
 use. There is one row a word, in `fixtures`:
 
 ```json
-{ "category": "toilet", "alias_of": "wc", "default_size": { "along": 400, "depth": 700 }, "front_clear": 450, "long_side": "depth" }
+{ "category": "toilet", "alias_of": "wc", "default_size": { "along": 400, "depth": 700 }, "front_clear": 450, "sits": "floor", "long_side": "depth" }
 ```
 
 | Field | Meaning |
 |---|---|
 | `default_size` | the footprint used when `size` is left out: `along` the back, `depth` out from it, in mm. `null` when the kind has none and `size` must be written |
 | `front_clear` | the clear floor [`W_FURN_CLEARANCE`](error-codes.md) asks in front by default, on the side opposite the back. `null` when it asks none. A lint profile can set another figure |
+| `sits` | where the piece is in height: an `underlay`, which other pieces stand on (a rug); `hung` on the wall at the height the plan is cut at, with room for a low unit under it (a `tv`); `overhead`, above that height (a wall cabinet, an extract hood); or `floor`, for every other word: it is not marked as off the floor, and the overlap check takes it as standing there. That is no claim that it does: a `urinal`, a `whiteboard` and a `towel_rail` hang on a wall and read `floor`. Pieces with different values can share a place where [`W_FURNITURE_OVERLAP`](error-codes.md) allows it. It is no height in mm, and says nothing of whether the piece is fixed |
 | `long_side` | the side that is the longer one in every model. A size with the other side longer by 5 to 4 or more is [`W_FOOTPRINT_TRANSPOSED`](error-codes.md). Absent for a kind sold in both shapes |
 | `smallest` | the least `length` and `width` before [`W_BED_UNDERSIZED`](error-codes.md). Only some beds have it: the catalogue sets no other least or greatest size |
 | `alias_of` | the first name of the family, when this word is another name for it |

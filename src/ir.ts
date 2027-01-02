@@ -203,8 +203,11 @@ import {
   lineWeightOutOfRange,
   checkPlanDrawable,
   checkRoomOverlaps,
+  MAX_OVERLAP_PAIRS_LISTED,
   checkFurnitureRooms,
 } from "./ir/checks.js";
+import { checkFloorOffsetOverlaps } from "./floor-offset.js";
+import { settleOpeningFloors } from "./opening-floor.js";
 import type { ResolveGroup, PlacedGroup } from "./ir/groups.js";
 import { storeySharedStatements } from "./ir/shared-statements.js";
 import {
@@ -904,8 +907,15 @@ export function resolveLevelsImpl(
   if (!stopped) {
     const on = lotLinePages(levels.map((l) => l.ir));
     levels.forEach((l, i) => {
-      if (on[i]) lotLineOffIr.delete(l.ir);
-      else lotLineOffIr.add(l.ir);
+      if (!on[i]) {
+        lotLineOffIr.add(l.ir);
+        return;
+      }
+      lotLineOffIr.delete(l.ir);
+      // The page that draws the lot line is not empty (RM9.1047), as on a single-storey plan.
+      if (!siteBlock(ast)?.boundary) return;
+      const empty = l.diagnostics.findIndex((d) => d.code === "W_EMPTY_PLAN");
+      if (empty >= 0) l.diagnostics.splice(empty, 1);
     });
   }
   for (const l of levels) checkStoreyDrawnSizes(ast, l, registry, inRootKeep);
@@ -1914,6 +1924,15 @@ function resolveBody(
   /** Where the written lengths of an imperial plan meet and its drawn ones do not, once known. */
   const onFaces = ast.imperial ? writtenAnswers(world, extras.level?.level) : undefined;
   let askedWritten = false;
+  let varied: boolean | undefined;
+  /** Does a room statement of this storey write `floor_offset`? Asked only about a head above its wall. */
+  const floorsVary = (): boolean => {
+    if (varied === undefined) {
+      chargeSteps(entries.length);
+      varied = entries.some((e) => e.node.kind === "room" && e.node.floorOffset !== undefined);
+    }
+    return varied;
+  };
   const resolveGroup = (
     grp: ResolveGroup,
     grpWalls: RWall[],
@@ -1946,6 +1965,7 @@ function resolveBody(
     ctx.roofWallIndex = () => (roofWalls ??= indexRoofWalls(grpWalls));
     ctx.unplacedWall = (ref) => refusedWalls.has(ref);
     ctx.rooms = grpRooms;
+    ctx.floorsVary = floorsVary;
     if (ast.imperial)
       setWrittenGap(grpRooms, (room, seg) => {
         askedWritten = true;
@@ -2881,6 +2901,21 @@ function resolveBody(
     const e = entryOf.get(from);
     if (e) entryOf.set(to, e);
   });
+  // Before the walls copy their openings' heights: the floor each one measures its own from.
+  settleOpeningFloors(
+    elements,
+    walls,
+    storeyHeight,
+    (from, to) => {
+      const e = entryOf.get(from);
+      if (e) entryOf.set(to, e);
+    },
+    (el, d) => {
+      const e = entryOf.get(el);
+      diagnostics.push(e ? stampProvenance(d, e.frame, e.file) : d);
+    },
+    varied,
+  );
   registerOpenings(elements, walls);
   for (const publish of afterHosting) publish();
   // 3d. A demolished wall hosts nothing (B3a). An authored door, window or opening the hosting
@@ -2932,7 +2967,12 @@ function resolveBody(
   //    second error); the overlap check reads only what was kept.
   // A plan left empty because a loop or condition read the error value (AF3) is that error's.
   // So is one left empty because a plugin result was refused (RM9.311).
-  if (!errorValue.skipped && refusedIds.size === 0) checkPlanDrawable(resolvedElements, diagnostics);
+  // A written lot line is a drawing (RM9.1047), or its own error where it is refused (step 5b). Which
+  // storey's page draws it is not known yet, so `resolveLevelsImpl` settles that for a storey.
+  if (!errorValue.skipped && refusedIds.size === 0) {
+    const lot = extras.level === undefined && siteBlock(ast)?.boundary !== undefined;
+    checkPlanDrawable(resolvedElements, lot || axes !== undefined, diagnostics);
+  }
   const siteBeforeOverlaps = currentStepSite();
   const components = checkRoomOverlaps(
     elements,
@@ -2941,6 +2981,11 @@ function resolveBody(
     ast.grid,
   );
   stepSite(siteBeforeOverlaps?.span, siteBeforeOverlaps?.file, siteBeforeOverlaps?.frame);
+  checkFloorOffsetOverlaps(
+    elements.filter((e): e is RRoom => e.kind === "room"),
+    diagnostics,
+    MAX_OVERLAP_PAIRS_LISTED,
+  );
   checkFurnitureRooms(resolvedElements, diagnostics, refusedIds);
   extras.keepMeasures?.near?.()?.rooms(diagnostics, resolvedElements, entries);
 

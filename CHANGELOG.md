@@ -27,11 +27,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   closed because its middle is covered. Existing plans can gain or lose this warning, and one that gains
   it fails `lint --strict`. A room whose doorways are too much to read is skipped, and the coverage
   report says so.
-- **Behaviour change.** `W_PATH_TOO_NARROW` no longer gives more or fewer findings when the `room`
-  statements are reordered. The room with the most narrow doors on its way names them first, then the nearest
-  room, and a room that has no other door to add is not reported. Every narrow door is still named. Most plans
-  written from the entrance inwards get fewer findings, but a door can now be named under another room, and a
-  plan whose order hid a finding can gain one and fail `lint --strict`.
+- Drawing a plan, finding where a label stands on a polygon, and indexing the walls and lines the labels keep
+  off, are now bounded work: they count toward the room labels' existing limit, before they are done. No limit
+  is raised, and no shipped example draws differently. Past the limit the plan still draws and warns
+  `W_LABEL_LIMIT`, which now says so: a polygon's label not yet placed stands at its centroid. There a surface's
+  label, or the area figure of a room with no name, may lie off its own outline, and a piece of furniture's
+  label that does not fit is left out.
+- **Behaviour change.** `W_PATH_TOO_NARROW` now names every room that one narrow door, demolished-wall passage,
+  narrow place between a passage's walls or columns, or stair across a door holds: "The walk to "Bath", "Bed" and
+  "Study" meets the same bottleneck." Past four it names three and counts the rest. It used to name only the room
+  written first, so moving a `room` line changed the warning, and how many there were. The warning is now on the room
+  fewest doors in from the entrance, whatever the order, and the same on a turned or mirrored page for rooms with a
+  label or an id. Where a room further in was written first and its warning named two doors, the nearer room behind
+  only the first door now has its own warning as well. An `expect` on a room the warning has left is then unused. Of
+  two narrow routes from one room the narrower is named. A plan whose order hid a finding can gain one and fail
+  `lint --strict`.
+- **Behaviour change.** A `sofa_l` or `corner_sofa` is now checked as the L it draws, not as its whole rectangle
+  ([#2836](https://github.com/ChanMeng666/archlang/issues/2836)). A coffee table, the end of a partition or a column in its empty
+  corner no longer raises `W_FURNITURE_OVERLAP` or `W_FURNITURE_WALL_COLLISION`, and the corner is floor for the walking checks, for doorway
+  approaches and for the clear space in front of other pieces. `repair` and `furnish` read the same L, turned
+  and mirrored as it is drawn, so `repair` leaves such a table where it is, and its report on
+  a piece it leaves in place names no wall or piece that only the empty corner meets. Each run is measured by itself, so a wall or an
+  approach that both only graze is clear. Existing plans can lose warnings, and the
+  figures in `describe().circulation` can change. A plan can gain one too: where only the box stood in a doorway, the plan
+  that had `W_DOORWAY_BLOCKED` can now have `W_EXIT_APPROACH_BLOCKED`, for a run that crosses the way out farther in. The
+  piece's `size`, its label and the drawing do not change. A door's swing is still checked against the whole rectangle, and
+  `suggest` still keeps clear of the whole rectangle.
+- A plan that draws only the lot line of its `site { boundary … }` or its positioning `axes` is no
+  longer reported as empty (`W_EMPTY_PLAN`). Of several storeys, an empty one is reported
+  unless its page draws the lot line or the axes. On a single-storey plan, a `boundary` that is refused now
+  gives its own error alone. The other fields of a `site` draw nothing, so a plan with only those is still reported.
+- `W_EMPTY_PLAN` no longer says "nothing to draw". A plan with only a shown `route` or `notes` does draw them, and is
+  still reported. The message now says that it draws no element, lot line or axes, and that those two do not count.
 - The hob or sink drawn on a kitchen island with `seating` stays on the cabinets. It could be drawn over the overhang,
   above the sitters' knees. It keeps its size, and where the cabinets are too small for it the plan doesn't draw it
   and `W_ROOM_MISSING_DEFINING` no longer counts it. The kitchen rules measure the hob where it is now drawn. An island
@@ -87,7 +114,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lands on as drawn: a positive one lands right of the direction written, a negative one left. It said "left normal",
   which reads as the opposite side on a page where y points down. The help of `W_DIM_INSIDE` and the
   [language reference](https://archlang.uk/language-reference) now say the same.
-  The spec is also about 500 characters shorter, with no rule removed.
+  The spec is also shorter.
 - **Behaviour change.** `W_ACCESSIBLE_WC_SIDE_WALL` reads a negated label whole: "WC (not wheelchair accessible)",
   "No wheelchair access" and "WC without wheelchair access" are no longer taken for an accessible room. It now also reads
   「无障碍」 (and 「無障礙」), but not 「非无障碍」 or 「无无障碍」, so a plan labelled in Chinese can gain this
@@ -97,6 +124,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bedroom (`W_BATH_VIA_BEDROOM`). `suggest` had openings to offer for them, and the button stayed hidden.
 - When the playground picks a lint profile for you, the Lint list follows at once. It showed the default profile's
   list beside the new name until the next redraw.
+- The [playground](https://playground.archlang.uk) no longer picks `residential-basic` for a kitchen in a building that
+  is not a home, such as one beside a "Staff room" or a "Cafe", and takes its pick back when you open such a plan after
+  a home. It now reads the plan as the default lint rules do, and reads every storey whichever is on screen. A profile
+  you chose yourself stays, `default` included. The note beside the heading of **Suggest topology**'s list is smaller.
 - On a storey that draws a street, a walled yard whose only gate opens onto water counts as closed. Where such a yard
   was too much to read, nothing said so, and a door into it was listed as an entrance. `describe` now gives
   `access.walled_courts_omitted`, `lint` lists the check as skipped and `suggest` answers `incomplete: true`.
@@ -153,6 +184,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   counts as before: the part of it that is on the line. Where the two rooms are drawn to a partition's faces,
   `W_BOUNDARY_NO_WALL` counts a wall that ends on the partition's centreline too.
   [Analysis](https://archlang.uk/analysis).
+- **Behaviour change.** A round bay whose arc springs straight from a straight facade no longer moves or removes the
+  overall figure of `dims auto overall`, `all` and `walls` when the bay is a room of its own. A house 6200 mm wide with
+  such a room lost its overall width, or was given 6600 or 6700 mm, depending on which walls were marked `exterior`.
+  It reads 6200 mm, to the straight facade, as it did without the room. A bay that stands out on straight sides, with
+  a flat or a bowed front, is still measured to its outer edge when it has its own room.
 
 ### Added
 
@@ -172,6 +208,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and which checks passed, failed, never ran or are unknown. Changes that cancel out in a total are still listed one by
   one, and a line that changes more than was asked is named with the words. Lines that change nothing drawn, such as a
   `keep`, are given by number only. It also checks such a sheet when one is sent back.
+- In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/SHEETS.md)
+  also puts the plan, the detail of one door, the quantities and the revision sheet into one four-page PDF. Each
+  door, room, window and row refers to its place on the other sheets, where it has one, and back, as a link and in print.
+  The table of quantities now names the doors or windows that a count lost, and the row each went to.
 - In the repository only: [cad-cases.md](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/interchange/cad-cases.md)
   reads four walls and the named window blocks of a plan DXF into a draft, lists what the file leaves open, and shows how to
   check a surveyor's mesh.
@@ -186,9 +226,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: [tools/quantity-review](https://github.com/ChanMeng666/archlang/blob/main/tools/quantity-review/README.md#the-draft-changed-which-checks-still-hold) also goes
   through the checks somebody made on an earlier draft. For each line it says what can still be referred to, what to
   look at again and what the files do not settle, with the reason. When it cannot tell how far a change goes, every line goes back.
-- `archlang manifest --fixtures` and `fixtureSizes()` give the furniture catalogue's figures as data: each word's
-  default size, the clear floor `lint` asks in front of it, and the limits on a written size.
-  See [the sizes as data](https://github.com/ChanMeng666/archlang/blob/main/docs/furniture.md#the-sizes-as-data).
 - `archlang describe --sources` and `describe(src, { sources: true })` say where each element is written: a span,
   the imported file it is in, and for an opening or a piece of furniture the clause that places it. An element, a derived
   wall or a `place` written in a loop or a component says that its statement can make others. Without the option the
@@ -197,6 +234,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   families that did not fully run, and why, so a pass is not read as more than was checked. With a `profile` the list is that ruleset's.
   The library's `lintForValidation()` returns the same list as `skippedChecks`, and exports its row type, `SkippedCheck`.
   [What lint did not check](https://archlang.uk/analysis#coverage-what-lint-did-not-check).
+- `archlang manifest --fixtures` and `fixtureSizes()` give the furniture catalogue's figures as data: each word's
+  default size, the clear floor `lint` asks in front of it, and the limits on a written size. `sits` says whether the
+  catalogue marks it as lying under other pieces (a rug), hung on the wall (a `tv`) or overhead (a wall cabinet). Every other
+  word reads `floor`: the overlap check takes it as standing there, though some, such as `urinal`, hang on a wall.
+  See [the sizes as data](https://github.com/ChanMeng666/archlang/blob/main/docs/furniture.md#the-sizes-as-data).
+- `archlang describe --facts clearances` gives `sits` on a piece of furniture the catalogue marks as `underlay`, `hung`
+  or `overhead`. See [Clearances](https://github.com/ChanMeng666/archlang/blob/main/docs/analysis.md#clearances--what-each-clearance-rule-measured).
+- `room … floor_offset <mm>` raises or lowers the finished floor of one room from its storey's floor, as in a
+  split-level kitchen or a sunken sitting area. Every form of `room` takes it, those of a `strip` and
+  `from walls at` included. `describe()` lists the floors in `heights.rooms[]`, and the `sill` and `head` of a door,
+  window or opening are counted from the higher floor beside it. A head that this puts above its wall is
+  `E_OPENING_ABOVE_WALL`. Headroom and the WoFlV areas leave such a room out and say why. The drawing does not
+  change, a plan that writes no `floor_offset` compiles as before, and the 3D package does not raise a floor yet.
+  How high a door between two floors steps is not checked, and a stair still climbs the storey's height.
+  [The room clause](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md#room),
+  asked for and begun by luhtfiimanal in [#2693](https://github.com/ChanMeng666/archlang/issues/2693).
+- `W_OVERALL_NOT_DIMENSIONED`, a new lint warning, says when `dims auto overall` or `dims auto all` leaves an overall
+  dimension out because it cannot read where a curved outline ends. It was left out in silence. A `dim` of your own
+  across the building ends the warning. A building whose walls are all arcs, which shows its radii instead, is not
+  reported. An existing plan can gain it and fail `lint --strict`.
 
 ### Changed
 
@@ -210,6 +267,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The [language reference](https://archlang.uk/reference) and the other pages with editable examples show each
   example's drawing as soon as the page opens, without scripts too, and when printed. An example becomes an editor
   as you come near it, and the page no longer moves when it does.
+- Plan JSON leaves `head` out of an `opening` that writes none. It gave the height of the wall, which came back as a
+  height the author had written. The plan compiles the same: such an opening ends at the top of its wall.
 
 ## [1.92.0] - 2027-01-02
 

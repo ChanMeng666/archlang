@@ -205,7 +205,7 @@ group("doors under the minimum, in rooms written in any order", () => {
   const named = (src: string): string[] =>
     found(src).flatMap((d) => [...d.hints!.join(" ").matchAll(/Widen door "(\w+)"/g)].map((m) => m[1]!));
 
-  it.each([1, 2, 3, 4, 5, 6])("name every narrow door once, in as few findings as hold them all (%i)", (seed) => {
+  it.each([1, 2, 3, 4, 5, 6])("name every narrow door, and give each one finding of its own (%i)", (seed) => {
     const r = rng(923 + seed);
     for (const make of [rowOf, combOf]) {
       const n = 3 + Math.floor(r() * 3);
@@ -220,9 +220,10 @@ group("doors under the minimum, in rooms written in any order", () => {
       for (let k = 0; k < 6; k++) {
         const order = k === 0 ? plan.rooms.map((_, i) => i).reverse() : shuffled(plan.rooms.length, r);
         const src = written({ ...plan, rooms: order.map((i) => plan.rooms[i]!) }, FRAMES[k]!);
-        // A door is named once: no room repeats it that has no other to add.
-        expect(named(src).sort(), src).toEqual([...narrow].sort());
-        expect(found(src), src).toHaveLength(ways.filter((w) => w.length > 0).length);
+        // Each finding is the nearest room's past one more door (RM9.1003): no room repeats one that has no other
+        // to add, and one further in names the doors before it too.
+        expect([...new Set(named(src))].sort(), src).toEqual([...narrow].sort());
+        expect(found(src), src).toHaveLength(ways.flat().length);
         expect(verdict(src).sort()).toEqual(first);
         // Listed where the rooms are written.
         const places = found(src).map((d) => d.span!.start);

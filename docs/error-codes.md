@@ -5,14 +5,14 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**211 errors** · **151 warnings**
+**213 errors** · **152 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
 
 - **correctness** (5): the plan contradicts what it states itself; no judgement threshold is read and nobody intends it.
 - **suspicious** (77): very likely a mistake, though a deliberate plan can look like this.
-- **style** (7): a drafting convention that sound plans also break.
+- **style** (8): a drafting convention that sound plans also break.
 - **pedantic** (8): a strict or heuristic reading that is often not a defect.
 
 For an intentional warning, check its entry below. Where allowed, put one
@@ -177,6 +177,8 @@ is the kind `open-boundary` and has no `id`. `side` is a word, not a number.
 | [`E_ROOM_ARC_SAG`](#e_room_arc_sag) | error | Room ring arc too large for the room's tests. |
 | [`E_ROOM_CLEAR`](#e_room_clear) | error | A room's clear size cannot be used here. |
 | [`E_ROOM_CLEAR_EDGE`](#e_room_clear_edge) | error | A room's clear size was worked from a wall that is not the one on that edge. |
+| [`E_ROOM_FLOOR_OFFSET`](#e_room_floor_offset) | error | A room's floor offset cannot be used. |
+| [`E_ROOM_FLOOR_OFFSET_OVERLAP`](#e_room_floor_offset_overlap) | error | Overlapping rooms stand at different floor offsets. |
 | [`E_ROOM_NOT_ENCLOSED`](#e_room_not_enclosed) | error | The point can reach the outside. |
 | [`E_ROOM_NOT_RECTANGLE`](#e_room_not_rectangle) | error | A room-edge datum meets a circle, a slanted polygon, a polygon side of several runs or a polygon's centre; a `wall … between`/`wall … around` meets a polygon or circle room; or `walls from rooms` or a door or opening placed `between` two rooms meets a circle or a polygon with a slanted edge. |
 | [`E_ROOM_POLY_DEGENERATE`](#e_room_poly_degenerate) | error | The room polygon encloses no area. |
@@ -314,7 +316,7 @@ is the kind `open-boundary` and has no `id`. `side` is a word, not a number.
 | [`W_JSON_SWING_CONFLICT`](#w_json_swing_conflict) | warning | Plan JSON door has a `swing` that its `swing_building` contradicts; `swing_building` is drawn. |
 | [`W_JSON_UNKNOWN_KEY`](#w_json_unknown_key) | warning | Plan JSON has a key the format does not have; it was ignored. |
 | [`W_KEEP_VIOLATED`](#w_keep_violated) | warning | A hard keep does not hold. |
-| [`W_LABEL_LIMIT`](#w_label_limit) | warning | Moving the room labels clear of what is drawn took more work than a storey or plan may; the rest stay where they are drawn. |
+| [`W_LABEL_LIMIT`](#w_label_limit) | warning | Moving the room labels clear of what is drawn took more work than a storey or plan may; the rest stay where they are drawn, or at their polygon's centroid. |
 | [`W_LABEL_PIECE_MISSING`](#w_label_piece_missing) | warning | A room's label names a piece the room does not hold. |
 | [`W_LEAF_ACROSS_DOORWAY`](#w_leaf_across_doorway) | warning | A door's open leaf parks across another doorway's approach. |
 | [`W_LEAF_TOO_WIDE`](#w_leaf_too_wide) | warning | A swinging door leaf is wider than a door is made. |
@@ -329,6 +331,7 @@ is the kind `open-boundary` and has no `id`. `side` is a word, not a number.
 | [`W_OPENING_OVERLAP`](#w_opening_overlap) | warning | Two openings on one wall run overlap, or leave a pier thinner than a mullion. |
 | [`W_OPENING_PAST_WALL_END`](#w_opening_past_wall_end) | warning | An opening runs past the end of its wall. |
 | [`W_OUTDOOR_OVERLAPS_ROOM`](#w_outdoor_overlaps_room) | warning | A ground surface is laid over a room's floor. |
+| [`W_OVERALL_NOT_DIMENSIONED`](#w_overall_not_dimensioned) | warning | An overall dimension that `dims auto` would draw is missing. |
 | [`W_PATH_TOO_NARROW`](#w_path_too_narrow) | warning | The walk to a room squeezes below a passable width. |
 | [`W_PDF_COLOR_UNSUPPORTED`](#w_pdf_color_unsupported) | warning | The PDF cannot draw a colour the plan names. |
 | [`W_PDF_SCALE_REDUCED`](#w_pdf_scale_reduced) | warning | The PDF page would exceed 14,400 points at the declared scale. |
@@ -2143,9 +2146,9 @@ room id=r at (0,0) size 1000x3000   # fixed: the digits written out
 
 *error* — An opening's head is above the wall it is cut in.
 
-**Cause.** A `door`/`window`/`opening` whose `head` exceeds its host wall's own `height` would run out through the top of the wall. The wall's height is the authored `wall … height`, else this storey's, else the 3000 mm default — so this fires on a low parapet or a short storey as readily as on a mistyped head.
+**Cause.** A `door`/`window`/`opening` whose `head` exceeds its host wall's own `height` would run out through the top of the wall. The wall's height is the authored `wall … height`, else this storey's, else the 3000 mm default — so this fires on a low parapet or a short storey as readily as on a mistyped head. In a room with a `floor_offset` the head is counted from that room's floor, between two rooms from the higher one, and the wall still from the storey floor.
 
-**Fix.** Keep the `head` at or below the wall top and above the `sill`, or raise the wall with `wall … height`. The automatic fix can lower a written `head` to the wall top only for a single opening with a valid sill below that height.
+**Fix.** Keep the `head` at or below the wall top and above the `sill`, or raise the wall with `wall … height`. The automatic fix can lower a written `head` to the wall top, counted from the floor the opening stands on, only for a single opening with a valid sill below that height.
 
 ```arch static
 wall id=w1 exterior thickness 200 height 2200 { (0,0) (4000,0) close }
@@ -3033,6 +3036,54 @@ walls from rooms exterior 200 partition 100
 ```arch static
 room at (0,0) clear 3000x3000   # fixed: every edge of a lone room is exterior
 walls from rooms exterior 200 partition 100
+```
+
+## E_ROOM_FLOOR_OFFSET
+
+*error* — A room's floor offset cannot be used.
+
+**Cause.** `floor_offset <mm>` is a signed height relative to the room's own storey. It is refused when it is not a finite number, when it lies beyond ±100,000, the limit of every height, or when it raises the floor by the storey height or more (3000 where no `height` is written). A sunken floor has no storey limit. A refused value leaves the room at the storey floor.
+
+**Fix.** Write a number of millimetres within ±100,000 and, above 0, less than the storey's `height`: `floor_offset 300`, `floor_offset -150`.
+
+```arch static
+plan "P" {
+  height 3000
+  room id=k at (0,0) size 3000x3000 floor_offset 3000
+}
+```
+
+**Fixed.**
+
+```arch static
+plan "P" {
+  height 3000
+  room id=k at (0,0) size 3000x3000 floor_offset 300
+}
+```
+
+## E_ROOM_FLOOR_OFFSET_OVERLAP
+
+*error* — Overlapping rooms stand at different floor offsets.
+
+**Cause.** Two rooms of one storey share floor and write different `floor_offset` values, so the overlap has no single finished floor. The rooms are kept; the plan is refused rather than guessing a height. At most the first 200 pairs are listed; one final error counts the rest.
+
+**Fix.** Move the rooms apart, or give them the same `floor_offset`. Write a raised or sunken part of a large room as its own room, and the rest as a `polygon` round it.
+
+```arch static
+plan "P" {
+  room id=a at (0,0) size 3000x3000
+  room id=b at (1000,0) size 3000x3000 floor_offset 300
+}
+```
+
+**Fixed.**
+
+```arch static
+plan "P" {
+  room id=a at (0,0) size 3000x3000
+  room id=b at (3000,0) size 3000x3000 floor_offset 300
+}
 ```
 
 ## E_ROOM_NOT_ENCLOSED
@@ -5135,7 +5186,7 @@ room id=a at (0,0) size 4000x3000 label "{part}"   # compile -f dxf
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** The plan resolved to no drawable elements.
+**Cause.** The plan draws no element, no `site` lot line and no positioning axes. A shown `route`, `notes`, a title and a schedule do not count, though they are drawn. The other fields of a `site` draw nothing. On a multi-storey plan each empty storey is reported, except one whose page draws the lot line or the axes.
 
 **Fix.** Add at least one element (wall, room, …).
 
@@ -5791,9 +5842,9 @@ wall exterior thickness 200 material brick scale 1 { (0,0) (1,0) }   # fixed: a 
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** With the `headroom` overlay (`--overlay headroom`), `compile()` names each affected room, gives the reason and points to the room's span. The hint gives its id and the corresponding `describe --facts headroom` result. Reasons include a curved wall over the room, overlapping linings and a figure outside the model range. A room left unread when the measurement runs out of steps is named only where a lining's box or a lower roof may reach it. When a lower roof covers the room but its lining does not rise above this floor, the overlay draws only the 0.00 m line where the roof meets the floor. Bands under the outer surface give only upper limits. A note points to any eaves outline that blocks a lower roof (`omitted: "roof-outline"`) or a lower roof whose nonrectangular patch prevents carrying it up (`omitted: "roof-not-carried"`). `roof-demolished` means that the only roof of the room's own storey over it is marked `status demolish`; it is reported on the same terms as `no-lining`. For `no-lining`, the overlay skips rooms that read as open to the sky. It names the others if another room on the same storey was measured under a finished roof lining, including one carried up from below. A measured room counts even when it lies entirely within one height band. If no room was measured under a finished lining but the storey has a standing roof plane or a roof carried up to a room from below, the overlay names both the rooms missing a lining and every round room or room with an arc edge that is not open air. It gives the shape as the reason for the latter (`curved-room`). Otherwise a curved room is named only where a lining's box or a lower roof reaches it. A slab that leaves no clear height takes precedence over room curvature (`slab-above-too-thick`). On a roofed storey the overlay names indoor rooms with this reason, and open-air rooms such as a covered terrace where a lining's box or a carried roof reaches them. The hint explains how to correct this level's `height` or the `slab` above, or supply a known `clear` on this level. `describe()` and `lint()` never raise it, and without the overlay nothing does. A line drawn without its label is reported too, by room, height and reason: beside it, and within a short leader of it, no place is clear of the walls, furniture, doors, names and other lines; or the leader would pass what the drawing may hold. Where the labels of a storey take more reads than its share, 1,000,000 over the plan, one warning names the storey and counts them. The line is still drawn, and its dashes tell its height.
+**Cause.** With the `headroom` overlay (`--overlay headroom`), `compile()` names each affected room, gives the reason and points to the room's span. The hint gives its id and the corresponding `describe --facts headroom` result. Reasons include a curved wall over the room, overlapping linings, a figure outside the model range and a room whose `floor_offset` is not 0 (`omitted: "floor-offset"`): the headroom is measured from the storey floor. A room left unread when the measurement runs out of steps is named only where a lining's box or a lower roof may reach it. When a lower roof covers the room but its lining does not rise above this floor, the overlay draws only the 0.00 m line where the roof meets the floor. Bands under the outer surface give only upper limits. A note points to any eaves outline that blocks a lower roof (`omitted: "roof-outline"`) or a lower roof whose nonrectangular patch prevents carrying it up (`omitted: "roof-not-carried"`). `roof-demolished` means that the only roof of the room's own storey over it is marked `status demolish`; it is reported on the same terms as `no-lining`. For `no-lining`, the overlay skips rooms that read as open to the sky. It names the others if another room on the same storey was measured under a finished roof lining, including one carried up from below. A measured room counts even when it lies entirely within one height band. If no room was measured under a finished lining but the storey has a standing roof plane or a roof carried up to a room from below, the overlay names both the rooms missing a lining and every round room or room with an arc edge that is not open air. It gives the shape as the reason for the latter (`curved-room`). Otherwise a curved room is named only where a lining's box or a lower roof reaches it. A slab that leaves no clear height takes precedence over room curvature (`slab-above-too-thick`). On a roofed storey the overlay names indoor rooms with this reason, and open-air rooms such as a covered terrace where a lining's box or a carried roof reaches them. The hint explains how to correct this level's `height` or the `slab` above, or supply a known `clear` on this level. `describe()` and `lint()` never raise it, and without the overlay nothing does. A line drawn without its label is reported too, by room, height and reason: beside it, and within a short leader of it, no place is clear of the walls, furniture, doors, names and other lines; or the leader would pass what the drawing may hold. Where the labels of a storey take more reads than its share, 1,000,000 over the plan, one warning names the storey and counts them. The line is still drawn, and its dashes tell its height.
 
-**Fix.** For `no-lining`, write `ceiling <mm>` on the roof that covers the room, or declare that roof. For `roof-demolished`, write the new roof with `status new` and its `ceiling <mm>`, or leave the room unmeasured. For geometry problems, draw the room straight-edged, keep curved walls and other roofs' linings off it, or read its headroom from the section instead. Under a lower storey's roof, declare the lining that runs on up past this floor: `ceiling <mm>` on that roof and, if it has a `flat <mm>`, `clear <mm>` on its `level` in place of that. For a missing label, move a piece of furniture off the line, move the room's name off it with `label "…" at (x,y)`, or draw the plan at a larger scale; past the reads, draw fewer rooms on the storey. The rest of the plan's lines are drawn either way.
+**Fix.** For `no-lining`, write `ceiling <mm>` on the roof that covers the room, or declare that roof. For `roof-demolished`, write the new roof with `status new` and its `ceiling <mm>`, or leave the room unmeasured. For geometry problems, draw the room straight-edged, keep curved walls and other roofs' linings off it, or read its headroom from the section instead. A room with a `floor_offset` is left out by design, and its heights are read from its own floor. Under a lower storey's roof, declare the lining that runs on up past this floor: `ceiling <mm>` on that roof and, if it has a `flat <mm>`, `clear <mm>` on its `level` in place of that. For a missing label, move a piece of furniture off the line, move the room's name off it with `label "…" at (x,y)`, or draw the plan at a larger scale; past the reads, draw fewer rooms on the storey. The rest of the plan's lines are drawn either way.
 
 ```arch static
 wall id=w exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
@@ -6078,13 +6129,13 @@ plan "K" {
 
 ## W_LABEL_LIMIT
 
-*warning* — Moving the room labels clear of what is drawn took more work than a storey or plan may; the rest stay where they are drawn.
+*warning* — Moving the room labels clear of what is drawn took more work than a storey or plan may; the rest stay where they are drawn, or at their polygon's centroid.
 
 **Expect.** This warning cannot be expected.
 
-**Cause.** Drawing, `compile()` moves each room's name and area off whatever is drawn under it, and counts the work before doing it: each place tried, each box and floor edge read, which grows with how many labels crowd one another and how long they are. Past 147,002,000 reads in a storey, or 742,112,000 over every storey, it stops: every label it had not yet moved stays where it is drawn without the move, possibly over another, and the plan is still drawn. The warning stands at the plan header, naming the storey: once for each storey that met a storey's cap, and once for the plan's cap, at the first storey that met it, saying what the storeys before it took. No shipped example spends 550,000 reads a storey. `describe` draws nothing; `lint` holds its own drawing to the same caps and past one skips its annotation rules there (`annotation-budget` in its coverage).
+**Cause.** Drawing, `compile()` finds where a label stands on each labelled polygon, moves each room's name and area off whatever is drawn under it, and counts the work before doing it: each place tried, each box and floor edge read, which grows with how many labels crowd one another and how long they are. Past 147,002,000 reads in a storey, or 742,112,000 over every storey, it stops: every label it had not yet moved stays where it is drawn without the move, possibly over another, and the plan is still drawn. A polygon's label it had not yet placed stands at the polygon's centroid, which can lie off a bent outline: a surface's label and the area figure of a room with no name stay there, a named room's label is put back on its floor where there is a place for it, and a piece of furniture's label that does not fit there is left out. The warning stands at the plan header, naming the storey: once for each storey that met a storey's cap, and once for the plan's cap, at the first storey that met it, saying what the storeys before it took. No shipped example spends 550,000 reads a storey. `describe` draws nothing; `lint` holds its own drawing to the same caps and past one skips its annotation rules there (`annotation-budget` in its coverage).
 
-**Fix.** Draw fewer rooms on the storey, or split it into storeys; past the plan's cap, draw fewer storeys.
+**Fix.** Draw fewer rooms or labelled polygons on the storey, give the polygons fewer vertices, or move some of them to another storey; past the plan's cap, draw fewer storeys.
 
 ```arch static
 for i in 0..4 { for j in 0..5 { room at (i * 800, j * 800) size 600x600 label "Living room with a long name" } }
@@ -6492,6 +6543,34 @@ room id=liv at (0,0) size 5000x4000 label "Living"
 outdoor paving at (0,4000) size 5000x2000   # fixed: beside the floor
 ```
 
+## W_OVERALL_NOT_DIMENSIONED
+
+*warning* — An overall dimension that `dims auto` would draw is missing.
+
+**Category.** style
+
+**Expect.** Write `expect W_OVERALL_NOT_DIMENSIONED reason "Explain why"` before the flagged standalone wall.
+
+**Cause.** `dims auto overall` and `dims auto all` draw one overall span along x and one along y. Here the building ends at a curved wall and the drawing could not read the outer edge: the arcs of the outline leave a gap, a door or a cased opening removes the point that would end the span, or nothing tells which wall is the building's. It leaves the span out rather than print a wrong figure. The figure in the other direction is not affected. A building whose walls are all arcs is not reported: its radii and diameters are drawn. A hand-written `dim` along the same axis that spans the building ends the warning.
+
+**Fix.** State the missing span with a hand-written `dim` from outer face to outer face. Where no wall is marked, marking the walls of the building `exterior` can let the drawing read the edge.
+
+```arch static
+dims auto overall
+room at (0,0) size 6000x4000
+wall partition thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+wall partition thickness 200 { (6000,1000) arc (6000,3000) radius 1250 cw }   # lint: no wall says which is the building's
+```
+
+**Fixed.**
+
+```arch static
+dims auto overall
+room at (0,0) size 6000x4000
+wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+wall exterior thickness 200 { (6000,1000) arc (6000,3000) radius 1250 cw }   # fixed: 6200 is drawn
+```
+
 ## W_PATH_TOO_NARROW
 
 *warning* — The walk to a room squeezes below a passable width.
@@ -6500,7 +6579,7 @@ outdoor paving at (0,4000) size 5000x2000   # fixed: beside the floor
 
 **Expect.** Write `expect W_PATH_TOO_NARROW reason "Explain why"` before the flagged standalone room.
 
-**Cause.** The widest route from the entrance into a room (or between a key pair of rooms, e.g. bedroom→bath) has an unavoidable pinch narrower than the minimum passable clear width — a too-narrow door/opening, or furniture or a `column` crowding the way (a column counts by the part of it that stands clear of the walls; lead the route round it, since whether it can move is not in the plan). In a room used as `hall`, `circulation` or `entry` the walls count too: the walk is as wide as the widest circle that can move from one doorway of the passage to the next, and the message names the passage and the two faces that hold it: move one of them until the minimum is clear between them, for no door is at fault. Two walls of any other room, and a piece of furniture against a wall, are not measured. Furniture in a reach-in closet (see `W_DOORWAY_BLOCKED`) is not counted in the walk to that closet: nobody walks in, so it is measured as if it were empty. It is counted in the walk to every other room. A door on a stair landing is no wider a way in than the stair's first flight: where the flight is the narrower, the message and the hint name the stair. A door from outside is measured between its jambs and the furniture, stairs and lifts just inside it, and the message names what holds it. The limit case is reported too: when no route reaches the room at all, the message gives the MEASURED width of the best way in that does exist (found by asking which smaller body does get there) rather than a fabricated zero, and calls the walk blocked only when there is no gap at all. When the storey names a main entrance (`describe().access.mainEntrance`), the walk starts there: another door from outside is a way in only for a room the main entrance cannot reach from inside, or when it is a `garage` door, so a patio or balcony door does not hide a route blocked from the front door, and a hint names the doors left out. A room with its own door from outside is judged by that door; when the walk from the main entrance does not reach it at all, the warning says so in its own words ("From the main entrance the walk to … is blocked …; the room is reached only through its own door from outside"), naming that door in the hints only. When no main entrance can be named, the walk starts from every exterior door, and the lint coverage report says so (`no-main-entrance`). A coarse fact from the circulation nav grid (ADR 0008); the number is grid-quantised, and it is the width a body passes through, not the room left over after its own clearance. Two hinged `door`s that close onto one shared jamb are read as one `double` door, and the hint writes them as one.
+**Cause.** The widest route from the entrance into a room (or between a key pair of rooms, e.g. bedroom→bath) has an unavoidable pinch narrower than the minimum passable clear width — a too-narrow door/opening, or furniture or a `column` crowding the way (a column counts by the part of it that stands clear of the walls; lead the route round it, since whether it can move is not in the plan). In a room used as `hall`, `circulation` or `entry` the walls count too: the walk is as wide as the widest circle that can move from one doorway of the passage to the next, and the message names the passage and the two faces that hold it: move one of them until the minimum is clear between them, for no door is at fault. Two walls of any other room, and a piece of furniture against a wall, are not measured. Furniture in a reach-in closet (see `W_DOORWAY_BLOCKED`) is not counted in the walk to that closet: nobody walks in, so it is measured as if it were empty. It is counted in the walk to every other room. A door on a stair landing is no wider a way in than the stair's first flight: where the flight is the narrower, the message and the hint name the stair. A door from outside is measured between its jambs and the furniture, stairs and lifts just inside it, and the message names what holds it. The limit case is reported too: when no route reaches the room at all, the message gives the MEASURED width of the best way in that does exist (found by asking which smaller body does get there) rather than a fabricated zero, and calls the walk blocked only when there is no gap at all. When the storey names a main entrance (`describe().access.mainEntrance`), the walk starts there: another door from outside is a way in only for a room the main entrance cannot reach from inside, or when it is a `garage` door, so a patio or balcony door does not hide a route blocked from the front door, and a hint names the doors left out. A room with its own door from outside is judged by that door; when the walk from the main entrance does not reach it at all, the warning says so in its own words ("From the main entrance the walk to … is blocked …; the room is reached only through its own door from outside"), naming that door in the hints only. When no main entrance can be named, the walk starts from every exterior door, and the lint coverage report says so (`no-main-entrance`). One warning stands for every room that one door, passage, narrow place between walls or columns, or stair holds: it is on the room fewest doors in from the entrance, whatever the order the rooms are written in, and names the others. A coarse fact from the circulation nav grid (ADR 0008); the number is grid-quantised, and it is the width a body passes through, not the room left over after its own clearance. Two hinged `door`s that close onto one shared jamb are read as one `double` door, and the hint writes them as one.
 
 **Fix.** When doors set the limit, the message names the door or opening the walk squeezes through at that width by the rooms it joins (doors in series, or two tied ways in, are all named) and the hints name each by id with a `width` for it; widening every named one was re-measured to clear the minimum before it is quoted (a door loses a leaf-and-stop allowance from its nominal width, from one leaf of a `double` door or one panel of a `sliding` or `glazed_sliding` one, half its width; a leafless `opening` keeps all of it). When no door is named, widening doors alone was not enough or the pinch is furniture or a shaft. Where a way there has doors wide enough already, the hint first says to move the furniture. It names the pieces the walk is narrowest between, or that close a doorway, only where the walk was measured clear with all of them gone; one of them may be enough. The door line then stays only where another way there has a door under the minimum. Or add a second way in so the pinch is avoidable. On a storey reached only by stairs, elevators or escalators all narrower than the minimum, no door can clear the walk: the message names the run where it alone sets the width, and the hint quotes the `size` that widens it. One bottleneck is reported once: a room or route whose pinch is a door already named is not reported again. There is no machine-applicable fix: widening a door rewrites a number you chose.
 

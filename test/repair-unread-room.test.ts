@@ -45,3 +45,40 @@ it("never takes a room it cannot read for an open one", { timeout: 60_000 }, () 
       .join(),
   ).toContain("off at its door");
 });
+
+/** The bath with another room beside it on its storey, written before it or after it. Its doorway is wide and some of
+ *  its floor is shut in by four pieces, so it takes more steps to read than the bath. */
+const beside = (other: "before" | "after"): string => {
+  const big = `
+  wall id=far exterior thickness 100 { (4000,0) (13000,0) (13000,6000) (4000,6000) close }
+  room id=big polygon (4000,0) (12000,0) (13000,1000) (13000,6000) (4000,6000) uses living
+  opening on far at 4500 width 7000
+  furniture widget at (7000,2000) size 2000x200
+  furniture widget at (7000,3800) size 2000x200
+  furniture widget at (7000,2200) size 200x1600
+  furniture widget at (8800,2200) size 200x1600`;
+  return other === "before"
+    ? SHUT.replace("  room id=r0", `${big}\n  room id=r0`)
+    : SHUT.replace(/}\s*$/, `${big}\n}\n`);
+};
+const said = (source: string): string =>
+  repair(source)
+    .unresolved.map((u) => u.reason)
+    .join();
+
+it("still guards a room it reads where another of the storey is too much to read", { timeout: 60_000 }, () => {
+  for (const other of ["before", "after"] as const) {
+    const source = beside(other);
+    given.steps = 60;
+    const r = repair(source);
+    expect(shut(source)).toBe(false);
+    expect(shut(r.source), other).toBe(false);
+    expect(r.unresolved.map((u) => u.reason).join(), other).toContain('seal "r0" off at its door');
+    expect(r.unresolved.map((u) => u.reason).join(), other).not.toContain("too much to read");
+  }
+});
+
+it("asks nothing of a room it could not read as it was written, and throws nothing", { timeout: 60_000 }, () => {
+  given.steps = 0;
+  expect(said(SHUT)).not.toMatch(/too much to read|off at its door/);
+});
