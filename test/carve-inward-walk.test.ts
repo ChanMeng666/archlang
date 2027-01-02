@@ -115,14 +115,13 @@ describe("furniture within R + δ of a doorway's face blocks it: the threshold, 
   };
 
   /** δ: the wall face to the centre of the hall's first cell the partition (x = X, 100 mm,
-   *  rasterised by cell centre within half its thickness, or — a wall thinner than a cell's
-   *  half-diagonal — by any cell its centreline touches) leaves free. The grid starts at the
-   *  plan's least room x, 0. */
+   *  rasterised by every cell its body is inside) leaves free. The whole cells stand in the middle
+   *  of the plan, so what they leave over of its width `2 X` is halved to each side. */
   const delta = (X: number, cell: number): number => {
     const half = 50;
-    let ix = Math.floor(X / cell);
-    while (X - (ix + 0.5) * cell <= half || (ix + 1) * cell >= X) ix--;
-    return X - half - (ix + 0.5) * cell;
+    const start = ((2 * X) % cell) / 2;
+    const ix = Math.floor((X - half - start) / cell) - 1;
+    return X - half - (start + (ix + 0.5) * cell);
   };
 
   // Two cell sizes: a dwelling's 100 mm, and 108 mm (a 2880 m² plan's area budget), where
@@ -150,6 +149,6 @@ describe("furniture within R + δ of a doorway's face blocks it: the threshold, 
 
   it("the two thresholds are the formula's, not tuned numbers", () => {
     expect(R + delta(6000, 100)).toBe(400);
-    expect(R + delta(30000, 108)).toBe(388);
+    expect(R + delta(30000, 108)).toBe(358);
   });
 });

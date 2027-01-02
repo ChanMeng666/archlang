@@ -226,6 +226,8 @@ const LEVEL_COLLECTIONS: Record<string, Check> = {
         mirror: oneOf(true),
         seating: object({ top: array(pt, 3), cabinet: array(pt, 3), edge: array(pt, 2, 2), stools: array(pt, 1) }),
         sections: cabinetSections,
+        outline: ring,
+        back: object({ points: array(pt, 3), depth: positiveUm, side: oneOf("left", "right") }),
       },
     ),
   ),

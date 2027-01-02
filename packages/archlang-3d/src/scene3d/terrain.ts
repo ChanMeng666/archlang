@@ -9,6 +9,7 @@
  */
 import { outdoorReach } from "./steps.js";
 import { um } from "../units.js";
+import { spotOf } from "../mesh/outline.js";
 import { storeysAt } from "./ground.js";
 import type { Assumption, Level, Pt, Terrain, TerrainCorner, Um } from "./types.js";
 import { maxOf, minOf } from "../many.js";
@@ -69,7 +70,7 @@ function outlines(levels: readonly Level[]): Array<{ box: Box; points: number }>
     ...lv.floors.map((f) => of(f.polygon.outer)),
     ...lv.fences.flatMap((f) => f.points.map((p, i) => of([p, f.points[(i + 1) % f.points.length] as Pt]))),
     ...lv.columns.map((c) => of([c.at])),
-    ...lv.furniture.map((f) => of([f.centre])),
+    ...lv.furniture.map((f) => of([spotOf(f)])),
   ]);
 }
 

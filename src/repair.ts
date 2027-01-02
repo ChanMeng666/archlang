@@ -129,6 +129,7 @@ import { rectInRoomBox } from "./analyze/room-kind-checks.js";
 import { frontClearanceRect, isAgainstWall } from "./analyze/fixture-clearance.js";
 import { computeRoomClearances } from "./analyze/occupancy.js";
 import { computeCirculation, type CirculationModel, walkedFromShafts } from "./analyze/circulation.js";
+import type { PassageWork } from "./analyze/passage-sides.js";
 import { type ColumnPart, columnParts, ownAllowance, type TakeSteps, walkSolids } from "./analyze/column-parts.js";
 import { intoColumn, wholeColumns } from "./analyze/column-inside.js";
 import { arrivalAccess, entranceInputs } from "./analyze/entrance.js";
@@ -4381,9 +4382,14 @@ function repairStorey(
       }),
     );
   /** The rooms `W_ROOM_NO_CLEAR_PATH` finds sealed off at their own doors, by id. A walk that was 0 wide already
-   *  says nothing of them. */
-  const sealedWith = (overrideIdx: number, pos: { x: number; y: number }): Set<string> => {
+   *  says nothing of them. And the rooms whose stairs or doorways are too much to read: such a room comes back as
+   *  open, which is not known. The others are read all the same. */
+  const sealedWith = (
+    overrideIdx: number,
+    pos: { x: number; y: number },
+  ): { shut: ReadonlySet<string>; unread: ReadonlySet<string> } => {
     const least = DEFAULT_RULESET.minClearAreaM2;
+    const unread = new Set<string>();
     const read = computeRoomClearances(
       roomEls,
       [...staticFurniture, ...movingWith(overrideIdx, pos)],
@@ -4391,18 +4397,24 @@ function repairStorey(
       openingEls,
       walls,
       DEFAULT_RULESET.tolMm,
-      { verticals: lintCtx.verticals, minAreaM2: least, take: takeStairs, short: () => {} },
+      {
+        verticals: lintCtx.verticals,
+        minAreaM2: least,
+        take: takeStairs,
+        short: (id) => unread.add(id),
+      },
     );
-    return new Set(
-      read
-        .filter((r) => r.hasConnector && r.reachableClearAreaM2 < least && r.totalClearAreaM2 >= least)
-        .map((r) => r.roomId),
+    const shut = read.filter(
+      (r) => !unread.has(r.roomId) && r.hasConnector && r.reachableClearAreaM2 < least && r.totalClearAreaM2 >= least,
     );
+    return { shut: new Set(shut.map((r) => r.roomId)), unread };
   };
   const takeStairs = ownAllowance();
 
   /** Circulation for the current arrangement, with piece `overrideIdx` at `pos`. */
   const closets = reachInRooms(lintCtx);
+  // No move changes the walls and columns along a passage: every arrangement is held to one reading of them.
+  const passages: PassageWork = {};
   type Readings = Pick<CirculationModel, "rooms" | "routes">;
   const circWith = (overrideIdx: number, pos: { x: number; y: number }): Readings | null => {
     const dyn = movingWith(overrideIdx, pos);
@@ -4420,7 +4432,7 @@ function repairStorey(
         withRise(ir),
         ir.elements.filter((e): e is RVoid => e.kind === "void").flatMap(voidPieces),
         arrivals,
-        { deadEnds },
+        { deadEnds, stats: { navCells: 0, passages } },
         openRuns,
       );
     const all = [...staticFurniture, ...dyn];
@@ -4837,20 +4849,41 @@ function repairStorey(
     putBack();
     const sealedBefore = sealedWith(-1, nowhere);
     for (const { p, to } of ends) p.cur = to;
-    const newlySealed = (now: ReadonlySet<string>): string | undefined => [...now].find((id) => !sealedBefore.has(id));
+    type End = (typeof ends)[number];
+    /** Does the piece stand in the room, where it was or where it goes? */
+    const standsIn = ({ p, to }: End, id: string): boolean => {
+      const room = roomRects.get(id);
+      return !!room && [p.orig, to].some((at) => rectsOverlap({ ...rectOfPiece(p), ...at }, room));
+    };
+    /** A room these moves shut, or one they stand in that can no longer be read, which may be shut. Of a room that
+     *  could not be read as it was written nothing is known, and nothing is asked. */
+    const newlySealed = (
+      now: ReturnType<typeof sealedWith>,
+      moved: readonly End[],
+    ): { id: string; unread: boolean } | undefined => {
+      const fresh = (ids: ReadonlySet<string>): string[] =>
+        [...ids].filter((id) => !sealedBefore.shut.has(id) && !sealedBefore.unread.has(id));
+      const shut = fresh(now.shut)[0];
+      if (shut !== undefined) return { id: shut, unread: false };
+      const unread = fresh(now.unread).find((id) => moved.some((e) => standsIn(e, id)));
+      return unread === undefined ? undefined : { id: unread, unread: true };
+    };
     const narrows = guardActive && firstNarrowed(givenCirc, circWith(-1, nowhere), minPathClear) !== null;
-    if (narrows || newlySealed(sealedWith(-1, nowhere)) !== undefined) {
+    if (narrows || newlySealed(sealedWith(-1, nowhere), ends) !== undefined) {
       putBack();
       let now = givenCirc;
-      for (const { p, to, inWall } of [...ends.filter((e) => e.inWall), ...ends.filter((e) => !e.inWall)]) {
+      for (const end of [...ends.filter((e) => e.inWall), ...ends.filter((e) => !e.inWall)]) {
+        const { p, to, inWall } = end;
         const i = pieces.indexOf(p);
         const after = guardActive ? circWith(i, to) : null;
         const narrowed = guardActive ? firstNarrowed(now, after, minPathClear) : null;
-        const shut = newlySealed(sealedWith(i, to));
+        const shut = newlySealed(sealedWith(i, to), [end]);
         const nameOf = (id: string): string => labelOf.get(id) ?? id;
         const lost =
           shut !== undefined
-            ? `seal "${nameOf(shut)}" off at its door`
+            ? shut.unread
+              ? `need "${nameOf(shut.id)}" read again, which is too much to read: it may be shut off at its door`
+              : `seal "${nameOf(shut.id)}" off at its door`
             : narrowed &&
               `narrow the walk to "${nameOf(narrowed.id)}"${narrowed.from < minPathClear ? `, already below ${minPathClear} mm,` : ""} from ${numStr(narrowed.from)} to ${numStr(narrowed.to)} mm`;
         if (lost) {

@@ -38,6 +38,7 @@
 import type { MaterialSlot } from "../materials.js";
 import type { Assumption, CabinetSection, Furniture, Pt, Um } from "../scene3d/types.js";
 import { C16, S16 } from "./c16.js";
+import { bentCounter, bentPartCount } from "./bent-counter.js";
 import { islandShells, STOOL_MM } from "./island.js";
 import { degenerateHoles, prism, rect } from "./extrude.js";
 import {
@@ -668,6 +669,7 @@ export function t0PartCount(f: Furniture): number | null {
     const cs = quarter(-f.yawDeg);
     return cs && sectionsOf(f, cs, f.sections.height, f.sections.items).parts.length;
   }
+  if (f.back) return bentPartCount(f.back, T0_HEIGHT_MM.counter!);
   if (f.seating) return 2 + f.seating.stools.length * t0LocalParts("stool", STOOL_MM, STOOL_MM)!.length;
   return partsOf(f, quarter(-f.yawDeg))?.length ?? null;
 }
@@ -688,13 +690,14 @@ export function t0Reach(f: Furniture): [low: Um, high: Um] | null {
   return [parts.length ? um(minOf(parts.map((p) => p.y0))) : um(T0_MOUNT_MM[family] ?? 0), um(top)];
 }
 
-/** `f` as one plain box, over its footprint from its own underside to its own top, in place of its parts. */
+/** `f` as one plain box, or a block of its own outline, over its footprint from its own underside to its own top, in place of its parts. */
 function t0Box(f: Furniture, floor: number): FittedPiece | null {
   const reach = t0Reach(f);
   if (!reach) return null;
   const [x, y] = f.centre;
   const { w, d } = f.size;
-  const box = prism(rect(x - w / 2, y - d / 2, x + w / 2, y + d / 2), floor + reach[0], floor + reach[1]);
+  const plan = f.outline ? { outer: f.outline } : rect(x - w / 2, y - d / 2, x + w / 2, y + d / 2);
+  const box = prism(plan, floor + reach[0], floor + reach[1]);
   return { shells: [box], holesDropped: 0, boxed: true };
 }
 
@@ -726,6 +729,11 @@ export function t0Shells(
   if (f.seating) {
     const stool = t0LocalParts("stool", STOOL_MM, STOOL_MM)!.map((p) => partShell(p));
     return { shells: islandShells(f.seating, floor, T0_HEIGHT_MM.island!, stool), holesDropped: 0 };
+  }
+  if (f.back) {
+    const { shells, rows } = bentCounter(f.back, floor, T0_HEIGHT_MM.counter!);
+    const doors = rows.flatMap(({ parts, centre, turn }) => placed(parts, { centre }, turn, floor).shells);
+    return { shells: [...shells, ...doors], holesDropped: 0 };
   }
   const cs = quarter(-f.yawDeg);
   const parts = partsOf(f, cs);
@@ -815,7 +823,7 @@ export function fittedFurniture(
   const fronts: Array<{ strip: Shell; left: Pt; right: Pt; levels: [number, number, number] }> = [];
   const placed = furniture.map((f) => {
     const parts = t0Shells(f, floor);
-    if (!parts || !worktops.has(f.asset)) return parts;
+    if (!parts || f.back || !worktops.has(f.asset)) return parts;
     const [slab, strip] = parts.shells.filter((s) => s?.slot === "stone");
     if (!slab || !strip) return parts; // no bevel on a miniature
     // cabinet's rectangular bottom rings start at back left, then back right,

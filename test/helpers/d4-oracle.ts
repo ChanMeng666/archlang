@@ -621,16 +621,15 @@ export function sceneOf(src: string, world: World = EXAMPLES_WORLD): Scene {
 }
 
 /**
- * Is the nav-grid lattice mapped onto itself by every D4 element? The grid is anchored at
- * the rooms' min corner with cells of `cell` mm, and it spills past the max corner when the
- * extent is not a whole number of cells — so a turn or a flip moves that spill to the other
- * side, and the cell centres no longer coincide.
+ * Do whole nav-grid cells fill the rooms' extent? Since RM9.923 the cells stand in the middle of it, so a turn
+ * or a flip maps them onto themselves either way, which `test/walk-frames.test.ts` holds off the grid. These
+ * laws still read the raster facts only where the cells fill the extent, and its pins were taken so.
  */
 export function latticeAligned(ir: ResolvedPlan | null): boolean {
   if (!ir) return true;
   const ex = navExtent(ir.elements.filter((e): e is RRoom => e.kind === "room"));
   if (!ex) return true;
-  return (ex.maxX - ex.minX) % ex.cell === 0 && (ex.maxY - ex.minY) % ex.cell === 0;
+  return ex.w % ex.cell === 0 && ex.h % ex.cell === 0;
 }
 
 // ---------------------------------------------------------------------------

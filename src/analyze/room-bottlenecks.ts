@@ -13,6 +13,7 @@ import type { NavStats } from "./nav-grid.js";
 import {
   DEFAULT_BODY_RADIUS_MM,
   landedOn,
+  passageStorey,
   shaftsInFrame,
   widestBottleneck,
   toExtentFrame,
@@ -60,6 +61,8 @@ export function roomBottlenecks(
     own: ReadonlyMap<string, ReadonlySet<string>>;
     wider: ReadonlyMap<string, number>;
     result: Map<string, number>;
+    /** Set where the passages could not be read again with those doors, so nothing was measured. */
+    unread?: true;
   },
   /** Counts the cells of the grid this builds ({@link NavStats}). Out only; append-only. */
   stats?: NavStats,
@@ -70,12 +73,15 @@ export function roomBottlenecks(
   /** Filled with where the widest way into each room is narrowest, read for a body of no width, so a room
    *  nothing fits into has one too. For a hint that says what stands there. Out only; append-only. */
   narrowest?: Map<string, Point>,
+  /** The ways in of {@link PassageStorey.ways}, where `access` keeps fewer. Append-only. */
+  ways?: AccessGraph,
 ): Map<string, number> {
   const out = new Map<string, number>();
   const landed = access.hasEntrance ? [] : landedOn(arrivals, rooms);
   if (rooms.length === 0 || (!access.hasEntrance && landed.length === 0)) return out;
   const solids = furniture;
   const origin = extentOrigin(rooms);
+  const written = walls;
   ({ rooms, walls, doors, openings, furniture, verticals, voids } = toExtentFrame(origin, {
     rooms,
     walls,
@@ -102,8 +108,14 @@ export function roomBottlenecks(
     stats,
     deadEnds,
     solids,
+    passageStorey(origin, written, openRuns, ways),
   );
+  // Read for what a wider door would clear, a walk whose passages were too many to read proves nothing.
   if (nav.kind !== "ok") return out;
+  if (avoiding && nav.g.sidesUnread) {
+    avoiding.unread = true;
+    return out;
+  }
   const doorReachable = access.hasEntrance
     ? new Set(access.rooms.filter((n) => n.reachable).map((n) => n.id))
     : new Set(

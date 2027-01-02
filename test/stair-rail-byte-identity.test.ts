@@ -64,7 +64,8 @@ const BASELINE: [digest: string, row: string][] = WHOLE.digestFirst([
   "test/fixtures/zones-levels.arch",
   ["component rail after a stair", "770267995cacebf1ced9c8cfdca7f932910b2ec388074556d0ad3a7d910f250c"],
   ["binding rail after a stair", "aa0bea6e87639d8e0f684deaca9892fd5b8d60b18da42f29a2360f8766d3350a"],
-  ["turning stair, brace after width", "d571af65628f4a88c7c3f998556142b1bf50194698f080c0abbb1826707bda57"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was d571af65).
+  ["turning stair, brace after width", "12a9e68a6849d7b7695db0d71e1ecd97a7bcbb5a28b575a1ec2ed6c7661639eb"],
   ["void rail over a stair", "4120f5d427ba0df79bf1110ab0477e126e0181f4d740ad11b3b6206ac1551558"],
 ]);
 

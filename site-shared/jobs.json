@@ -87,8 +87,8 @@
         "alt": "One text file, two-bed.arch, listing the rooms, walls, doors and windows of a flat. Next, the same flat's drawing as four files: PDF, DXF, SVG and PNG."
       },
       "examples": [],
-      "community": ["hausverwaltung"],
-      "communityUse": "Property management software that attaches a flat's exported files. Its own picture, among the projects by other people, uses made-up data.",
+      "community": ["hausverwaltung", "archlang-ifc"],
+      "communityUse": "Property management software that attaches exported files (its picture uses made-up data); IFC export of a plan.",
       "steps": [
         {
           "text": "Open the two-bedroom flat and press “Open in the editor”. The editor runs in your browser.",

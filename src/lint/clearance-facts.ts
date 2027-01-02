@@ -21,7 +21,6 @@ import { leafClearOpening } from "../door-sizes.js";
 import { outlinesUnread, takeOutline, partsAlong } from "./outline-steps.js";
 import { estimatedClear } from "../analyze/access-graph.js";
 import { clearOf } from "../analyze/clear-width.js";
-import { openPart } from "../analyze/door-pair-spans.js";
 import { rectOf } from "../analyze/size-rect.js";
 import { fixtureSits, type FixtureSits } from "../fixture-sits.js";
 import { frontClearanceMm, isTallUnit } from "../fixtures-catalog-facts.js";
@@ -31,6 +30,7 @@ import {
   DOORWAY_WIDTH_MM,
   doorLandingRect,
   openingBlock,
+  openSpan,
   pastBow,
   spanAxis,
   withBow,
@@ -384,7 +384,7 @@ function doorwayFacts(ctx: LintContext): DoorwayFact[] {
   const one = (c: RDoor | ROpening): DoorwayFact => {
     let cw = clear.get(c.id);
     if (cw !== undefined && c.host && !c.host.arc && (c.kind === "opening" || c.doorKind !== "garage"))
-      cw = Math.min(cw, approachColumns(ctx).gap(openPart(c)) ?? cw);
+      cw = Math.min(cw, approachColumns(ctx).gap({ ...c, ...openSpan(c) }) ?? cw);
     const base = {
       id: c.id,
       kind: c.kind,

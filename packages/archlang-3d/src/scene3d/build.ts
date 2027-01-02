@@ -60,6 +60,7 @@ import { FLOOR_OVERLAP_MIN_UM2, floorLifts, floorOverlaps, overlapArea, overlapW
 import type {
   Assumption,
   Axis,
+  BackLine,
   Box,
   CarriedRoof,
   Fence,
@@ -199,6 +200,12 @@ export interface BuildOptions {
    * Omitted: not known, and an island has no stools. `adaptPlan` fills it from `describe()`.
    */
   seated?: ReadonlyArray<ReadonlyMap<string, SeatedSide>>;
+  /**
+   * Per storey (in `storeys` order), the back line of each worktop that turns a corner, by the piece's id (card
+   * RM9.1130). Omitted: not known, and such a worktop is a plain block of its outline. `adaptPlan` fills it from
+   * `describe()`.
+   */
+  bent?: ReadonlyArray<ReadonlyMap<string, BackLine>>;
   /** Per storey, the core's room verdicts when an outline stands between a roof and a room. */
   headroom?: readonly (HeadroomVerdicts | undefined)[];
 }
@@ -274,13 +281,16 @@ function furnitureOf(
   mirrored: ReadonlySet<string> | null,
   ledger: Assumption[],
   seating: SeatedSide | undefined,
+  line: BackLine | undefined,
 ): Furniture {
   const rotate = f.rotate ?? 0;
-  let asset = seating ? "t0:island" : f.poly ? "greybox" : assetFor(f.category);
+  // Under 1 mm deep no part of a cabinet is left (`bentCounter`), and a piece is never left out: its outline stands.
+  const back = line && line.depth >= um(1) ? line : undefined;
+  let asset = seating ? "t0:island" : f.poly && !back ? "greybox" : assetFor(f.category);
   const unread = seating
     ? false
     : f.poly
-      ? "furniture-polygon-as-bounding-block"
+      ? !back && "furniture-polygon-as-outline-block"
       : seatingUnread(asset) && "furniture-seats-not-read";
   if (unread) {
     asset = "greybox";
@@ -320,6 +330,8 @@ function furnitureOf(
     yawDeg: rotate === 0 ? 0 : -rotate,
     asset,
     ...(handed && mirrored?.has(f.id) ? { mirror: true as const } : {}),
+    ...(f.poly && !seating ? { outline: f.poly.map(umPoint) } : {}),
+    ...(back ? { back } : {}),
     ...(seating ? { seating: { top: (f.poly ?? rectRing(f.at, f.size)).map(umPoint), ...seating } } : {}),
     ...(f.sections
       ? {
@@ -845,6 +857,7 @@ function levelOf(
   dormered: Dormered | undefined,
   steps: ReadonlyMap<string, StepsFact> | undefined,
   seated: ReadonlyMap<string, SeatedSide> | undefined,
+  bent: ReadonlyMap<string, BackLine> | undefined,
   hasAbove: boolean,
   roofed: boolean,
   outlines: Beside["outlineOf"][],
@@ -1059,7 +1072,7 @@ function levelOf(
     walls,
     ...(demolished.length > 0 ? { demolished } : {}),
     openings,
-    furniture: of("furniture").map((f) => furnitureOf(f, mirrored, ledger, seated?.get(f.id))),
+    furniture: of("furniture").map((f) => furnitureOf(f, mirrored, ledger, seated?.get(f.id), bent?.get(f.id))),
     stairs: of("stair").map((st) => stairOf(st, ledger)),
     // A core `void … polygon` (an L) carries the rectangles its hole is made of (`parts`): each is
     // one box, ids `<id>#<k>` (unique per collection), `source` still naming the void.
@@ -1172,6 +1185,7 @@ export function assembleScene(
       allowance?.surfaces,
       opts.steps?.[i],
       opts.seated?.[i],
+      opts.bent?.[i],
       i + 1 < storeys.length,
       standing.some((roofs) => roofs.length > 0),
       outlines,

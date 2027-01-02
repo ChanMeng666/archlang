@@ -13,7 +13,7 @@ import { rectOf } from "./analyze/size-rect.js";
 import { chargeSteps } from "./expr.js";
 import { solidFurniture } from "./fixture-layers.js";
 import { doorLeaves, doorSwing, segmentLength, type DoorSwing, type WallSegment } from "./geometry.js";
-import { doorLandingRect } from "./geometry/door-rects.js";
+import { doorLandingRect, wholeLandingRect } from "./geometry/door-rects.js";
 import { rectsOverlap, type BBox } from "./geometry/rect.js";
 import { sectorIntersectsRect, swingMeetsPolygon } from "./geometry/swing-overlap.js";
 import { swingsCollide } from "./geometry/swing-pair.js";
@@ -151,7 +151,7 @@ export function floorSpans(
   chargeSteps(2 * on.leaves.length + on.doors.length + on.pieces.length);
   const boxes = (list: BBox[]) => list.map((box): Piece => ({ box }));
   const sweeps = boxes(on.leaves.map(sweptBox));
-  const swept = [...sweeps, ...boxes(on.doors.flatMap((d) => doorLandingRect(d, landing) ?? []))];
+  const swept = [...sweeps, ...boxes(on.doors.flatMap((d) => wholeLandingRect(d, landing) ?? []))];
   const parked = boxes(on.leaves.map(parkedBox));
   const stand = run.thickness / 2 + landing;
   // A leaf turns about the wall's line, and a piece it only grazes is in its way. Less than 1 mm is no overlap here.

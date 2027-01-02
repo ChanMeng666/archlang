@@ -44,7 +44,9 @@ import {
   narrowsExit,
   onCentreSide,
   openingBlock,
+  openSpan,
   spanAxis,
+  wayOutWidth,
   withBow,
 } from "../../geometry/door-rects.js";
 import type { RDoor, ResolvedPlan, RFurniture } from "../../ir.js";
@@ -2109,9 +2111,11 @@ function exitStripOf(ctx: LintContext, d: RDoor, roomId: string, push: number, p
   const line = horiz ? d.at.y : d.at.x;
   const face = line + axisSign * half;
   const lo = Math.min(face, face + axisSign * depth);
+  // Before the fixed glass of a sliding door nobody leaves: the strip stands before the part that opens (RM9.1103).
+  const { at, width } = openSpan(d);
   const strip = horiz
-    ? { x: d.at.x - d.width / 2, y: lo, w: d.width, h: depth }
-    : { x: lo, y: d.at.y - d.width / 2, w: depth, h: d.width };
+    ? { x: at.x - width / 2, y: lo, w: width, h: depth }
+    : { x: lo, y: at.y - width / 2, w: depth, h: width };
   const centre = onCentreSide(d, axis, { x: strip.x + strip.w / 2, y: strip.y + strip.h / 2 });
   const bow = centre ? bowOf(d) : 0;
   const end = axisSign > 0 ? lo + depth : lo - bow;
@@ -2146,13 +2150,14 @@ function exitBlocker(
   const block = openingBlock(d, depth, inside);
   if (!block) return null;
   const columns = approachColumns(ctx);
-  const columnGap = columns.gap(d, inside);
+  const open = openSpan(d);
+  const columnGap = columns.gap({ ...d, ...open }, inside);
   if (columns.unread()) columns.file();
   const unread = missed || columns.unread();
-  const stretch = Math.min(block.stretch, columnGap ?? d.width);
-  // The door's width, up to a doorway's: a wide garden door keeps a way out while a
+  const stretch = Math.min(block.stretch, columnGap ?? open.width);
+  // The width that opens, up to a doorway's: a wide garden door keeps a way out while a
   // doorway's width of it is clear, as a wide cased opening does (`openingBlock`).
-  const need = Math.min(d.width, DOORWAY_WIDTH_MM);
+  const need = wayOutWidth(d);
   if (stretch >= need) return unread ? undefined : null;
   // The sibling's landing, on the inside: a piece in it is `W_DOORWAY_BLOCKED`'s.
   const landing = doorLandingRect(d, ctx.rules.doorwayLandingMm);
@@ -2271,6 +2276,81 @@ function exitNewlyBlocked(ctx: LintContext, d: RDoor, alt: RDoor): boolean {
   return before === null;
 }
 
+/** What {@link slideUnwritten} reads of a storey once: the doors of each statement, the room each exit
+ *  {@link exitApproachStrips} reads opens into, the answer for each statement, and the steps all of it may take. */
+interface SlideReads {
+  drawn: Map<string, RDoor[]>;
+  exits: Map<string, string>;
+  clears: Map<string, boolean>;
+  allowance: StoreyAllowance;
+}
+const SLIDES = new WeakMap<LintContext, SlideReads | null>();
+
+function slideReads(ctx: LintContext): SlideReads | null {
+  let reads = SLIDES.get(ctx);
+  if (reads !== undefined) return reads;
+  const allowance = pairAllowance(ctx.building.planSteps);
+  const access = ctx.access();
+  const sides = access.entrances.length * (ctx.rooms.length + ctx.ir.elements.length);
+  reads = null;
+  if (allowance.take(pairReads(ctx.doors.length + ctx.openings.length + access.edges.length + sides))) {
+    const drawn = new Map<string, RDoor[]>();
+    for (const d of ctx.doors) {
+      const key = doorStatement(d);
+      if (key === undefined) continue;
+      const same = drawn.get(key);
+      if (same) same.push(d);
+      else drawn.set(key, [d]);
+    }
+    const exits = new Map<string, string>();
+    for (const w of entranceWays(access, entranceInputs(ctx.ir, ctx.roomRects)))
+      if (w.kind === "door" && !w.balcony) for (const id of edgeIds(w)) exits.set(id, w.room);
+    reads = { drawn, exits, clears: new Map(), allowance };
+  }
+  SLIDES.set(ctx, reads);
+  return reads;
+}
+
+/** Does `slide right` leave every door that `d`'s statement draws clear of `W_DOORWAY_BLOCKED` and
+ *  {@link exitApproachBlocked}? Not offered where the statement draws on another storey too. Each statement is read once,
+ *  and its doors, each against the furniture, are counted first: short of steps, nothing is offered (`hint-budget`). */
+function slideRightClears(ctx: LintContext, d: RDoor): boolean {
+  const key = doorStatement(d);
+  if (key === undefined || ctx.building.sharedDoors?.has(key)) return false;
+  const reads = slideReads(ctx);
+  const known = reads?.clears.get(key);
+  if (known !== undefined) return known;
+  const doors = reads?.drawn.get(key) ?? [];
+  if (!reads?.allowance.take(pairReads(doors.length * (1 + 4 * ctx.furniture.length)))) {
+    ctx.skip("hint-budget");
+    return false;
+  }
+  const pieces = solidFurniture(ctx.furniture);
+  const push = ctx.rules.exitApproachMm;
+  const clear = doors.every((door) => {
+    const alt: RDoor = { ...door, slide: "right" };
+    if (blockedApproach(alt, ctx) !== null || approachUnsure(alt, ctx)) return false;
+    const room = reads.exits.get(door.id);
+    if (push === null || room === undefined) return true;
+    const strip = exitStripOf(ctx, alt, room, push, ctx.rules.exitApproachPullMm ?? push);
+    return !strip || exitBlocker(ctx, strip, pieces) === null;
+  });
+  reads.clears.set(key, clear);
+  return clear;
+}
+
+/**
+ * The line for a blocked `sliding` or `glazed_sliding` door that writes no `slide`: which half opens is then the drawn
+ * default, `slide left`, not the author's word. It offers `slide right` only where that ends the finding
+ * ({@link slideRightClears}).
+ */
+export function slideUnwritten(ctx: LintContext, d: RDoor): string[] {
+  const at = d._slideSpan;
+  if (!isBypass(d.doorKind) || !at || at.end > at.start) return [];
+  const drawn = "The door writes no `slide`, so the half that opens is the one drawn by default";
+  return [slideRightClears(ctx, d) ? `${drawn}. If it is the other half, write \`slide right\`.` : `${drawn}.`];
+}
+
 /**
  * Furniture standing in the clear floor inside an exterior exit (plan-soundness PS2.69).
  *
@@ -2285,6 +2365,7 @@ function exitNewlyBlocked(ctx: LintContext, d: RDoor, alt: RDoor): boolean {
  * piece covers ({@link openingBlock}) must be the door's whole width, so a 1200 mm exit wants
  * 1200 mm, up to a doorway's width ({@link DOORWAY_WIDTH_MM}): a 2000 mm garden door keeps a
  * way out while 1200 mm of it is clear, as a wide cased opening does for `W_DOORWAY_BLOCKED`.
+ * Of a `sliding` or `glazed_sliding` door all of this is read on the part that opens ({@link openSpan}).
  *
  * Depth: 914 mm by default, the 36 in landing the International Residential Code R311.3 asks on
  * each side of an exterior door, over the door's width (recorded SECOND-HAND, a state's copy of
@@ -2323,6 +2404,8 @@ export const exitApproachBlocked: LintRule = {
       if (block === null && exitUnsure(ctx, strip, pieces)) ctx.skip("curved-approach");
       if (!block) continue;
       const { need, piece: blocker, gap, companionGap } = block;
+      const opens = openSpan(d).width;
+      const part = opens < d.width;
       const gn = pieceName(blocker);
       const ref = blocker._idAuthored === true ? `"${blocker.id}"` : `"${gn}"`;
       const name = openingName(ctx, d);
@@ -2335,10 +2418,11 @@ export const exitApproachBlocked: LintRule = {
           severity: "warning",
           code: "W_EXIT_APPROACH_BLOCKED",
           ...ctx.at(d),
-          message: `"${gn}" stands ${mm(gap)} mm inside ${name} and${block.column ? ", with the column at the threshold," : ""} leaves ${block.unread ? "at most " : ""}${mm(block.stretch)} mm of its ${mm(d.width)} mm width clear: a way out needs ${mm(depth)} mm of clear floor in front of it, ${d.width > need ? `${mm(need)} mm wide` : "the door's full width"}.`,
+          message: `"${gn}" stands ${mm(gap)} mm inside ${name} and${block.column ? ", with the column at the threshold," : ""} leaves ${block.unread ? "at most " : ""}${mm(block.stretch)} mm ${part ? `clear of the ${mm(opens)} mm that opens` : `of its ${mm(d.width)} mm width clear`}: a way out needs ${mm(depth)} mm of clear floor in front of it, ${opens > need ? `${mm(need)} mm wide` : part ? "as wide as the part that opens" : "the door's full width"}.`,
           hints: [
-            `Move ${mover} ${mm(short)} mm further from the wall, so it stands ${mm(depth)} mm clear of the doorway, or slide it along the wall clear of the door's span.`,
+            `Move ${mover} ${mm(short)} mm further from the wall, so it stands ${mm(depth)} mm clear of the doorway, or slide it along the wall clear of ${part ? "the part of the door that opens" : "the door's span"}.`,
             ...(block.column ? ["Check the remaining span between columns at the threshold too."] : []),
+            ...slideUnwritten(ctx, d),
             `Or move ${doorRef} along its wall (\`on <wall> at <pos>\`) so the floor in front of it is clear.`,
             `The ${mm(depth)} mm is the clear landing inside an exterior door: the International Residential Code R311.3's 36 in (914 mm) by default; under \`accessibility-advisory\`, the 2010 ADA Standards' Table 404.2.4.1 front approach, 1220 mm on the push side and 1525 mm on the pull side.`,
           ],

@@ -37,11 +37,12 @@ export interface DiagnosticOwner {
   floor?: FloorShape;
 }
 
-/** A door or cased opening a walk is held at, or the wall whose passage holds it. */
+/** A door or cased opening a walk is held at, the wall whose passage holds it, or a side of a narrow passage. */
 export interface PinchPlace {
   /** The plan's id of that element. */
   id: string;
-  /** What is wrong there: too narrow, shut by what stands across it, or which passage of a demolished wall. */
+  /** What is wrong there: too narrow, shut by what stands across it, or which passage of a demolished wall,
+   *  or which passage and the side across from it. */
   how: string;
 }
 

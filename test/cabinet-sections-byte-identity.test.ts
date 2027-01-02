@@ -62,7 +62,8 @@ const PLAN_JSON: [digest: string, row: string][] = [
   // RM9.995, RM9.1024: Plan JSON names what the plan did not write in `defaults`, and `dropped` lists no unwritten id (was 4b3e50bb).
   ["ff8b0a4af9cbf184c6b8d6b55863e0f22caeff4badba0026a166d850eb583454", "examples/showcase/cafe-bakery.arch"],
   // RM9.995, RM9.1024: Plan JSON names what the plan did not write in `defaults`, and `dropped` lists no unwritten id (was 82ebdffa).
-  ["337ca63df9385e597ac17a74dab35fb5c51591fbeba2a5c09a7176f467cad520", "examples/showcase/garden-cottage.arch"],
+  // RM9.1103: this example's sliding door writes `slide right` (was 337ca63d).
+  ["0850aded2182757669897dcda365f93b680c4a45b489e6f89a59c67aa715a779", "examples/showcase/garden-cottage.arch"],
   // RM9.995, RM9.1024: Plan JSON names what the plan did not write in `defaults`, and `dropped` lists no unwritten id (was f74abf75).
   ["40785d6d5dd111582a186c855e01f21568ef7c7c0a135985753133f99c790d75", "examples/showcase/renovation.arch"],
   // RM9.995, RM9.1024: Plan JSON names what the plan did not write in `defaults`, and `dropped` lists no unwritten id (was 381b0ad1).

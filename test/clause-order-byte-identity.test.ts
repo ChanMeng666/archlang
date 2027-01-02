@@ -202,7 +202,8 @@ const BASELINE: [string, string, string][] = [
     WHOLE.of("examples/hexagon-pavilion.arch"),
     // AF9: the parse holds the `posSpan` and `wallSpan` an opening's lead now records (no semantics); without them it is the parse pinned here (was 5358bb59)
     // RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 2e6ebd8c). CV13 (was 49686f4f): example source edited (chairs added)
-    "96f07ac138d1cbd971aa0df458910772789ba18e742d9e653af98486f89bc6cb", // RM9.949 (was 485fd1bc)
+    // RM9.1103: this example's sliding door writes `slide right` (was 96f07ac1).
+    "163dde67c8e59768c0afc2e9a981dbb11369e0845f17203ed147aca360bf8939", // RM9.949 (was 485fd1bc)
     "examples/hexagon-pavilion.arch",
   ],
   [
@@ -410,7 +411,8 @@ const BASELINE: [string, string, string][] = [
   [
     WHOLE.of("examples/showcase/garden-cottage.arch"),
     // SR7.1a: `dims auto rooms`, with the overall dims and the garden jamb chain kept by hand; terrace set, lounger and motorcycle moved (was 113a72ed); SR7.73: lounger drawn along its length (was 7eff2940); CV11 examples step 2 (hob landings): the fridge-side counter 400 mm (was 600), the stove 200 mm along, a 400 mm counter before an 800 mm sink (was 1000) (was f206bd62); review of #1279 (MINOR-1): a blank line and a comment before the landing counter(s) written last, so the AST spans after them shift (the parse digest only; SVG, describe and lint byte-identical) (was 60b53863)
-    "e17a1b44ac7e291f7fc0cefd8c71177ea22e98c869e43627758a63ceed021ea7",
+    // RM9.1103: this example's sliding door writes `slide right` (was e17a1b44).
+    "94958b6190a2a7aac6bf425e3b4128461f673d67796f18c1a7c774eacab59a10",
     "examples/showcase/garden-cottage.arch",
   ],
   [

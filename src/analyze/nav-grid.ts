@@ -19,6 +19,7 @@
  */
 
 import { bodiesOf } from "../drawn-runs.js";
+import { cross2, sub2 } from "../geometry/intersect.js";
 import { chargeSteps, MAX_EVAL_STEPS } from "../expr.js";
 import { roundAway } from "../num-format.js";
 import type { RRoom, RDoor, ROpening, RFurniture, RVoid, RWall } from "../ir.js";
@@ -38,6 +39,7 @@ import {
 import { roomBox, EXTERIOR_NODE, type AccessEdge, type AccessGraph, type BBox, type RoomBox } from "../analyze.js";
 import { clearOf } from "./clear-width.js";
 import { rectOf } from "./size-rect.js";
+import { inwardFrom, ontoFace, plainBox } from "./door-step.js";
 import { doorColumnWidths, WALK_COLUMN } from "./door-column-width.js";
 import {
   behindShape,
@@ -56,6 +58,17 @@ import {
   leftAt,
   whatStands,
 } from "./entrance-left.js";
+import {
+  type Jamb,
+  type RunGap,
+  MAX_PASSAGE_MM,
+  type PassagePinch,
+  type PassageSide,
+  type PassageWork,
+  passagePay,
+  passagePinches,
+} from "./passage-sides.js";
+import { isCirculation } from "./room-uses.js";
 import { roomUses } from "./room-uses.js";
 import { isBypass } from "../opening-junctions.js";
 import {
@@ -185,6 +198,11 @@ export interface TightEntrance {
   more: boolean;
 }
 
+/** A line across a passage as the grid holds it: of which room, by its index. A doorway's own cells can lie in another. */
+export interface HeldPinch extends PassagePinch {
+  passage: number;
+}
+
 /** Where the widest walks from outside start: a cell and the width the walk has there. Every cell the walk is
  *  measured from, and one in each further gap of a doorway that something divides. */
 export interface WidthStarts {
@@ -196,6 +214,8 @@ export interface WidthStarts {
   /** By cell, the gap of such a doorway that a walk over it goes through, and the entrance: the narrowest there. Its
    *  width is in the grid's `clearMm`. */
   over: Map<number, { id: string; gap: Gap }>;
+  /** By cell, the line between two sides of a passage ({@link NavGrid.pinches}) already crossed on the way in to it. */
+  lines: Map<number, HeldPinch>;
 }
 
 /** A nav grid built once and shared ({@link computeCirculation}'s `navCache`). */
@@ -216,9 +236,12 @@ export interface NavCache {
  * `navCells` (lint's per-run `LintWork`, `src/lint/work.ts`). A probe may refuse a grid
  * before allocation. Cache hits neither reserve nor increment the count.
  */
-export interface NavStats extends DoorwayWork {
+export interface NavStats extends DoorwayWork, PassageWork {
   navCells: number;
   reserveNavCells?: (cells: number) => void;
+  /** What the sides of the passages are read on, where several runs walk one set of walls and doorways: read once for
+   *  all of them, and refused for all or for none. Else each run's own. */
+  passages?: PassageWork;
   /** Optional smaller allowance for the entrance scan on each grid. */
   entranceSteps?: number;
 }
@@ -261,6 +284,13 @@ export interface NavGrid {
   /** 1 for a room, by its index, that is walked into and never through: no search from the entrance steps from
    *  its floor onto a cell outside it ({@link leavesDeadEnd}). Absent where every room may be crossed. */
   deadEnd?: Uint8Array;
+  /** On a cell of a passage that a line between two of its sides runs over, the shortest such line
+   *  ({@link passagePinches}): no walk is wider there. */
+  pinches?: Map<number, HeldPinch>;
+  /** What each cell read that those lines narrowed, before they did. */
+  unheld?: Map<number, number>;
+  /** The sides of the storey's passages were too many to read: `pinches` is not there, and a walk may be narrower. */
+  sidesUnread?: true;
 }
 
 /** `g` with the rooms of `ids` walked into and never through; `g` itself with none. */
@@ -298,8 +328,7 @@ function axisCells(v: number, cell: number, n: number): [number, number] {
  * doorway's width on a cell nowhere near the doorway (hillside-villa's landing: `d_en2_corr`'s
  * 640 on the passage under the flight). The walk still crosses the wall band, eroded or not:
  * a halo reaching through a wall from furniture in the next room does not stand in the
- * doorway. An exterior entrance uses the same mask. Its first floor must also be clear in
- * a polygon room, where a later ring could otherwise put the start behind a cabinet.
+ * doorway. An exterior entrance uses the same mask.
  *
  * The walk starts from EVERY cell whose closed square holds `at` ({@link axisCells}): one
  * cell for a point strictly inside a cell, and then the set is the single cell the walk
@@ -309,21 +338,18 @@ function axisCells(v: number, cell: number, n: number): [number, number] {
  * origin a cell (or, across a wall band or eroded cells, several) away. The set is the same however the plan
  * is turned or flipped (backlog E.6/E.7/E.10).
  *
- * A POLYGON room's doorway need not sit on a bounding-box side, so the "step inward
- * perpendicular to that side" walk has no direction to take. Take the room's nearest free
- * cells to the doorway instead — scanned by increasing Chebyshev ring about the cells that
- * hold `at`, keeping EVERY cell at the nearest distance in the first ring that has one (a
- * row-major first would be a page-order pick among equidistant cells).
+ * A POLYGON room is walked into the same way from a side of it square to the page
+ * ({@link inwardFrom}), so an L answers as the rectangle does. Only a slanted or curved side
+ * gives the walk no direction to take. There it takes the room's nearest floor to the doorway,
+ * scanned by increasing Chebyshev ring about the cells that hold `at`: EVERY cell at the nearest
+ * distance in the first ring that has one (a row-major first would be a page-order pick among
+ * equidistant cells), and of those only the free ones, so floor behind a piece is never a start.
  *
  * `bandMm` is how far the search may look BEYOND the adjacency tolerance: a connector
  * sits on its host wall's CENTRELINE, so a room's floor begins half a wall thickness
  * away from it and a thick host puts every free cell out of a tolerance-sized reach.
- * A rectangle starts its inward walk at the face when the centreline is too far
- * from the edge to tell which way to walk. The polygon branch is a bounded ring
- * scan, and at `tol` alone it gave up 200 mm short of a 1200 mm drum's floor.
- * Widening a bound that is only consulted when the
- * narrower one found NOTHING is strictly additive: every seed that already resolved
- * resolves to the same cells, because the scan is by increasing ring.
+ * The walk then starts at the face ({@link ontoFace}). The ring scan looks that much
+ * further, which changes nothing where a nearer ring has floor.
  */
 function seedCells(
   g: NavGrid,
@@ -337,19 +363,21 @@ function seedCells(
   pay?: (steps: number) => boolean,
 ): number[] {
   // Project only across the host, never past a jamb into a room beside the doorway.
-  // Keep both the original threshold point and the polygon scan for ordinary contacts.
-  if (!rb.poly && bandMm > tol && hostAlongX !== undefined) {
-    const x = clamp(at.x, rb.x, rb.x + rb.w);
-    const y = clamp(at.y, rb.y, rb.y + rb.h);
-    const across = hostAlongX ? Math.abs(y - at.y) : Math.abs(x - at.x);
-    // The threshold and the floor each round by up to half a frame unit. The wall thickness stays exact.
-    // An odd whole-mm wall may also have been paired with its independently rounded half.
-    const atFace = across <= bandMm + FRAME_QUANTUM_MM || (bandMm % 1 === 0.5 && across === bandMm + 0.5);
-    if ((hostAlongX ? x === at.x : y === at.y) && across > tol && atFace) at = { x, y };
-  }
+  // The threshold and the floor each round by up to half a frame unit. The wall thickness stays exact.
+  // An odd whole-mm wall may also have been paired with its independently rounded half.
+  if (bandMm > tol && hostAlongX !== undefined)
+    at = ontoFace(
+      rb,
+      at,
+      tol,
+      hostAlongX,
+      (across) => across <= bandMm + FRAME_QUANTUM_MM || (bandMm % 1 === 0.5 && across === bandMm + 0.5),
+    );
+  if (rb.poly && pay && !pay(Math.ceil(rb.poly.length / RING_READS_PER_STEP))) return [];
+  const { dx, dy } = inwardFrom(rb, at, tol, hostAlongX);
   const [x0, x1] = axisCells(at.x - g.minX, g.cell, g.nx);
   const [y0, y1] = axisCells(at.y - g.minY, g.cell, g.ny);
-  if (rb.poly) {
+  if (rb.poly && dx === 0 && dy === 0) {
     // Ring 0 is the cells holding `at`, so a point on a line is equidistant, in rings,
     // from both sides of it.
     const ring = (s: number, lo: number, hi: number): number => (s < lo ? lo - s : s > hi ? s - hi : 0);
@@ -366,9 +394,9 @@ function seedCells(
         for (let sx = xMin; sx <= xMax; sx++) {
           if (Math.max(ring(sx, x0, x1), ring(sy, y0, y1)) !== rad) continue;
           const k = sy * g.nx + sx;
-          // Only an entrance reads the finished grid. Its nearest floor includes eroded
-          // cells in the distance comparison, but never a carved threshold as floor.
-          if (g.roomIdx[k] !== roomIndex || g.opened?.[k] || (!g.free[k] && !g.floorEroded?.[k])) continue;
+          // The nearest floor includes eroded cells in the distance comparison, but never a
+          // carved threshold as floor.
+          if (g.roomIdx[k] !== roomIndex || g.opened?.[k] || (!g.free[k] && !floorEroded?.[k])) continue;
           const c = centreOf(g, k);
           const d = (c.x - at.x) ** 2 + (c.y - at.y) ** 2;
           if (d < bestD) {
@@ -382,8 +410,6 @@ function seedCells(
     }
     return [];
   }
-  const dx = Math.abs(at.x - rb.x) <= tol ? 1 : Math.abs(at.x - (rb.x + rb.w)) <= tol ? -1 : 0;
-  const dy = Math.abs(at.y - rb.y) <= tol ? 1 : Math.abs(at.y - (rb.y + rb.h)) <= tol ? -1 : 0;
   const out = new Set<number>();
   for (let iy = y0; iy <= y1; iy++) {
     for (let ix = x0; ix <= x1; ix++) {
@@ -832,8 +858,8 @@ const thresholdSteps = (g: NavGrid, clear: number): number => Math.floor(Math.ma
 function thresholdSampler(g: NavGrid, at: Point, rb: RoomBox, tol: number, hostAlongX?: boolean) {
   // A polygon room's opening runs along whichever of ITS edges the connector sits on —
   // at any angle — so the walk direction is that edge's unit vector rather than a
-  // choice between the two bbox axes.
-  if (rb.poly) {
+  // choice between the two bbox axes. A host square to the page already says which.
+  if (rb.poly && hostAlongX === undefined) {
     let ux = 1;
     let uy = 0;
     let bestD = Infinity;
@@ -863,8 +889,8 @@ const readsLeaves = (g: NavGrid): boolean => g.cell <= DEFAULT_BODY_RADIUS_MM / 
 
 /**
  * Is a cell's centre inside a doorway `width` wide about `pts[0]`, along the way `pts`
- * ({@link thresholdPoints}) run? A polygon room is seeded by the nearest free cells in any direction
- * ({@link seedCells}), so a point near a jamb finds the floor past it, which is no way through the door
+ * ({@link thresholdPoints}) run? On a slanted or curved side a polygon room is seeded by the nearest free cells in
+ * any direction ({@link seedCells}), so a point near a jamb finds the floor past it, which is no way through the door
  * (RM9.519).
  */
 function inDoorway(g: NavGrid, pts: readonly Point[], width: number): (k: number) => boolean {
@@ -1211,10 +1237,12 @@ function distPointToSeg(px: number, py: number, ax: number, ay: number, bx: numb
  * `src/index.ts` does not re-export it.
  */
 export interface NavExtent {
+  /** The corner the cells are laid from: half of what whole cells leave over in from the rooms' min corner. */
   minX: number;
   minY: number;
-  maxX: number;
-  maxY: number;
+  /** The rooms' own width and height (mm), which the cells cover. */
+  w: number;
+  h: number;
   /** Cell size (mm) — `navCellSizeMm` of the extent's area. */
   cell: number;
   nx: number;
@@ -1244,8 +1272,8 @@ export function navExtent(rooms: readonly RRoom[]): NavExtent | null {
   let cell = navCellSizeMm(W * H);
   // `W * H` can overflow to Infinity for a finite W and H; fall back to the longer side.
   if (!Number.isFinite(cell)) cell = Math.max(MIN_CELL_MM, Math.max(W, H));
-  let nx = Math.max(1, Math.ceil(W / cell));
-  let ny = Math.max(1, Math.ceil(H / cell));
+  let nx = Math.max(1, Math.floor(W / cell));
+  let ny = Math.max(1, Math.floor(H / cell));
   // The area budget bounds nx·ny only when both axes span at least one cell; a plan huge
   // on one axis and thin on the other is clamped to one cell on the thin axis and so
   // allocates W/cell cells. Past the hard cap the cell is DOUBLED (a coarser grid, still
@@ -1253,10 +1281,15 @@ export function navExtent(rooms: readonly RRoom[]): NavExtent | null {
   // budget keeps nx·ny near MAX_CELLS (250k), far under MAX_GRID_CELLS.
   while (nx * ny > MAX_GRID_CELLS) {
     cell *= 2;
-    nx = Math.max(1, Math.ceil(W / cell));
-    ny = Math.max(1, Math.ceil(H / cell));
+    nx = Math.max(1, Math.floor(W / cell));
+    ny = Math.max(1, Math.floor(H / cell));
   }
-  return { minX, minY, maxX, maxY, cell, nx, ny };
+  // Whole cells rarely fit the rooms exactly. Laid from the min corner, the odd part all fell on the far side, so a
+  // half turn put every cell centre somewhere else. The whole cells stand in the middle instead, and the strip left
+  // along each side is under half a cell, where the outer wall is: the cells of a turned or mirrored plan are the
+  // turned or mirrored cells. Overhanging both sides would do that too, but moves the outer cells into the wall,
+  // where a passage beside it reads wider than it is.
+  return { minX: minX - (nx * cell - W) / 2, minY: minY - (ny * cell - H) / 2, w: W, h: H, cell, nx, ny };
 }
 
 /** How near a free end's face (mm) a point is on it: float noise on a coordinate. */
@@ -1316,7 +1349,8 @@ function runsOnTo(
 /**
  * Rasterise walls as blocked cells so adjacent rooms don't leak into each other
  * across a shared partition: a cell is blocked when its CENTRE lies within half the wall
- * thickness of the centreline and not past a free end ({@link runsOnTo}), or when the
+ * thickness of the centreline and not past a free end ({@link runsOnTo}), when any of a
+ * straight wall's body is inside it ({@link bodyInBox}), or when the
  * centreline itself passes through it (touches its closed square). The centre test alone blocked nothing for a partition thinner than
  * a cell — an 80 mm wall on a lattice line of 100 mm cells has no cell centre within 40 mm
  * of it — so the walk leaked through a wall the drawing has (backlog C.1).
@@ -1325,12 +1359,12 @@ function runsOnTo(
  * chain in which consecutive cells share an edge, or — where the line passes exactly
  * through a lattice corner — all four cells round that corner are touched, so a
  * 4-connected step (the walk's own neighbourhood, `neighbours4`) cannot slip between two
- * of them. It adds nothing for a wall of at least `cell·√2` (~142 mm on 100 mm cells): a
+ * of them. It adds nothing for a curved wall of at least `cell·√2` (~142 mm on 100 mm cells): a
  * touched cell's centre is within `cell·√2/2` of the line, which the centre test already
- * blocks — so every such wall rasterises exactly as before, and only a thinner one takes
- * the cover. (The alternative, blocking every cell the whole BAND passes through, was
- * rejected: it puts a curved wall's faces tangent to lattice lines, where a 1 mm nudge
- * moves a hand-derived walk — `test/circulation-hand-derived.test.ts`.) Doors carve back
+ * blocks. A straight wall's band is covered whole: with the centre test alone, a strip of up to
+ * half a cell of its body read as floor, and a passage beside it that much wider than it is. A
+ * curve's is not, for its faces would be tangent to lattice lines, where a 1 mm nudge
+ * moves a hand-derived walk (`test/circulation-hand-derived.test.ts`). Doors carve back
  * through afterwards, in {@link buildGrid}. Furniture-eroded cells stay eroded (never
  * reopened) — which is the caller's business, not this pass's: it only ever says
  * "block this cell", through `block`, and never reads what is already blocked.
@@ -1346,11 +1380,16 @@ function runsOnTo(
  * analogue of the segment distance used beside it — no tessellation either side.
  *
  * Separated from {@link buildGrid} for `test/nav-grid-residual.test.ts`, which runs this
- * exact pass into a mask of its own and compares it against the DRAWN wall solid. The
- * callback (rather than an out-array) is what keeps `buildGrid`'s allocation profile
- * unchanged: it passes `(k) => { free[k] = 0; }`, exactly the assignment that was here.
+ * exact pass into a mask of its own and compares it against the DRAWN wall solid.
+ * {@link wallCells} runs it once for every grid of a run that stands on the same walls, and
+ * `buildGrid` blocks the cells that kept.
  */
-export function rasteriseWallSegments(ex: NavExtent, walls: readonly RWall[], block: (k: number) => void): void {
+export function rasteriseWallSegments(
+  ex: NavExtent,
+  walls: readonly RWall[],
+  /** `clips`: the wall takes a part of the cell only, and neither its centre nor the wall's own line. */
+  block: (k: number, clips?: boolean) => void,
+): void {
   const { minX, minY, cell, nx, ny } = ex;
   for (const w of walls) {
     const half = w.thickness / 2;
@@ -1383,14 +1422,17 @@ export function rasteriseWallSegments(ex: NavExtent, walls: readonly RWall[], bl
           const cx = minX + (ix + 0.5) * cell;
           const cy = minY + (iy + 0.5) * cell;
           const d = arc ? distPointToArc({ x: cx, y: cy }, arc) : distPointToSeg(cx, cy, a.x, a.y, b.x, b.y);
-          if (d <= half && (!on || on(cx, cy))) block(iy * nx + ix);
-          else if (thin) {
-            // The centreline itself passes through this cell (touches its closed square).
-            const x0 = minX + ix * cell;
-            const y0 = minY + iy * cell;
-            const sq = { x0, y0, x1: x0 + cell, y1: y0 + cell };
-            if (arc ? arcMeetsBox(arc, sq) : segMeetsBox(a, b, sq)) block(iy * nx + ix);
+          if (d <= half && (!on || on(cx, cy))) {
+            block(iy * nx + ix);
+            continue;
           }
+          const x0 = minX + ix * cell;
+          const y0 = minY + iy * cell;
+          const sq = { x0, y0, x1: x0 + cell, y1: y0 + cell };
+          // The centreline itself passes through this cell (touches its closed square).
+          if (thin && (arc ? arcMeetsBox(arc, sq) : segMeetsBox(a, b, sq))) block(iy * nx + ix);
+          else if (!arc && d < half + cell * Math.SQRT1_2 && bodyInBox(a, b, half, reach(i), sq))
+            block(iy * nx + ix, true);
         }
       }
     }
@@ -1426,6 +1468,103 @@ function segMeetsBox(a: Point, b: Point, s: Box): boolean {
   const dx = b.x - a.x;
   const dy = b.y - a.y;
   return clip(-dx, a.x - s.x0) && clip(dx, s.x1 - a.x) && clip(-dy, a.y - s.y0) && clip(dy, s.y1 - a.y) && t0 <= t1;
+}
+
+/**
+ * Is any of a straight wall's body inside the box, and not only against its side? A wall whose face is on a line of
+ * the grid leaves the cells past that line alone, so the answer is the same on either side of the wall. The body is
+ * what the centre test reads: round at a joint, and cut where the wall stops ({@link runsOnTo}).
+ */
+function bodyInBox(a: Point, b: Point, half: number, [back, on, faces]: CapReach, s: Box): boolean {
+  // Asked of every cell along every wall of every grid: no array is made here.
+  const { x0, y0, x1, y1 } = s;
+  if (!segMeetsBox(a, b, s)) {
+    const reach = half - ON_FACE_MM;
+    const clear =
+      Math.hypot(Math.max(x0 - a.x, 0, a.x - x1), Math.max(y0 - a.y, 0, a.y - y1)) >= reach &&
+      Math.hypot(Math.max(x0 - b.x, 0, b.x - x1), Math.max(y0 - b.y, 0, b.y - y1)) >= reach &&
+      distPointToSeg(x0, y0, a.x, a.y, b.x, b.y) >= reach &&
+      distPointToSeg(x1, y0, a.x, a.y, b.x, b.y) >= reach &&
+      distPointToSeg(x1, y1, a.x, a.y, b.x, b.y) >= reach &&
+      distPointToSeg(x0, y1, a.x, a.y, b.x, b.y) >= reach;
+    if (clear) return false;
+  } else if (half <= ON_FACE_MM) return false;
+  const [dx, dy] = [b.x - a.x, b.y - a.y];
+  const len = Math.hypot(dx, dy);
+  if (len === 0) return (back === half && on === half) || Math.min(back, on) > ON_FACE_MM;
+  // A slanted wall cut square passes near a cell its corner only touches, so its own extent counts too.
+  const [ux, uy] = [dx / len, dy / len];
+  if (!reachesPast(a.x, b.x, ux, uy, half, back, on, x0, x1)) return false;
+  if (!reachesPast(a.y, b.y, uy, ux, half, back, on, y0, y1)) return false;
+  if (back === half && on === half && !faces?.length) return true;
+  const along = (x: number, y: number): number => ((x - a.x) * dx + (y - a.y) * dy) / len;
+  const [p, q, r, t] = [along(x0, y0), along(x1, y0), along(x1, y1), along(x0, y1)];
+  return (
+    Math.max(p, q, r, t) > ON_FACE_MM - back &&
+    Math.min(p, q, r, t) < len + on - ON_FACE_MM &&
+    (faces ?? []).every(({ at, out }) => {
+      const within = (x: number, y: number): boolean => (x - at.x) * out.x + (y - at.y) * out.y < -ON_FACE_MM;
+      return within(x0, y0) || within(x1, y0) || within(x1, y1) || within(x0, y1);
+    })
+  );
+}
+
+/** On one axis, does a wall from `p` to `q`, `back` and `on` past its ends, come between `lo` and `hi`? `u` is its
+ *  direction on this axis and `v` on the other. */
+function reachesPast(
+  p: number,
+  q: number,
+  u: number,
+  v: number,
+  half: number,
+  back: number,
+  on: number,
+  lo: number,
+  hi: number,
+): boolean {
+  const [s, e] = [p - back * u, q + on * u];
+  const side = half * Math.abs(v);
+  return Math.min(s, e) - side < hi - ON_FACE_MM && Math.max(s, e) + side > lo + ON_FACE_MM;
+}
+
+/** By the run, and the storey's walls as written, the cells they take, by the frame and the grid they are read on. */
+const WALL_CELLS = new WeakMap<object, WeakMap<readonly RWall[], Map<string, WallCells>>>();
+
+/** The cells the walls take, and of those the ones they only clip ({@link rasteriseWallSegments}). Never written to:
+ *  the grids of a run share them, for no move and no body changes a wall. */
+interface WallCells {
+  wall: Uint8Array;
+  /** The cells `wall` marks, and the clipped ones, each in the grid's order. */
+  cells: readonly number[];
+  clipped: readonly number[];
+}
+
+function wallCells(ex: NavExtent, walls: readonly RWall[], of?: { work: object; storey: PassageStorey }): WallCells {
+  let known: Map<string, WallCells> | undefined;
+  if (of) {
+    const storeys = WALL_CELLS.get(of.work) ?? new WeakMap<readonly RWall[], Map<string, WallCells>>();
+    WALL_CELLS.set(of.work, storeys);
+    known = storeys.get(of.storey.walls) ?? new Map<string, WallCells>();
+    storeys.set(of.storey.walls, known);
+  }
+  const { from } = of?.storey ?? {};
+  const key = [from?.x, from?.y, ex.minX, ex.minY, ex.cell, ex.nx, ex.ny].join(" ");
+  const done = known?.get(key);
+  if (done) return done;
+  const wall = new Uint8Array(ex.nx * ex.ny);
+  const clipped = new Uint8Array(ex.nx * ex.ny);
+  rasteriseWallSegments(ex, walls, (k, clips) => {
+    clipped[k] = clips && (!wall[k] || clipped[k]) ? 1 : 0;
+    wall[k] = 1;
+  });
+  const read: WallCells & { cells: number[]; clipped: number[] } = { wall, cells: [], clipped: [] };
+  for (let k = 0; k < wall.length; k++) {
+    if (!wall[k]) continue;
+    read.cells.push(k);
+    if (clipped[k]) read.clipped.push(k);
+  }
+  known?.set(key, read);
+  return read;
 }
 
 /**
@@ -1491,21 +1630,27 @@ function buildGrid(
   /** The sides each lift is entered on ({@link liftSidesAmong}). */
   lifts?: ReadonlyMap<string, RectEdge[]>,
   reserveNavCells?: NavStats["reserveNavCells"],
+  /** The storey's passages, each with the lines across it; `null` where they were too many to read. */
+  passages: readonly PassageLines[] | null = [],
+  /** What the walls' cells are kept by, where several grids stand on one set of walls. */
+  run?: { work: object; storey: PassageStorey },
 ): NavGrid | null {
-  const rects = rooms.map((r) => roomBox(r));
+  const rects = rooms.map((r) => plainBox(roomBox(r)));
   const ex = navExtent(rooms);
   if (!ex) return null;
   const { minX, minY, cell, nx, ny } = ex;
   reserveNavCells?.(nx * ny);
-  const W = ex.maxX - minX;
-  const H = ex.maxY - minY;
 
   // Obstacles: furniture footprints (halo on every side) plus each vertical run's
   // footprint, whose halo is suppressed outside its entry edge(s) — you have to be able
   // to stand at the foot of a flight to use it (see `src/vertical.ts`).
-  const obstacles: VerticalObstacle[] = [
+  /** The columns a line across a passage runs to: {@link byLines} reads those by their lines. One further from
+   *  everything than the widest doorway holds no walk, and is read as it is anywhere else. */
+  const standing = new Set((passages ?? []).flatMap((p) => p.lines.flatMap((l) => l.sides.map((side) => side.column))));
+  const lined = new Set<RFurniture>(furniture.filter((f) => WALK_COLUMN in f).filter((_, i) => standing.has(i)));
+  const obstacles: Array<VerticalObstacle & { column?: boolean }> = [
     ...solidFurniture(furniture).flatMap((f) =>
-      bodiesOf(f).map((b) => ({ ...b, open: [] as VerticalObstacle["open"] })),
+      bodiesOf(f).map((b) => ({ ...b, open: [] as VerticalObstacle["open"], column: lined.has(f) })),
     ),
     ...withArrivalEdges(verticalObstacles(verticals, lifts), arrivals),
     // A floor void blocks the cells inside it — you cannot walk across a hole — with the
@@ -1518,6 +1663,7 @@ function buildGrid(
   const eroded = new Uint8Array(nx * ny); // in-room cell blocked by furniture (never carved)
   const carved = new Set<number>();
   const g: NavGrid = { minX, minY, cell, nx, ny, free, roomIdx, clearMm: new Float64Array(nx * ny), carved };
+  if (passages === null) g.sidesUnread = true;
   const furnObstacle: number[] = []; // in-room cells eroded by furniture (clearance seeds)
 
   /** Cell-index window covering an mm range, widened by one so a boundary cell centre
@@ -1553,6 +1699,9 @@ function buildGrid(
   // Clearance erosion, scanned per furniture piece over its body-radius-inflated bbox
   // rather than per cell over every piece — the same predicate on the same cells.
   let footprintSteps = 0;
+  /** The cells something other than such a column closes. */
+  const other = lined.size > 0 ? new Uint8Array(nx * ny) : undefined;
+  const onlyPosts = (k: number): boolean => other !== undefined && !other[k];
   for (const ob of obstacles) {
     const fr = ob.rect;
     const entryRoom = ob.run ? entranceStairs.get(ob.run) : undefined;
@@ -1567,7 +1716,7 @@ function buildGrid(
       const cy = minY + (iy + 0.5) * cell;
       for (let ix = ix0; ix <= ix1; ix++) {
         const k = iy * nx + ix;
-        if (roomIdx[k]! < 0 || eroded[k]) continue; // outside every room, or already eroded
+        if (roomIdx[k]! < 0 || (eroded[k] && (ob.column || !onlyPosts(k)))) continue; // outside every room, or already eroded
         const cx = minX + (ix + 0.5) * cell;
         // The halo (but never the footprint itself) is lifted on an entry side.
         if (ob.open.length > 0 && outsideOpenEdge(cx, cy, fr, ob.open)) continue;
@@ -1596,6 +1745,7 @@ function buildGrid(
         if (footprintDistance(cx, cy, ob) <= bodyRadius) {
           eroded[k] = 1;
           free[k] = 0;
+          if (other && !ob.column) other[k] = 1;
         }
       }
     }
@@ -1607,11 +1757,8 @@ function buildGrid(
   // Walls block (see `rasteriseWallSegments`, which is this pass verbatim and is shared
   // with the residual gate). Doors carve back through below; the furniture-eroded cells
   // collected above stay eroded, because the carve — not this pass — is what reopens.
-  const wallCell = new Uint8Array(nx * ny);
-  rasteriseWallSegments(ex, walls, (k) => {
-    free[k] = 0;
-    wallCell[k] = 1;
-  });
+  const { wall: wallCell, cells: inWall, clipped } = wallCells(ex, walls, run);
+  for (const k of inWall) free[k] = 0;
   // The eroded cells a threshold's inward walk may not cross (`seedCells`): an eroded cell
   // under a wall is a halo reaching through it, not floor in front of the doorway.
   const floorEroded = new Uint8Array(nx * ny);
@@ -1622,11 +1769,82 @@ function buildGrid(
   // 4-connected distance transform from the furniture-eroded cells; the hop count is a
   // body CENTRE's freedom and `centreFreedomToClearWidth` adds back the body diameter
   // the erosion took out. A cell with no furniture in reach reads BIG (an open room),
-  // so it never sets the bottleneck — only doors and furniture gaps do.
-  const BIG = W + H;
+  // so it never sets the bottleneck — only doors and furniture gaps do, and the lines across a passage
+  // (`passage-sides.ts`), stamped once the doorways are carved.
+  const BIG = ex.w + ex.h;
   const D = distanceTransform4(nx, ny, furnObstacle);
+  // In a passage the lines across it measure what a column leaves, as they do for a wall: away from furniture the
+  // field there keeps what furniture holds. A body still keeps off a column as it does off a piece of furniture.
+  const posts = furniture.filter((f) => WALK_COLUMN in f).map((f) => rectOf(f));
+  const inPassage = new Map((passages ?? []).map((p) => [p.room, p.widest]));
+  const loose =
+    inPassage.size > 0 && lined.size > 0
+      ? distanceTransform4(
+          nx,
+          ny,
+          furnObstacle.filter((k) => !onlyPosts(k)),
+        )
+      : D;
+  const widthAt = (d: number): number => (d >= 0 ? centreFreedomToClearWidth(d, cell, bodyRadius) : BIG);
+  /** In a passage, with no furniture near enough to hold the walk. */
+  const byLines = (k: number): boolean => {
+    const widest = inPassage.get(roomIdx[k]!);
+    return widest !== undefined && widthAt(loose[k]!) >= widest;
+  };
+  // Where two walls of a passage come so near that the cells they only clip would close the way between them, those
+  // cells are floor: the line across says how wide the way is.
+  // So are those the line itself crosses.
+  for (const { room, lines } of passages ?? []) {
+    const near = lines.filter((l) => l.width < CLIPPED_CELLS * cell);
+    if (near.length === 0) continue;
+    chargeSteps(wallCell.length);
+    const spare = new Set<number>();
+    for (const k of clipped) if (roomIdx[k] === room && !eroded[k] && byLines(k)) spare.add(k);
+    if (closesWay(g, room, spare)) for (const k of spare) free[k] = 1;
+    chargeSteps(near.length * spare.size);
+    for (const k of spare) {
+      const { x, y } = cellCentre(g, k);
+      if (near.some(({ from: a, to: b }) => distPointToSeg(x, y, a.x, a.y, b.x, b.y) <= (cell * Math.SQRT2) / 2))
+        free[k] = 1;
+    }
+  }
+  // Between two columns a body needs its own width. Where they leave it hardly more, no cell centre may stand clear of
+  // both, so there the cells its middle crosses are floor: every one within half a cell's diagonal of it.
+  const half = (cell * Math.SQRT2) / 2;
+  const pairs = (passages ?? []).flatMap((p) =>
+    p.lines.filter((l) => l.sides.every((side) => side.column !== undefined)).map((l) => ({ ...l, room: p.room })),
+  );
+  const fits = (l: PassagePinch): boolean => l.width >= 2 * bodyRadius - 1e-6;
+  const tight = new Set(
+    pairs
+      .filter((l) => fits(l) && l.width < 2 * (bodyRadius + half))
+      .flatMap((l) => l.sides.map((side) => posts[side.column!]!)),
+  );
+  if (tight.size > 0) {
+    const near = new Uint8Array(nx * ny); // 1 beside a tight column, 2 too close to one of any kind
+    for (const at of posts) {
+      const [ix0, ix1] = window(at.x - bodyRadius, at.x + at.w + bodyRadius, minX, nx);
+      const [iy0, iy1] = window(at.y - bodyRadius, at.y + at.h + bodyRadius, minY, ny);
+      for (let iy = iy0; iy <= iy1; iy++)
+        for (let ix = ix0; ix <= ix1; ix++) {
+          const k = iy * nx + ix;
+          const c = cellCentre(g, k);
+          const d = distPointToRect(c.x, c.y, at);
+          if (d <= Math.max(0, bodyRadius - half)) near[k] = 2;
+          else if (d <= bodyRadius && near[k] === 0 && tight.has(at)) near[k] = 1;
+        }
+    }
+    for (const l of pairs)
+      if (!fits(l)) for (const k of cellsAlong(g, l.ends[0], l.ends[1])) if (roomIdx[k] === l.room) near[k] = 2;
+    for (const k of furnObstacle) {
+      if (near[k] !== 1 || wallCell[k] || !onlyPosts(k) || !byLines(k)) continue;
+      free[k] = 1;
+      eroded[k] = 0;
+      floorEroded[k] = 0;
+    }
+  }
   /** The clearance of a cell the furniture leaves free. */
-  const clearanceOf = (k: number): number => (D[k]! >= 0 ? centreFreedomToClearWidth(D[k]!, cell, bodyRadius) : BIG);
+  const clearanceOf = (k: number): number => (loose !== D && byLines(k) ? BIG : widthAt(D[k]!));
 
   // Stitch: carve a threshold through the wall band at each internal connector,
   // recording the connector's clear width at the (grid-degenerate) carved cells.
@@ -1754,7 +1972,289 @@ function buildGrid(
   g.openedBy = openedBy;
   g.floorEroded = floorEroded;
 
+  const hold = (k: number, line: HeldPinch): void => {
+    g.pinches ??= new Map();
+    const was = g.pinches.get(k);
+    if (!was || line.width < was.width) g.pinches.set(k, line);
+  };
+  const jambs = new Map<string, { door: Jamb; end: 0 | 1; line: HeldPinch }>();
+  for (const { room, lines } of passages ?? [])
+    for (const across of lines) {
+      const line: HeldPinch = { ...across, passage: room };
+      // A line to a jamb runs on over the doorway's own cells, or a walk would slip past its end there. One that
+      // stands in the room beyond holds nothing of the doorway.
+      const mid = { x: (line.from.x + line.to.x) / 2, y: (line.from.y + line.to.y) / 2 };
+      const here = cellsAt(g, mid).some((k) => roomIdx[k] === room);
+      for (const k of cellsAlong(g, line.ends[0], line.ends[1]))
+        if (opened[k] ? here : roomIdx[k] === room) hold(k, line);
+      for (const end of here ? ([0, 1] as const) : []) {
+        const door = line.jambs[end];
+        if (door === undefined) continue;
+        const at = end === 0 ? line.from : line.to;
+        const key = [door.id, Math.round(at.x), Math.round(at.y)].join(" ");
+        const was = jambs.get(key);
+        if (!was || line.width < was.line.width) jambs.set(key, { door, end, line });
+      }
+    }
+  // In a slanted wall a doorway's cells stand partly in the wall beside it. Who walks over those comes round the
+  // jamb: the narrowest line to it holds them too.
+  const byDoor = new Map<string, number[]>();
+  if (jambs.size > 0) {
+    chargeSteps(openedBy.size);
+    for (const [k, ids] of openedBy)
+      for (const id of ids) {
+        const cells = byDoor.get(id);
+        if (cells) cells.push(k);
+        else byDoor.set(id, [k]);
+      }
+  }
+  for (const { door, end, line } of jambs.values()) {
+    const at = end === 0 ? line.from : line.to;
+    const into = sub2(line.ends[end], at);
+    const side = cross2(into, sub2(door.middle, at));
+    const cells = byDoor.get(door.id) ?? [];
+    chargeSteps(cells.length);
+    for (const k of cells) if (cross2(into, sub2(cellCentre(g, k), at)) * side < 0) hold(k, line);
+  }
+  holdPinches(g);
+
   return g;
+}
+
+/** Hold the cells of the passages to the lines across them: done again once the entrances are stamped over them. */
+function holdPinches(g: NavGrid): void {
+  if (!g.pinches) return;
+  g.unheld = new Map(g.unheld);
+  for (const [k, { width }] of g.pinches) {
+    const clear = g.clearMm[k]!;
+    if (clear < width) g.unheld.delete(k);
+    if (clear <= width) continue;
+    g.unheld.set(k, clear);
+    g.clearMm[k] = width;
+  }
+}
+
+/** The narrowest line across a passage on the way straight in from a doorway at `at` to the cell `k` it is started
+ *  from, that cell's own included. */
+function lineOnWayIn(g: NavGrid, at: Point, alongX: boolean | undefined, k: number): HeldPinch | undefined {
+  if (!g.pinches) return undefined;
+  const to = cellCentre(g, k);
+  const from = alongX === undefined ? at : alongX ? { x: to.x, y: at.y } : { x: at.x, y: to.y };
+  let best: HeldPinch | undefined;
+  for (const c of [k, ...cellsAlong(g, from, to)]) {
+    const line = g.pinches.get(c);
+    if (line && line.width < (best?.width ?? Number.POSITIVE_INFINITY)) best = line;
+  }
+  return best;
+}
+
+/** What {@link buildNav} is told of the storey for the sides of its passages. */
+export interface PassageStorey {
+  /** The storey's own walls, as it is written: what is read of them is known again by this list. */
+  walls: readonly RWall[];
+  /** The stretches demolished walls leave open, in the grid's frame. */
+  gaps: readonly RunGap[];
+  /** Where that frame stands in the plan; absent where the walls are read as they are written. */
+  from?: Point;
+  /** The ways in whose widest doorway the lines are read up to, where the walk keeps fewer of them: every view of
+   *  one storey is then paid for by one reading, the one `describe()` makes (RM9.1046), and takes its own lines. */
+  ways?: AccessGraph;
+}
+
+/** The storey with those walls and open runs, in the frame whose origin stands at `o`. */
+export function passageStorey(
+  o: Point,
+  walls: readonly RWall[],
+  runs: readonly RunGap[],
+  ways?: AccessGraph,
+): PassageStorey {
+  const by = (p: Point): Point => ({ x: p.x - o.x, y: p.y - o.y });
+  const gaps = runs.map(({ at, width, host }) => ({
+    at: by(at),
+    width,
+    host: host && {
+      ...host,
+      a: by(host.a),
+      b: by(host.b),
+      ...(host.arc ? { arc: { ...host.arc, center: by(host.arc.center) } } : {}),
+    },
+  }));
+  return { walls, gaps, from: o, ...(ways ? { ways } : {}) };
+}
+
+/** A hall, a circulation space or an entry, by its index, with the lines across it ({@link passagePinches}) and the
+ *  width of the widest doorway of the storey, {@link MAX_PASSAGE_MM} at most, past which no line is read. */
+interface PassageLines {
+  room: number;
+  widest: number;
+  lines: readonly PassagePinch[];
+}
+
+/** Nearer than this many cells, two walls can take a part of every cell between them, or leave no way from one free cell
+ *  to the next. */
+const CLIPPED_CELLS = 6;
+
+/** Do the cells `spare` of a room stand between two parts of its free floor, or take in more than the edge of it: a
+ *  cell over two steps from any that is free? */
+function closesWay(g: NavGrid, room: number, spare: ReadonlySet<number>): boolean {
+  if (spare.size === 0) return false;
+  const part = new Int32Array(g.free.length).fill(-1);
+  const step = new Uint8Array(g.free.length);
+  const queue: number[] = [];
+  const nb = new Int32Array(4);
+  for (let k = 0; k < part.length; k++) {
+    if (!g.free[k] || g.roomIdx[k] !== room || part[k]! >= 0) continue;
+    part[k] = k;
+    queue.push(k);
+    for (let i = queue.length - 1; i < queue.length; i++) {
+      const n = neighbours4(queue[i]!, g.nx, g.ny, nb);
+      for (let j = 0; j < n; j++) {
+        const v = nb[j]!;
+        if (!g.free[v] || g.roomIdx[v] !== room || part[v]! >= 0) continue;
+        part[v] = k;
+        queue.push(v);
+      }
+    }
+  }
+  let reached = 0;
+  for (let i = 0; i < queue.length; i++) {
+    const u = queue[i]!;
+    const n = neighbours4(u, g.nx, g.ny, nb);
+    for (let j = 0; j < n; j++) {
+      const v = nb[j]!;
+      if (part[v]! >= 0 && part[v] !== part[u]) return true;
+      if (part[v]! >= 0 || !spare.has(v)) continue;
+      if (step[u]! >= 2) return true;
+      part[v] = part[u]!;
+      step[v] = step[u]! + 1;
+      reached++;
+      queue.push(v);
+    }
+  }
+  return reached < spare.size;
+}
+
+/** The lines read with those columns; `null` where the work was refused. */
+interface PassageRead {
+  posts: readonly BBox[];
+  lines: PassageLines[] | null;
+}
+
+/** By the run that pays, and the storey's walls, the lines read, by what else they are read from: every grid of one
+ *  storey has the same, the trial grids and the plan's own repeat of its lowest storey included. */
+const LINES = new WeakMap<PassageWork, WeakMap<readonly RWall[], Map<string, PassageRead[]>>>();
+
+/** By the run that pays, what reads the passages of every storey of the plan ({@link readStoreysFirst}). */
+const FIRST = new WeakMap<PassageWork, () => void>();
+
+/**
+ * Have `read` run before anything of a passage is paid for out of `work`: it reads each storey of the plan as it is
+ * drawn ({@link readPassages}), lowest first. What a rule reads again with its doors wider is then paid for out of what
+ * is left, and takes no storey's own reading (RM9.1046).
+ */
+export function readStoreysFirst(work: PassageWork, read: () => void): void {
+  FIRST.set(work, read);
+}
+
+const sameBox = (a: BBox, b: BBox): boolean => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+
+/** What `read` has for the columns `posts`, where all of them are among those it was read with, in their order:
+ *  no line between two sides depends on a third, so the others' lines are left out. */
+function withPosts({ posts: all, lines }: PassageRead, posts: readonly BBox[]): PassageLines[] | null | undefined {
+  const now = new Map<number, number>();
+  all.forEach((r, i) => {
+    if (now.size < posts.length && sameBox(posts[now.size]!, r)) now.set(i, now.size);
+  });
+  if (now.size < posts.length) return undefined;
+  if (lines === null || now.size === all.length) return lines;
+  chargeSteps(lines.reduce((n, p) => n + p.lines.length, 0));
+  const side = (s: PassageSide): PassageSide => (s.column === undefined ? s : { column: now.get(s.column)! });
+  return lines.map((p) => ({
+    ...p,
+    lines: p.lines.flatMap((l): PassagePinch[] =>
+      l.sides.some((s) => s.column !== undefined && !now.has(s.column))
+        ? []
+        : [{ ...l, sides: [side(l.sides[0]), side(l.sides[1])] }],
+    ),
+  }));
+}
+
+/** The storey's passages with the lines across them, read once a run; `null` where the work is refused. */
+function passagesOf(
+  access: AccessGraph,
+  rooms: readonly RRoom[],
+  walls: readonly RWall[],
+  doorways: readonly (RDoor | ROpening)[],
+  furniture: readonly RFurniture[],
+  shafts: readonly ShaftArrival[],
+  work: PassageWork,
+  storey: PassageStorey,
+  /** The grid is for more than one view of the storey, and keeps the lines of all of them. */
+  everyView = false,
+): PassageLines[] | null {
+  const halls = rooms.flatMap((r, room) => (isCirculation(r) ? [room] : []));
+  if (halls.length === 0) return [];
+  const first = FIRST.get(work);
+  if (first) {
+    FIRST.delete(work);
+    first();
+  }
+  const posts = furniture.filter((f) => WALK_COLUMN in f).map((f) => rectOf(f));
+  const storeys = LINES.get(work) ?? new WeakMap<readonly RWall[], Map<string, PassageRead[]>>();
+  LINES.set(work, storeys);
+  const widestOf = ({ edges }: AccessGraph): number =>
+    Math.min(MAX_PASSAGE_MM, maxOf([0, ...edges.map(clearOf), ...shafts.map((a) => runWidth(a.flight, a.edges[0]!))]));
+  const own = widestOf(access);
+  const widest = storey.ways ? widestOf(storey.ways) : own;
+  /** The lines this walk can be held to: none longer than its own widest doorway. Another view on the same grid can
+   *  have a wider way in, and is held to more of them; no walk is made narrower by a line longer than its doorways. */
+  const held = (lines: PassageLines[] | null): PassageLines[] | null => {
+    if (everyView || lines === null || own >= widest) return lines;
+    chargeSteps(lines.reduce((n, p) => n + p.lines.length, 0));
+    return lines.map((p) => ({ ...p, widest: own, lines: p.lines.filter((l) => l.width < own) }));
+  };
+  const passages = halls.map((room) => ({ box: roomBox(rooms[room]!), widest }));
+  const known = storeys.get(storey.walls) ?? new Map<string, PassageRead[]>();
+  storeys.set(storey.walls, known);
+  const key = JSON.stringify([passages, storey.gaps, doorways.map((d) => [d.at, d.width])]);
+  const reads = known.get(key) ?? [];
+  known.set(key, reads);
+  for (const r of reads) {
+    const done = withPosts(r, posts);
+    if (done === undefined) continue;
+    if (r.posts.length !== posts.length) reads.unshift({ posts, lines: done });
+    return held(done);
+  }
+  const lines = passagePinches(passages, walls, doorways, posts, passagePay(work), storey.gaps);
+  const read = lines && halls.map((room, i) => ({ room, widest, lines: lines[i]! }));
+  reads.push({ posts, lines: read });
+  return held(read);
+}
+
+/** Read the lines across the passages of a storey as its walk is about to, with the inputs of `computeCirculation`,
+ *  and keep them for it. */
+export function readPassages(
+  storey: Parameters<typeof toExtentFrame>[1],
+  access: AccessGraph,
+  arrivals: readonly ArrivingRun[],
+  work: PassageWork,
+  openRuns: readonly RunGap[],
+): void {
+  const { rooms, walls } = storey;
+  const landed = access.hasEntrance ? [] : landedOn(arrivals, rooms);
+  if (!rooms.some(isCirculation) || (!access.hasEntrance && landed.length === 0)) return;
+  const origin = extentOrigin(rooms);
+  const at = toExtentFrame(origin, storey);
+  passagesOf(
+    access,
+    at.rooms,
+    at.walls,
+    [...at.doors, ...at.openings],
+    at.furniture,
+    shaftsInFrame(origin, landed),
+    work,
+    passageStorey(origin, walls, openRuns),
+  );
 }
 
 /** The dyadic lattice (mm) {@link toExtentFrame} snaps relative coordinates to: 2⁻¹⁰. */
@@ -1770,8 +2270,8 @@ const snapToFrame = (v: number): number => Math.round(v / FRAME_QUANTUM_MM) * FR
 const snapPoint = (p: Point): Point => ({ x: snapToFrame(p.x), y: snapToFrame(p.y) });
 
 /**
- * The circulation inputs moved into the nav extent's OWN frame: every coordinate minus the
- * extent's min corner, so the grid is anchored at (0, 0) and every sample — a cell centre,
+ * The circulation inputs moved into the rooms' OWN frame: every coordinate minus the
+ * rooms' min corner, so the grid stands in the middle of a box at (0, 0) and every sample — a cell centre,
  * a room's seed point, a threshold point, a distance to a wall or a footprint — is taken in
  * coordinates relative to it.
  *
@@ -1877,10 +2377,11 @@ const NO_ELEMENTS: Parameters<typeof toExtentFrame>[1] = {
   voids: [],
 };
 
-/** The nav extent's min corner — the origin {@link toExtentFrame} moves a plan to. */
+/** The rooms' min corner — the origin {@link toExtentFrame} moves a plan to. */
 export function extentOrigin(rooms: readonly RRoom[]): Point {
-  const ex = navExtent(rooms);
-  return ex ? { x: ex.minX, y: ex.minY } : { x: 0, y: 0 };
+  if (!navExtent(rooms)) return { x: 0, y: 0 };
+  const rects = rooms.map((r) => roomBox(r));
+  return { x: minOf(rects.map((r) => r.x)), y: minOf(rects.map((r) => r.y)) };
 }
 
 /** Shared nav-grid setup for both the facts and overlay entry points: the grid, each
@@ -1931,6 +2432,8 @@ export type Nav =
       sourceEntrance: number[];
       /** Per seeding entrance, in entrance order, every seed cell it contributes. */
       entranceSeeds: number[][];
+      /** Per seeding entrance, how far its nearest seed stands from the wall's inner face ({@link faceToSeed}). */
+      entranceLead: number[];
       /** The first entrance's id and point (the model's header; the overlay's anchor). */
       entranceId: string;
       entrancePoint: Point;
@@ -1962,6 +2465,8 @@ export function buildNav(
   deadEnds?: ReadonlySet<string>,
   /** The plan's furniture this walk is measured with, as one object for every grid of it: its doorways are read once. */
   solids?: readonly RFurniture[],
+  /** The storey as its passages are read ({@link passageStorey}). Append-only. */
+  storey: PassageStorey = { walls, gaps: [] },
 ): Nav {
   // A storey with an exterior entrance walks from it, whatever shafts land here; one
   // without walks from where its shafts land, or not at all.
@@ -1969,7 +2474,7 @@ export function buildNav(
   if (rooms.length === 0 || (viaShaft && arrivals.length === 0)) return { kind: "none" };
 
   const roomIndexById = new Map<string, number>(rooms.map((r, i) => [r.id, i]));
-  const rects = rooms.map((r) => roomBox(r));
+  const rects = rooms.map((r) => plainBox(roomBox(r)));
   const connectorById = new Map([...doors, ...openings].map((c): [string, RDoor | ROpening] => [c.id, c]));
   // walkSolids reserves the column reads before handing us the parts. Limit the stamp only:
   // a gap at one jamb is not a narrower opening centred on the original midpoint.
@@ -2048,6 +2553,7 @@ export function buildNav(
   let built: NavGrid | null;
   if (cache && cache.grid !== undefined) built = cache.grid;
   else {
+    const work = stats?.passages ?? stats ?? {};
     built = buildGrid(
       rooms,
       walls,
@@ -2062,6 +2568,8 @@ export function buildNav(
       viaShaft ? arrivals : [],
       lifts,
       stats?.reserveNavCells,
+      passagesOf(access, rooms, walls, [...doors, ...openings], furniture, arrivals, work, storey, cache !== undefined),
+      { work, storey },
     );
     if (cache) cache.grid = built;
     if (stats && built) stats.navCells += built.nx * built.ny;
@@ -2107,7 +2615,7 @@ export function buildNav(
   // `sourceEntrance` maps each back to its entrance's ordinal.
   const sources: number[] = [];
   const sourceIds: string[] = [];
-  const starts: WidthStarts = { cells: [], clear: [], ids: [], gaps: [], over: new Map() };
+  const starts: WidthStarts = { cells: [], clear: [], ids: [], gaps: [], over: new Map(), lines: new Map() };
   const startAt = (k: number, width: number, id: string, gap?: Gap): void => {
     starts.cells.push(k);
     starts.clear.push(width);
@@ -2116,6 +2624,7 @@ export function buildNav(
   };
   const sourceEntrance: number[] = [];
   const entranceSeeds: number[][] = [];
+  const entranceLead: number[] = [];
   // A storey reached only by a shaft: each arriving run is an entrance whose seeds are the
   // landing in front of its entry edge(s), multi-source exactly as front doors are, each
   // seed carrying the run's width the way a doorway's seed carries its clear width.
@@ -2139,6 +2648,7 @@ export function buildNav(
     if (ks.length === 0) continue; // that landing is covered; another run's may not be
     const ordinal = entranceSeeds.length;
     entranceSeeds.push(ks);
+    entranceLead.push(0);
     const clear = runWidth(a.flight, a.edges[0]!);
     for (const k of ks) {
       g.clearMm[k] = clear;
@@ -2286,6 +2796,7 @@ export function buildNav(
     if (ks.length === 0) continue; // that doorway is sealed by furniture; the others may not be
     const ordinal = entranceSeeds.length;
     entranceSeeds.push(ks);
+    entranceLead.push(foot || !own || !inPlan ? 0 : faceToSeed(g, ks, own.at, inPlan, bandOf(edge.hostWallId)));
     // Of several gaps, each start takes the width of the one it is behind, and the floor each gap runs across
     // takes that gap's: a start between the door and the pieces pays for the gap it leaves by. Each gap has a start
     // of its own past it too, for the width alone, where a cell this body can stand on is in reach.
@@ -2310,12 +2821,19 @@ export function buildNav(
       sourceIds.push(id);
       sourceEntrance.push(ordinal);
       // The seed a widest-path search starts this entrance at. A single entrance reads the
-      // cell's stamped width, exactly as its seed always did.
-      startAt(k, width, id, behind[i]);
+      // cell's stamped width, exactly as its seed always did. A line across the passage that the way from the
+      // doorway to the cell has crossed holds it already.
+      const line = foot ? undefined : lineOnWayIn(g, at, alongXById.get(id), k);
+      if (line && line.width < width) {
+        const was = starts.lines.get(k);
+        if (!was || line.width > was.width) starts.lines.set(k, line);
+      }
+      startAt(k, Math.min(width, line?.width ?? width), id, behind[i]);
     }
   }
 
   for (const [k, { gap }] of starts.over) g.clearMm[k] = Math.min(g.clearMm[k]!, gap.width);
+  holdPinches(g);
 
   // Sealed front doors are not "no information": the grid still has something to say
   // about which rooms can be walked into at all.
@@ -2334,6 +2852,7 @@ export function buildNav(
     starts,
     sourceEntrance,
     entranceSeeds,
+    entranceLead,
     entranceId,
     entrancePoint,
     tight,
@@ -2346,26 +2865,51 @@ const cellCentre = (g: NavGrid, k: number): Point => ({
   y: g.minY + (Math.floor(k / g.nx) + 0.5) * g.cell,
 });
 
+/**
+ * From the inner face of a door's wall, `half` off its host's line, to the nearest of its seeds `ks`. A walk starts at
+ * a cell's centre, and how deep in the room that is depends on where the cells fall: a ratio counts it on both sides.
+ * The door is `at` in the grid's frame. Its host is written in the plan's, where `inPlan` stands.
+ */
+function faceToSeed(g: NavGrid, ks: readonly number[], at: Point, inPlan: RDoor | ROpening, half: number): number {
+  if (!inPlan.host) return 0;
+  const { a, b, arc } = inPlan.host;
+  const off = ks.map((k) => {
+    const s = cellCentre(g, k);
+    const c = { x: s.x - at.x + inPlan.at.x, y: s.y - at.y + inPlan.at.y };
+    return arc
+      ? Math.abs(Math.hypot(c.x - arc.center.x, c.y - arc.center.y) - arc.r)
+      : Math.abs((c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x)) / (Math.hypot(b.x - a.x, b.y - a.y) || 1);
+  });
+  return Math.max(0, minOf(off) - half);
+}
+
 /** The cells the segment `a`–`b` runs over, or along a side of: no walk from cell to cell crosses it past them. One it
  *  only touches at a point is left out. */
 function cellsAlong(g: NavGrid, a: Point, b: Point): number[] {
   const out: number[] = [];
-  const at = (from: number, to: number, t: number): number => from + (to - from) * t;
-  const [y0, y1] = axisCells(Math.min(a.y, b.y) - g.minY, g.cell, g.ny);
-  const top = Math.min(y0, y1);
-  const end = axisCells(Math.max(a.y, b.y) - g.minY, g.cell, g.ny)[1];
-  for (let iy = Math.max(0, top); iy <= Math.min(g.ny - 1, end); iy++) {
+  const { minX, minY, cell, nx, ny } = g;
+  const dy = b.y - a.y;
+  const top = axisCells(Math.min(a.y, b.y) - minY, cell, ny)[0];
+  const end = axisCells(Math.max(a.y, b.y) - minY, cell, ny)[1];
+  for (let iy = top; iy <= end; iy++) {
     // The stretch of the segment in this row of cells.
-    const [lo, hi] = [g.minY + iy * g.cell, g.minY + (iy + 1) * g.cell];
-    const [ta, tb] = a.y === b.y ? [0, 1] : [(lo - a.y) / (b.y - a.y), (hi - a.y) / (b.y - a.y)];
-    const [t0, t1] = [Math.max(0, Math.min(ta!, tb!)), Math.min(1, Math.max(ta!, tb!))];
-    if (t0 >= t1) continue;
-    const xs = [at(a.x, b.x, t0), at(a.x, b.x, t1)].sort((p, q) => p - q) as [number, number];
-    const [x0] = axisCells(xs[0] - g.minX, g.cell, g.nx);
-    const [, x1] = axisCells(xs[1] - g.minX, g.cell, g.nx);
-    for (let ix = Math.max(0, x0); ix <= Math.min(g.nx - 1, x1); ix++) {
-      const left = g.minX + ix * g.cell;
-      if (xs[0] === xs[1] || Math.min(xs[1], left + g.cell) > Math.max(xs[0], left)) out.push(iy * g.nx + ix);
+    let t0 = 0;
+    let t1 = 1;
+    if (dy !== 0) {
+      const ta = (minY + iy * cell - a.y) / dy;
+      const tb = (minY + (iy + 1) * cell - a.y) / dy;
+      t0 = Math.max(0, Math.min(ta, tb));
+      t1 = Math.min(1, Math.max(ta, tb));
+      if (t0 >= t1) continue;
+    }
+    const p = a.x + (b.x - a.x) * t0;
+    const q = a.x + (b.x - a.x) * t1;
+    const [lo, hi] = [Math.min(p, q), Math.max(p, q)];
+    const x0 = axisCells(lo - minX, cell, nx)[0];
+    const x1 = axisCells(hi - minX, cell, nx)[1];
+    for (let ix = x0; ix <= x1; ix++) {
+      const left = minX + ix * cell;
+      if (lo === hi || Math.min(hi, left + cell) > Math.max(lo, left)) out.push(iy * nx + ix);
     }
   }
   return out;
@@ -2523,14 +3067,14 @@ function labelPointOrbit(poly: readonly Point[]): Point[] {
  * that seeds one cell reads exactly that cell's centre, as it always did; one on a lattice
  * line seeds both sides, and which side the search reached a cell from first is a queue
  * order, so the straight line takes the nearer side — the same number however the plan is
- * turned or flipped.
+ * turned or flipped. `detour` is the ratio of `walk` mm to that line, both taken from the door's inner face.
  */
 export function entranceAim(nav: Extract<Nav, { kind: "ok" }>): {
   straightSq(k: number, s: number): number;
-  straight(k: number, s: number): number;
+  detour(walk: number, k: number, s: number): number;
   entranceOf(s: number): number;
 } {
-  const { g, sourceEntrance, entranceSeeds } = nav;
+  const { g, sourceEntrance, entranceSeeds, entranceLead } = nav;
   const seedsOf = (s: number): number[] => entranceSeeds[sourceEntrance[s]!]!;
   return {
     straightSq(k, s) {
@@ -2542,14 +3086,15 @@ export function entranceAim(nav: Extract<Nav, { kind: "ok" }>): {
       }
       return best;
     },
-    straight(k, s) {
+    detour(walk, k, s) {
       const c = centreOf(g, k);
       let best = Infinity;
       for (const e of seedsOf(s)) {
         const o = centreOf(g, e);
         best = Math.min(best, Math.hypot(c.x - o.x, c.y - o.y));
       }
-      return best;
+      const lead = entranceLead[sourceEntrance[s]!]!;
+      return best > 0 ? r2((walk + lead) / (best + lead)) : 1;
     },
     entranceOf: (s) => sourceEntrance[s]!,
   };

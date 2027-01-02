@@ -493,7 +493,8 @@ describe("a door without the clause", () => {
   /** Taken from `main`'s `leaves.ts` (781ed84f) with this body: every door and window of the plans below, at five times. */
   // RM9.630: parallel jambs on curved doorways (was 3635078e).
   // RM9.347: both bedroom windows moved (was 3635078e).
-  const POSES = { doors: 244, pairs: 11, sha: "c99c9fedc87fa0993402295b23fe2d9ef49f0417eb27b2094c550d8986929855" }; // RM9.949 (was 3b0121f3)
+  // RM9.1103: hexagon-pavilion's sliding door writes `slide right` (was c99c9fed).
+  const POSES = { doors: 244, pairs: 11, sha: "b429faa060fd86ab2506524dda78f23415dabb225ab68397d3633e7e63f05a1f" }; // RM9.949 (was 3b0121f3)
   it("takes the poses it took, one solid or a pair, in every shipped plan and every kind", { timeout: 60_000 }, () => {
     const kinds = ["hinged", "double", "sliding", "barn", "pocket", "bifold", "glazed_sliding", "garage"].flatMap((k) =>
       ["", ...(k === "barn" || k === "pocket" ? ["slide both", "slide right"] : [])].map((c) =>

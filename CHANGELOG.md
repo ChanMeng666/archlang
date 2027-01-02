@@ -9,6 +9,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Behaviour change.** `W_DOORWAY_BLOCKED` and `W_EXIT_APPROACH_BLOCKED` read the part of a `sliding` or `glazed_sliding`
+  door that opens, not the whole doorway: the half its panel slides away from, or the middle half of a `glazed_sliding` door
+  with `slide both`.
+  A sofa in front of the fixed glass no longer raises either, and one in front of the half that opens now raises
+  `W_EXIT_APPROACH_BLOCKED` even where the floor before the fixed glass is clear. Plans can gain or lose
+  these warnings. Where the door writes no `slide`, the hint says that the half that opens is the one drawn by default,
+  and offers `slide right` where that clears the warning for every door the statement draws. `repair` and the `clearances` facts of `describe` follow. The places that hints and `finish` offer
+  still keep the 300 mm in front of the whole doorway clear, and the text of `W_PATH_TOO_NARROW` now says "the half that opens" of such a door.
+  The walk (`circulation`) still reads the whole doorway of such a door where one panel moves: only the clear-floor checks and
+  `clearances` read the half that opens.
+  See [`W_EXIT_APPROACH_BLOCKED`](https://archlang.uk/error-codes#w_exit_approach_blocked).
+- Beside an outside wall slightly off square, `dims auto walls` no longer marks a partition on a facade the partition
+  stops short of. Its chain there read as if the partition ran on to the outside wall. Plans that are square
+  or clearly sloped draw as before. [Language reference](https://archlang.uk/language-reference).
+- When no position fits a door, `E_OPENING_NIB` no longer suggests a width that leaves less than 700 mm to walk through:
+  under 760 mm for one leaf, or 1520 mm for a `double` door, whose width two leaves share. The "widest fit here" and "for more width"
+  hints could name 700 mm a leaf, and the widest fit from a jamb any width at all, so `W_PATH_TOO_NARROW` could follow. Where the wall has no room for such a door, no width is suggested.
+  Cased openings and windows are offered what they were. See [`E_OPENING_NIB`](https://archlang.uk/error-codes#e_opening_nib).
+- `impact` and `diff` say what changed on a worktop that turns a corner. A new `depth` gives both figures, where the row only
+  said "changed", and a point of the `back` line that moved is named with where it was and where it is, also beside a move or
+  a new size. Other pieces read as before (#2836).
+- The door counts of `describe --facts quantities` and `archlang takeoff` no longer add doors with different `leaf` or `clear opening`
+  sizes into one row. Doors that write one have a row for each pair of sizes, with `leaf_mm` and `clear_opening_mm`, and
+  the tables, the CSV and the Playground's Takeoff tab gain a column for each that a door writes. Without them
+  nothing changes. See [Quantities](https://archlang.uk/analysis#quantities-lengths-perimeters-areas-and-counts).
 - **Behaviour change.** A door, window or opening `width` under 10 mm, such as `width 0.9`, and a `polygon` room with every
   coordinate under 100 mm now raise `W_LENGTH_IN_METRES`, as a room or furniture size does. They were drawn a few
   millimetres wide and nothing named the unit as the cause. Where the lengths are written as numbers the hint gives the clause in millimetres (`width 900`).
@@ -83,19 +108,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [the JavaScript page](https://archlang.uk/javascript) also check in a strict `.ts` file, and a plan with a mistake
   stops them with that mistake.
 - Joining a drawing's walls holds less memory, and what it indexes stays bounded. No limit moves and no drawing changes.
+- **Behaviour change.** A room written as a `polygon`, an L-shaped room too, could miss `W_PATH_TOO_NARROW`
+  where a piece stood at its door: a 291 mm gap read as a 700 mm walk. It now reads as the rectangle does,
+  300 mm and no way in.
+- **Behaviour change.** A half turn or a mirror no longer changes what the walk says of a plan whose sides are
+  not whole multiples of the grid cell (100 mm in a dwelling): a 400 mm gap beside a cabinet was no way in, and
+  a 700 mm walk in the plan turned round. The cells now stand in the middle of the plan, and a straight wall
+  takes every cell it stands in. Most walks in `describe().circulation` that move read about 100 mm less, and
+  some move by a few cells. The walk drawn by `--overlay circulation` moves too. A width quoted by
+  `W_PATH_TOO_NARROW` can be less than the gap drawn (a 300 mm gap as 200 mm). Existing plans can gain
+  `W_PATH_TOO_NARROW` or `W_CIRCUITOUS_PATH` and fail `lint --strict`.
+- **Behaviour change.** `detourRatio` in `describe().circulation`, which `W_CIRCUITOUS_PATH` reads, now takes the
+  walk and the straight line from the inner face of the entrance's wall, not from the middle of the first grid
+  cell. It reads the same or a little less. The limit of 3 is unchanged, so a plan just over it can lose
+  `W_CIRCUITOUS_PATH`.
+- **Behaviour change.** `W_ROOM_NO_CLEAR_PATH` now reports a rectangular room whose doorway is closed from
+  jamb to jamb, as it did for a polygon. A door with floor open beside the piece is no longer called
+  closed because its middle is covered. Existing plans can gain or lose this warning, and one that gains
+  it fails `lint --strict`. A room whose doorways are too much to read is skipped, and the coverage
+  report says so.
+- The examples `hexagon-pavilion` and `garden-cottage` write `slide right` on one sliding door each, so its open half is clear of
+  the furniture beside it by the default rules. Under `accessibility-advisory` the garden door of `garden-cottage` still has one
+  warning: the bed leaves 950 of the 1200 mm that open. See [`W_EXIT_APPROACH_BLOCKED`](https://archlang.uk/error-codes#w_exit_approach_blocked).
 - Drawing a plan, finding where a label stands on a polygon, and indexing the walls and lines the labels keep
   off, are now bounded work: they count toward the room labels' existing limit, before they are done. No limit
   is raised, and no shipped example draws differently. Past the limit the plan still draws and warns
   `W_LABEL_LIMIT`, which now says so: a polygon's label not yet placed stands at its centroid. There a surface's
   label, or the area figure of a room with no name, may lie off its own outline, and a piece of furniture's
   label that does not fit is left out.
-- **Behaviour change.** `W_PATH_TOO_NARROW` now names every room that one narrow door, demolished-wall passage
-  or stair across a door holds: "The walk to "Bath", "Bed" and "Study" meets the same bottleneck." Past four it
-  names three and counts the rest. It used to name only the room written first, so moving a `room` line changed
-  the warning. The warning is now on the room fewest doors in from the entrance, whatever the order, and the same
-  on a turned or mirrored page for rooms with a label or an id. Where a room further in was written first and its warning named two doors, the
-  nearer room behind only the first door now has its own warning as well. An `expect` on a room the warning has
-  left is then unused. A plan without this warning does not gain it.
+- **Behaviour change.** `W_PATH_TOO_NARROW` now names every room that one narrow door, demolished-wall passage,
+  narrow place between a passage's walls or columns, or stair across a door holds: "The walk to "Bath", "Bed" and
+  "Study" meets the same bottleneck." Past four it names three and counts the rest. It used to name only the room
+  written first, so moving a `room` line changed the warning, and how many there were. The warning is now on the room
+  fewest doors in from the entrance, whatever the order, and the same on a turned or mirrored page, unless two
+  rooms share a label and an area and have no id. Where a room further in was written first and its warning named two doors, the nearer room behind
+  only the first door now has its own warning as well. An `expect` on a room the warning has left is then unused. Of
+  two narrow routes from one room the narrower is named. A plan whose order hid a finding can gain one and fail
+  `lint --strict`.
 - **Behaviour change.** A `sofa_l` or `corner_sofa` is now checked as the L it draws, not as its whole rectangle
   ([#2836](https://github.com/ChanMeng666/archlang/issues/2836)). A coffee table, the end of a partition or a column in its empty
   corner no longer raises `W_FURNITURE_OVERLAP` or `W_FURNITURE_WALL_COLLISION`, and the corner is floor for the walking checks, for doorway
@@ -169,7 +218,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** `repair` stops in better places and says why it stopped, so it can give another answer than
   before for the same plan.
   - A piece it cannot settle is no longer left in the next room, and stays where you drew it if that is no worse.
-  - A piece moved off a doorway from outside goes past the 914 mm a way out needs, not only past the door's landing.
+  - A piece moved off a doorway from outside goes past the 914 mm a way out needs, not only past the door's landing,
+    unless the door's swing is what moves it.
   - Two overlapping pieces are parted by the shortest way off, and by another side when that way ends in a wall,
     outside the room, in front of a fixture or in front of a way out. When two ways are equally short, a stated order
     picks one and the change log says so; where it cannot tell them apart, the piece stays and the report says so. Far
@@ -179,8 +229,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A walk that is too narrow already is not made narrower, unless a piece has to come out of a wall. The report
     then gives both widths. Nor is a room sealed off at its own door. Only the piece that would do it stays behind.
   - The report gives the real reason a piece stopped, such as a walk it would narrow or a doorway in a curved
-    wall, instead of "repair's fixpoint ended". It names a new warning
-    that a move brought: a bath with no free place along its wall, for one, can end away from it.
+    wall, instead of "repair's fixpoint ended". It names a new
+    warning about the way through or about a piece's clearance that moving a piece brought.
   - "Swap W and H" comes with the `at`, `size` and `rotate` to write, where one of the places tried is clear.
   - A piece that ends where it began keeps your own statement.
 - **Behaviour change.** The passage a wall marked `status demolish` leaves is measured to the faces the walls that
@@ -358,6 +408,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The list of [packages built on ArchLang](https://archlang.uk/extend) now includes the community package
+  [`archlang-ifc`](https://www.npmjs.com/package/archlang-ifc) by gerontec (#1575). It writes a plan as an IFC4 file
+  and reads IFC back as a draft. It is independent and not reviewed; the core and the 3D package still write no IFC.
 - A window can say where its frame stands in the thickness of its wall
   ([#2859](https://github.com/ChanMeng666/archlang/issues/2859)). `reveal outside 100` is the distance from that face of
   the wall to the near side of the frame (`outside`, `inside`, or the room on that side), and `frame 70` the frame's depth:
@@ -471,6 +524,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Behaviour change:** in a room used as `hall`, `circulation` or `entry`, the walk is now held to the clear width
+  between the walls and columns, so a corridor narrower than its doors is no longer silent. `describe()` reports that
+  width in `circulation` (`bottleneckClearWidthMm`), and `W_PATH_TOO_NARROW` names the passage and the two faces. The
+  limits are the same (700 mm, or 900 mm with `--profile accessibility-advisory`), and a width equal to the limit is
+  not reported. A plan that was clean may now show this warning. Furniture that narrows a corridor against its wall,
+  and the walls of other rooms, are still not measured. Where there are too many walls to read,
+  `circulation.sides_omitted` says so.
 - The [language reference](https://archlang.uk/reference) and the other pages with editable examples show each
   example's drawing as soon as the page opens, without scripts too, and when printed. An example becomes an editor
   as you come near it, and the page no longer moves when it does.

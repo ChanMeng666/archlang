@@ -505,6 +505,13 @@
     {"id":"RM-D502","question":"两块屋面共用一道墙，墙跟哪一块（RM9.969）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d502","supersedes":[],"supersededBy":[]},
     {"id":"RM-D503","question":"没人用的短包名要不要占（RM9.972）","ruling":"所有者决定（2027-01-02）：","section":"§6.169","anchor":"rm-d503","supersedes":[],"supersededBy":[]},
     {"id":"RM-D504","question":"组件里的门，怎样找到组件外的墙（RM9.996）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d504","supersedes":[],"supersededBy":[]},
-    {"id":"RM-D505","question":"要不要向 npm 申请取得未加作用域的包名 `archlang`（RM9.972）","ruling":"所有者决定（2027-01-03）：","section":"§6.169","anchor":"rm-d505","supersedes":[],"supersededBy":[]}
+    {"id":"RM-D505","question":"要不要向 npm 申请取得未加作用域的包名 `archlang`（RM9.972）","ruling":"所有者决定（2027-01-03）：","section":"§6.169","anchor":"rm-d505","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D506","question":"淋浴的水流进排水沟，写法放在哪里（#2855，gerontec 的设计稿，RM9.1085）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d506","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D507","question":"外壳被外墙隔开时，总内部面积怎样算（RM9.976，对照 C 节，RM9.1090）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d507","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D508","question":"统一叠放次序后，哪些存值重取（RM9.1069）","ruling":"协调者按存值规则定（2027-01-02），逐行列明，另一位审查者同意：","section":"§6.169","anchor":"rm-d508","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D509","question":"`test/room-from-walls.test.ts` 的三行（RM9.1104，#2613）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d509","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D510","question":"门窗站在墙厚里的哪个位置（#2859，设计稿）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d510","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D511","question":"按背线画台面，分几步做（#2836，设计稿 第 7 节）","ruling":"受托（2027-01-02，协调者，沿用 RM-D437）：","section":"§6.169","anchor":"rm-d511","supersedes":[],"supersededBy":[]},
+    {"id":"RM-D512","question":"两条门口检查怎样读推拉门（RM9.1103）","ruling":"协调者按存值规则定（2027-01-02），逐行列明，另一位审查者同意：","section":"§6.169","anchor":"rm-d512","supersedes":[],"supersededBy":[]}
   ]
 }

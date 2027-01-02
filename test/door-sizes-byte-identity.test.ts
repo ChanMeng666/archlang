@@ -41,7 +41,8 @@ const BASELINE: [digest: string, row: string][] = WHOLE.digestFirst([
     "8665ef421ca8fc42432f57dae865a394a066a07cc4f6f225f6ee5fbada43b0a3",
   ],
   ["an opening after a door on one line", "96d5d1c33c2d2305e8b89cf3326bcf693538ff5b49d0898bad3d132f6692db7b"],
-  ["ids leaf and clear", "fa6c4a552fa39a2a7f0d44317eeea3f59cadbe7d5ab53b98ee3b5ed1cc677d4d"],
+  // RM-D488: `detourRatio` counts from the door's inner wall face (was fa6c4a55).
+  ["ids leaf and clear", "a96d8acea3f0b01ce6ce74fc36fb63a0bd5170341392fa23cfb00d07760468cd"],
 ]);
 
 suite("a door's `leaf` and `clear opening`: the byte-identity law", () => {

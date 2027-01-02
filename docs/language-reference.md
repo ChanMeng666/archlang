@@ -3039,7 +3039,10 @@ the sliding family, and it counts as a door in the access graph, the schedule an
 A `sliding` or `glazed_sliding` door has two panels and only one moves, so a person passes through half
 the doorway; of the four panels of `slide both` the middle two move, which leaves half too. [`W_DOOR_CLEARANCE`](error-codes.md#w_door_clearance) and the route width read **half** the
 door's `width`, the nominal share of one panel of two, as they read one leaf of a `double` door. A
-1500 mm `sliding` door is estimated at 690 mm clear: 750 less the 60 mm allowance. For one panel that
+1500 mm `sliding` door is estimated at 690 mm clear: 750 less the 60 mm allowance. The clear floor of
+[`W_DOORWAY_BLOCKED`](error-codes.md#w_doorway_blocked) and [`W_EXIT_APPROACH_BLOCKED`](error-codes.md#w_exit_approach_blocked)
+is read in front of the half that opens: the half the panel slides away from (the end of the door towards the
+start of the wall with `slide right`), or the middle half of a `glazed_sliding` door with `slide both`. For one panel that
 leaves the whole doorway free, write `pocket` or `barn`: both keep the whole `width`.
 
 **The sizes of a swinging leaf: `leaf <mm>` and `clear opening <mm>`.** A door schedule often gives three
@@ -6694,7 +6697,7 @@ interface CirculationModel {
     roomId: string;
     walkDistanceMm: number;        // NEAREST entrance → room, over the eroded grid
     bottleneckClearWidthMm: number;// narrowest unavoidable clear width, widest way in from any entrance
-    detourRatio: number;           // walkDistance ÷ straight-line from its own entrance (≥ ~1)
+    detourRatio: number;           // walk ÷ straight line, both from its entrance's inner wall face (≥ ~1)
     entranceId?: string;           // that nearest entrance — only when the plan has several
   }[];
   routes: {             // key functional routes (kitchen→living, bedroom→bath)
@@ -6702,6 +6705,7 @@ interface CirculationModel {
     walkDistanceMm: number; bottleneckClearWidthMm: number; detourRatio: number;
   }[];
   columns_omitted?: "budget" | "plan-budget"; // too many columns to read: a walk may cross one
+  sides_omitted?: "plan-budget"; // too many walls and columns beside the passages: a walk may be narrower
   ways_around_omitted?: "budget"; // too many cells to look for a way around the passages demolished walls leave
 }
 ```
@@ -6709,7 +6713,9 @@ interface CirculationModel {
 Two advisory lint rules read this model (see [ADR 0008](adr/0008-circulation-as-facts.md)):
 
 - **`W_PATH_TOO_NARROW`** — a walk pinches below `minPathClearWidthMm` (default
-  **700 mm**; the `accessibility-advisory` profile raises it to **900 mm**).
+  **700 mm**; the `accessibility-advisory` profile raises it to **900 mm**). In a room
+  used as `hall`, `circulation` or `entry` the walls and columns count, and the message names the two
+  that stand too close.
 - **`W_CIRCUITOUS_PATH`** — a room's `detourRatio` exceeds `maxDetourRatio`
   (**3.0×**), i.e. it's reached the long way round.
 

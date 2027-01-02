@@ -229,12 +229,14 @@ const BASELINE: [string, string, string][] = [
     // RM9.641: remove window masks and preserve ARC angles (was 88355c4f) — DXF
     // RM9.630: parallel jambs on curved doorways (was 88355c4f).
     // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was a146d463) — DXF
-    "5b8a443dd3eea7c940aef19993093cafc300bdbf52fa0d83daa125e164db09d1", // RM9.949 (was dcb1da29); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 5329f641). RM9.510: a free wall end stops on its last point (was 9f4aa5a8). RM9.367: remove duplicate φ6000 (was 114a888c)
+    // RM9.1103: this example's sliding door writes `slide right` (was 5b8a443d).
+    "3006a5c92685ec322020470ee4012fd91fa42c50c6526a0c4d89a761e6b4f09f", // RM9.949 (was dcb1da29); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was 5329f641). RM9.510: a free wall end stops on its last point (was 9f4aa5a8). RM9.367: remove duplicate φ6000 (was 114a888c)
     // RM9.535: no box round a doorway, page at most 14,400 pt (was eb81ceac) — PDF
     // RM9.630: parallel jambs on curved doorways (was 957db9f1).
     // RM9.940: text sits where the PNG sets it, 0.159 em higher; nothing else moves (was b43ef80e) — PDF
     // RM9.914: colours and pens come before the path; the same operators and pixels (was c30770a6) — PDF
-    "6fbd52e760ce1171086e52ff5e5cc9c54fc9b58f6eeec83364ac34531d89c6d4", // RM9.949 (was c356ea3a); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e2b80d27). RM9.510: a free wall end stops on its last point (was c93804d6) — PDF. RM9.367: remove duplicate φ6000 (was f04f6e01)
+    // RM9.1103: this example's sliding door writes `slide right` (was 6fbd52e7).
+    "75137c669465e45fdc17871ba174a0d55242ea6da639aec4bbf9319684cdecab", // RM9.949 (was c356ea3a); RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e2b80d27). RM9.510: a free wall end stops on its last point (was c93804d6) — PDF. RM9.367: remove duplicate φ6000 (was f04f6e01)
   ],
   // RM4.2 (J18): a cased opening is a block; with its blocks taken off it is the previous digest (`test/dxf-pin-projection.test.ts`) (was d46dd867)
   [
@@ -1021,7 +1023,8 @@ const worldOf = (name: string) => {
 // RM9.914: colours and pens come before the path; the same operators and pixels (was 37dd48b9).
 // RM9.1070: the walls of four rows have their material, and nothing else moves (was a211e353).
 // RM9.994: the thicker of two walls in line stops where a third meets them squarely (was 3cba4319).
-const PDF_CONTENT = "369630477f485638cf8b8051816a9a5d33010a0309f05b20231f97c0fee40c13"; // RM9.949 (was c5514443); RM9.621: the wall-thickness figures leave the floor for one line of words (was 380817ef). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e0b5cc80). RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
+// RM9.1103: hexagon-pavilion's sliding door writes `slide right` (was 36963047).
+const PDF_CONTENT = "42182128aa1bc4c5efca56e7a9c01944c0e2714e378991c777d9a7fe7d9b3d01"; // RM9.949 (was c5514443); RM9.621: the wall-thickness figures leave the floor for one line of words (was 380817ef). RM9.609: hexagon-pavilion's east and west partitions run into the drum (was e0b5cc80). RM9.510: a free wall end stops on its last point (was 5be12b85). RM9.542: classroom-block alone (was c09a6b3c)
 
 /** The optional `pdfkit` probe, once at collection time (see `test/roof.test.ts`). */
 async function hasPdfkit(): Promise<boolean> {

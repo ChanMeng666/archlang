@@ -43,7 +43,7 @@ plan "Garden Cottage" {
     door id=d_bed1 between r_hall and r_bed1 at 600 from start width 800 swing into r_bed1
     opening id=o_living between r_hall and r_living at 3000 from start width 1600
     door id=d_terrace bifold on r_living.bottom at 3000 from start width 2400 swing inward
-    door id=d_deck glazed_sliding on r_bed1.bottom at 1500 from start width 2400
+    door id=d_deck glazed_sliding on r_bed1.bottom at 1500 from start width 2400 slide right
 
     # ---- windows ----
     window casement on r_boot.top at 1700 from start width 700

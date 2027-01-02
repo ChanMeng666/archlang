@@ -275,8 +275,8 @@ describe("what the review of RM9.951 found", () => {
     const before = errors(src("column at (4100,1450) size 300x300"))[0]!;
     expect(before.hints![0]).toBe(`The widest fit here is \`width 900\`.${NOTE}`);
     expect(before.fixes![0]!.title).toContain(NOTE.trim());
-    const beside = src("column at (4100,1950) size 300x50");
-    expect(errors(beside)[0]!.hints![0]).toBe("The widest fit here is `width 700`.");
+    const beside = src("column at (4100,1980) size 300x50");
+    expect(errors(beside)[0]!.hints![0]).toBe("The widest fit here is `width 760`.");
     expect(watched(paste(beside, errors(beside)[0]!.fixes![0]!))).toEqual([]);
     // A wide opening that no doorway's width of is clear: the widest clear one is a doorway or less.
     const wide = framed(

@@ -910,7 +910,7 @@ const COMMANDS: ManifestCommand[] = /* @__PURE__ */ pure(() => [
         alias: "-f",
         arg: "<csv|md>",
         description:
-          "csv: one row per figure (`level,section,item,width_mm,field,value`, plus a final `status` if any wall declares one); md: one table per section and storey (default md). Both report room area to wall centrelines (area_centreline_m2) and net floor area (area_net_m2) when available",
+          "csv: one row per figure (`level,section,item,width_mm,field,value`, then `leaf_mm` and `clear_opening_mm` where a door writes one, plus a final `status` if any wall declares one); md: one table per section and storey (default md). Both report room area to wall centrelines (area_centreline_m2) and net floor area (area_net_m2) when available",
       },
       WASTE_FLAG,
       IMPORT_ROOT_FLAG,

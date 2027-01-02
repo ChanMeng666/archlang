@@ -5,7 +5,7 @@ import { placeOnEdge } from "../src/opening-relation.js";
 import { compile, type Diagnostic, lint } from "../src/index.js";
 import { passableDoorWidthMm } from "../src/lint/passable-door.js";
 import { DEFAULT_RULESET } from "../src/lint/ruleset.js";
-import { MIN_BYPASS_HALF_MM } from "../src/opening-junctions.js";
+import { MIN_SUGGESTED_LEAF_MM } from "../src/opening-junctions.js";
 import { AF9_PLANS, af9Fixes, judgeFix, openingsOf, paste, plan } from "./helpers/opening-moves.js";
 
 const walls = "walls from rooms exterior 200 partition 100";
@@ -219,15 +219,15 @@ describe("an offset with no datum", () => {
 
 describe("no position fits the written width", () => {
   it.each([
-    ["door between a and b at center", 700],
-    ["door on b.right at center", 700],
-    ["window on a.left", 700],
-    ["opening between a and b at center", 900],
-  ] as const)("%s keeps the centre, including the flush cased exception", (lead, max) => {
-    // 1100 between centrelines, less two 100 mm half-walls leaves 900 clear.
-    const src = plan("width", pair(1100, `${lead} width 1000`));
+    ["door between a and b at center", 760, 1160],
+    ["door on b.right at center", 760, 1160],
+    ["window on a.left", 700, 1100],
+    ["opening between a and b at center", 900, 1100],
+  ] as const)("%s keeps the centre, including the flush cased exception", (lead, max, run) => {
+    // 1100 between centrelines, less two 100 mm half-walls leaves 900 clear. A door wants 60 mm more.
+    const src = plan("width", pair(run, `${lead} width 1000`));
     const [out] = repairs(src, nib, "width 1000", [`width ${max}`]);
-    expect(openingsOf(out!)[0]).toMatchObject({ width: max, at: { y: 550 } });
+    expect(openingsOf(out!)[0]).toMatchObject({ width: max, at: { y: run / 2 } });
     refusal(src.replace("width 1000", `width ${max + 1}`), nib);
   });
 
@@ -235,32 +235,32 @@ describe("no position fits the written width", () => {
     const src = plan(
       "local",
       "let w = 800",
-      pair(1100, "door between a and b at center width (w + 0) swing into b"),
+      pair(1160, "door between a and b at center width (w + 0) swing into b"),
       "window on a.top at center width w",
     );
-    const [fixed] = repairs(src, nib, "width (w + 0)", ["width 700"]);
-    expect(openingsOf(fixed!.replace("w = 800", "w = 950")).map((o) => o.width)).toEqual([700, 950]);
+    const [fixed] = repairs(src, nib, "width (w + 0)", ["width 760"]);
+    expect(openingsOf(fixed!.replace("w = 800", "w = 950")).map((o) => o.width)).toEqual([760, 950]);
   });
 
   it("uses the host's half thickness and rounds down to the grid", () => {
     const src = plan(
       "grid",
       "grid 50",
-      pair(1300, "door between a and b at center width 900").replace("partition 100", "partition 350"),
+      pair(1400, "door between a and b at center width 1000").replace("partition 100", "partition 350"),
     );
-    repairs(src, nib, "width 900", ["width 750"]);
-    refusal(src.replace("width 900", "width 800"), nib);
+    repairs(src, nib, "width 1000", ["width 850"]);
+    refusal(src.replace("width 1000", "width 900"), nib);
   });
 
   it("respects an off-centre end and the active leaf of a double door", () => {
-    const src = plan("end", pair(1300, "door between a and b at 550 from end width 1000"));
-    const [out] = repairs(src, nib, "width 1000", ["width 700"]);
-    expect(openingsOf(out!)[0]!.at.y).toBe(750);
-    expect(refusal(src, nib).hints?.join(" ")).toContain("at center width 900");
-    expect(errors(src.replace("at 550 from end width 1000", "at center width 900"))).toEqual([]);
+    const src = plan("end", pair(1360, "door between a and b at 580 from end width 1000"));
+    const [out] = repairs(src, nib, "width 1000", ["width 760"]);
+    expect(openingsOf(out!)[0]!.at.y).toBe(780);
+    expect(refusal(src, nib).hints?.join(" ")).toContain("at center width 960");
+    expect(errors(src.replace("at 580 from end width 1000", "at center width 960"))).toEqual([]);
     const double = (h: number) => plan("leaves", pair(h, "door double between a and b at center width 1800"));
-    repairs(double(1800), nib, "width 1800", ["width 1400"]);
-    expect(refusal(double(1700), nib).fixes).toBeUndefined();
+    repairs(double(1920), nib, "width 1800", ["width 1520"]);
+    expect(refusal(double(1820), nib).fixes).toBeUndefined();
   });
 
   it("withholds a sub-grid window below the minimum, even though 249.999 compiles", () => {
@@ -294,14 +294,14 @@ describe("no position fits the written width", () => {
   });
 
   it("also reports the wider centred option without moving the door", () => {
-    const src = plan("off", pair(1100, "door between a and b at 300 from start width 800"));
+    const src = plan("off", pair(1160, "door between a and b at 300 from start width 800"));
     const d = refusal(src, nib);
     expect(d.fixes).toBeUndefined();
-    expect(d.hints?.join(" ")).toContain("at center width 700");
-    expect(errors(src.replace("at 300 from start width 800", "at center width 700"))).toEqual([]);
-    refusal(src.replace("at 300 from start width 800", "at center width 701"), nib);
-    const blocked = src.replace("width 800", "width 800\ndoor between a and b at center width 700");
-    expect(refusal(blocked, nib).hints?.join(" ")).not.toContain("at center width 700");
+    expect(d.hints?.join(" ")).toContain("at center width 760");
+    expect(errors(src.replace("at 300 from start width 800", "at center width 760"))).toEqual([]);
+    refusal(src.replace("at 300 from start width 800", "at center width 761"), nib);
+    const blocked = src.replace("width 800", "width 800\ndoor between a and b at center width 760");
+    expect(refusal(blocked, nib).hints?.join(" ")).not.toContain("at center width 760");
   });
 
   it("limits the refusal to the selected wall of a split edge", () => {
@@ -322,23 +322,23 @@ describe("no position fits the written width", () => {
   });
 
   it("qualifies the wider centred position inside a placed component", () => {
-    const rooms = pair(1100, "door between a and b at 300 from start width 800");
+    const rooms = pair(1160, "door between a and b at 300 from start width 800");
     const src = plan("placed", "component Unit() {", rooms, "}", "place Unit() as u at (0,0)");
     const d = refusal(src, nib);
-    const hint = d.hints?.find((s) => s.includes("at center width 700"));
+    const hint = d.hints?.find((s) => s.includes("at center width 760"));
     expect(hint).toContain("The walls outside this component were not checked.");
-    expect(errors(src.replace("300 from start width 800", "center width 700"))).toEqual([]);
+    expect(errors(src.replace("300 from start width 800", "center width 760"))).toEqual([]);
     expect(refusal(plan("root", rooms), nib).hints?.join(" ")).not.toContain("outside this component");
   });
 
   it("checks the suggested width's own sliding panel at either centre", () => {
     const pocket = "door pocket between a and b at center width 800 slide right";
-    const d = refusal(plan("short", pair(1100, pocket)), nib);
+    const d = refusal(plan("short", pair(1160, pocket)), nib);
     expect(d.fixes).toBeUndefined();
-    expect(d.hints?.join(" ")).not.toContain("width 700");
-    const long = pocket.replace("center width 800", "550 from start width 2900");
+    expect(d.hints?.join(" ")).not.toContain("width 760");
+    const long = pocket.replace("center width 800", "580 from start width 2900");
     const src = plan("run", pair(3000, long));
-    repairs(src, nib, "width 2900", ["width 700"]);
+    repairs(src, nib, "width 2900", ["width 760"]);
     expect(refusal(src, nib).hints?.join(" ")).not.toContain("at center width 2600");
     expect(refusal(src.replace("slide right", "slide left"), nib).fixes).toBeUndefined();
   });
@@ -367,8 +367,8 @@ describe("no position fits the written width", () => {
       if (room === 1520) expect(narrow(fixed.replace("width 1520", "width 1518"))).not.toEqual([]);
     }
     expect(offered).toBe(3);
-    expect(2 * MIN_BYPASS_HALF_MM).toBe(1520);
-    expect(passableDoorWidthMm(DEFAULT_RULESET)).toBe(MIN_BYPASS_HALF_MM);
+    expect(2 * MIN_SUGGESTED_LEAF_MM).toBe(1520);
+    expect(passableDoorWidthMm(DEFAULT_RULESET)).toBe(MIN_SUGGESTED_LEAF_MM);
   });
 
   it("the widest fit from a jamb distance follows the same rule", () => {
@@ -401,14 +401,14 @@ describe("no position fits the written width", () => {
   });
 
   it("does not overwrite one width for every iteration", () => {
-    const src = plan("loop", pair(1100, "for i in 0..2 { door between a and b at center width 800 }"));
+    const src = plan("loop", pair(1160, "for i in 0..2 { door between a and b at center width 800 }"));
     expect(errors(src).map((d) => [d.code, d.fixes])).toEqual([
       [nib, undefined],
       [nib, undefined],
     ]);
   });
 
-  it.each([1099, 400])("no door suggestion below the default passage width on a %i mm run", (h) => {
+  it.each([1159, 400])("no door suggestion below the default passage width on a %i mm run", (h) => {
     const d = refusal(plan("tight", pair(h, "door between a and b at center width 800")), nib);
     expect(d.fixes).toBeUndefined();
     expect(d.hints?.join(" ")).toMatch(/no position.*width/i);
@@ -420,12 +420,12 @@ describe("edits belong to the opening's own frame and source", () => {
     const src = plan(
       "upper",
       "component Unit() {",
-      pair(1100, "door between a and b at center width 800"),
+      pair(1160, "door between a and b at center width 800"),
       "}",
       "level 1 { room id=a at (0,0) size 5000x3000 }",
       `level 2 { place Unit() as u at (10000,10000) ${frame} }`,
     );
-    repairs(src, nib, "width 800", ["width 700"]);
+    repairs(src, nib, "width 800", ["width 760"]);
     const win = src.replace("door between a and b at center", "window on a.top at 1500");
     repairs(win, datum, "at 1500", ends("1500"));
     expect(refusal(win, datum).hints?.every((h) => /local|component/.test(h))).toBe(true);

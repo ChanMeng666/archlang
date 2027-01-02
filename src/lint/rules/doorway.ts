@@ -16,6 +16,7 @@ import {
   DOORWAY_WIDTH_MM,
   doorLandingRect,
   openingBlock,
+  openSpan,
   pastBow,
   spanAxis,
   withBow,
@@ -41,6 +42,7 @@ import { approachColumns } from "../standing-columns.js";
 import { pieceName } from "../../element-name.js";
 import { maxOf } from "../../many.js";
 import { islandOf, sameIsland } from "../../seating-stools.js";
+import { slideUnwritten } from "./doors.js";
 
 /**
  * Furniture parked in a doorway's straight approach (the clear landing on each side of the
@@ -114,6 +116,7 @@ export const doorwayBlocked: LintRule = {
               short,
               `on the axis facing the door, so it stops ${mm(depth)} mm short of the opening`,
             ),
+            ...slideUnwritten(ctx, d),
             `Or move the door along its wall (\`on <wall> at <pos>\`) so its landing misses ${others.length > 0 ? "every piece" : `"${gn}"`}.`,
           ],
           ...fixesFrom(
@@ -291,7 +294,9 @@ function columnBlocks(
   const what = c.kind === "door" ? "door" : "opening";
   const name = c.kind === "door" ? "Doorway" : capitalise(openingName(ctx, c));
   const derived = c.kind === "opening" && c._derived;
-  const span = c.host?.arc ? null : approachColumns(ctx).gap(c);
+  // Of a sliding door only the part that opens is a way through.
+  const open = openSpan(c);
+  const span = c.host?.arc ? null : approachColumns(ctx).gap({ ...c, ...open });
   return cite(ctx.rules, "doorwayLandingMm", {
     severity: "warning",
     code: "W_DOORWAY_BLOCKED",
@@ -299,9 +304,12 @@ function columnBlocks(
     message: `${name} is blocked — the approach needs ${mm(depth)} mm clear on each side but a column leaves ${mm(gap)} mm (${mm(short)} mm short).`,
     hints: [
       `Column "${column.id}" stands in it: whether a column can move is not in the plan.`,
-      ...(span !== null && span < c.width
-        ? [`At the wall, the longest span clear of columns is ${mm(span)} mm of the ${mm(c.width)} mm doorway.`]
+      ...(span !== null && span < open.width
+        ? [
+            `At the wall, the longest span clear of columns is ${mm(span)} mm of the ${mm(open.width)} mm ${open.width < c.width ? "that opens" : "doorway"}.`,
+          ]
         : []),
+      ...(c.kind === "door" ? slideUnwritten(ctx, c) : []),
       derived
         ? `The opening is derived by \`open between\` and spans the rooms' shared edge: write \`width\` and \`at\` on it, or a \`door\` in its place, where it misses the column.`
         : `Move the ${what} along its wall (\`on <wall> at <pos>\`)${c.kind === "door" && c.on ? ", within the edge of the landing it stands on," : ""} so its landing misses the column.`,

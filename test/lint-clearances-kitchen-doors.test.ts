@@ -708,12 +708,12 @@ suite("W_EXIT_APPROACH_BLOCKED: furniture in the clear floor inside an exterior 
   it("a rug is walked on; a door wider than a doorway keeps a way out while 1200 mm of it is clear", () => {
     expect(of(exit(500).replace("furniture id=f_sofa sofa", "furniture id=f_sofa rug"), EA)).toEqual([]);
     // A 2000 mm door over x 2000–4000: the sofa covers 1000 mm of it, leaving 1000 (under 1200)…
-    const wide = of(exit(500, "door id=d_main sliding at (3000,4000) width 2000 wall shell"), EA);
+    const wide = of(exit(500, "door id=d_main pocket at (3000,4000) width 2000 wall shell"), EA);
     expect(wide.map((d) => d.message)).toEqual([expect.stringContaining("leaves 1000 mm of its 2000 mm width clear")]);
     // …and narrowed to cover 600 mm of it, 1400 mm stays clear: silent.
     expect(
       of(
-        exit(500, "door id=d_main sliding at (3000,4000) width 2000 wall shell").replace(
+        exit(500, "door id=d_main pocket at (3000,4000) width 2000 wall shell").replace(
           "size 2400x900",
           "size 2000x900",
         ),

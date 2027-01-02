@@ -34,7 +34,8 @@ export const BEFORE_BACK_LINE: readonly (readonly [digest: string, row: string])
 
   ["59cccad07ff36a23c651a6930dd4e83a0a768004d30f1ba224c69e22addba490", "examples/garden-loft.arch"],
 
-  ["f3b7e8318da5e23040158cc8d368f04dd3d9f8755bd83589cc3269b3fa89a6f6", "examples/hexagon-pavilion.arch"],
+  // RM9.1103: this example's sliding door writes `slide right` (was f3b7e831).
+  ["1d505ee1f6f8fb5f97b3d27dc3ef0214123c68620ef01786d69796b4d8d04f11", "examples/hexagon-pavilion.arch"],
 
   ["d1582061389d4c8a3415a42004b5df0ca983a8d8466b9c46202703cfcfbbf01c", "examples/hillside-villa.arch"],
 
@@ -118,7 +119,8 @@ export const BEFORE_BACK_LINE: readonly (readonly [digest: string, row: string])
 
   ["6311c4a8c79cbac09940f1aa17127ad8704eadb1e47d9b158053b7a95c55eedf", "examples/showcase/first-room.arch"],
 
-  ["a929cf0d2b8997d2bf3bd2504eaf230e227d9f9c81d42b979e0ba59bbc3f193f", "examples/showcase/garden-cottage.arch"],
+  // RM9.1103: this example's sliding door writes `slide right` (was a929cf0d).
+  ["6c6790a0a73ddc83270b156771acd95d9631a1994b94e1d01c29303fdf0980f6", "examples/showcase/garden-cottage.arch"],
 
   ["c89c8de849fc110d9e528ca0ff25a4a94800d772e6566dae5769cfe0f89bbd1a", "examples/showcase/garden-courtyard.arch"],
 

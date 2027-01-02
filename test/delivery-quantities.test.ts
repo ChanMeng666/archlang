@@ -105,6 +105,40 @@ it("leads a row back to its objects, its line in the plan and the takeoff", () =
   expect(text).toContain("P-01 inside [assumed]");
 });
 
+it("gives doors of one width a row for each `leaf` and `clear opening` they write", () => {
+  const sized = (id: string, clause: string) => ({
+    ...revisions.A,
+    id,
+    source: revisions.A.source.replace(/(id=inside .* width 900)/, `$1${clause}`),
+  });
+  const table = quantityTable(sized("S", " leaf 826"), agreements, { revision: revisions.A, evidence: agreements });
+  expect(table.problems).toEqual([]);
+  expect(row(table, "1.doors.hinged.900")).toMatchObject({
+    raw: 1,
+    status: "counted",
+    objects: ["entry"],
+    field: "quantities.doors[hinged, 900].count",
+    takeoff: { key: ",doors,hinged,900,count", value: 1 },
+    no_longer: [{ id: "inside", now_in: "1.doors.hinged.900.leaf-826" }],
+  });
+  expect(row(table, "1.doors.hinged.900.leaf-826")).toMatchObject({
+    raw: 1,
+    status: "counted",
+    objects: ["inside"],
+    scope: "Every hinged door 900 mm wide with leaf 826 mm. Parts are not counted here",
+    field: "quantities.doors[hinged, 900, leaf 826].count",
+    takeoff: { key: ",doors,hinged,900,count,leaf_mm=826", value: 1 },
+    newly: ["inside"],
+  });
+  const both = quantityTable(sized("T", " clear opening 765 leaf 826"), agreements);
+  expect(both.problems).toEqual([]);
+  expect(row(both, "1.doors.hinged.900.leaf-826.clear-opening-765")).toMatchObject({
+    raw: 1,
+    objects: ["inside"],
+    takeoff: { key: ",doors,hinged,900,count,leaf_mm=826,clear_opening_mm=765", value: 1 },
+  });
+});
+
 it("names the door or window that a count lost, and the row it went to", () => {
   const b = exampleTable("B");
   expect(row(b, "1.doors.hinged.900")).toMatchObject({

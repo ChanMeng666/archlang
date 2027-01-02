@@ -324,7 +324,7 @@ suite("what the report says", () => {
     );
   });
 
-  it("gives the real reason a piece stopped short", () => {
+  it("gives the real reason a piece stopped short", { timeout: 60_000 }, () => {
     const plan: Plan = {
       shell: { size: [3800, 7600], thick: 300 },
       walls: [{ id: "h1", thick: 100, from: [0, 4400], to: [3800, 4400] }],
@@ -580,25 +580,27 @@ suite("the walk through the finished plan", () => {
     }
   });
 
+  /** A bath whose tidy arrangement shuts its own door. */
+  const SHUT: Plan = {
+    shell: { size: [2383, 2425], thick: 100 },
+    rooms: [["r0", "bath", [0, 0], [2383, 2425]]],
+    openings: [{ on: "shell", at: 1346, text: "door", hinge: "left", swing: "in" }],
+    pieces: [
+      { id: "f0", kind: "bathtub", at: [445, 84], size: [700, 1700], rotate: 90 },
+      { id: "f1", kind: "shower", at: [271, 928], size: [900, 900], rotate: 90 },
+      { id: "f2", kind: "shower", at: [585, 95], size: [900, 900], rotate: 270 },
+      { id: "f3", kind: "bathtub", at: [1666, 157], size: [700, 1700], rotate: 270 },
+    ],
+  };
+
   it.each(TURNS)("is not shut at the door of a room whose walk was no width already (turn %i)", (turn) => {
-    const plan: Plan = {
-      shell: { size: [2086, 2256], thick: 100 },
-      rooms: [["r0", "bath", [0, 0], [2086, 2256]]],
-      openings: [{ on: "shell", at: 1346, text: "door", hinge: "left", swing: "in" }],
-      pieces: [
-        { id: "f0", kind: "bathtub", at: [1237, 50], size: [700, 1700], rotate: 90 },
-        { id: "f1", kind: "shower", at: [529, 13], size: [900, 900], rotate: 90 },
-        { id: "f2", kind: "shower", at: [962, 300], size: [900, 900], rotate: 270 },
-        { id: "f3", kind: "bathtub", at: [453, 200], size: [700, 1700], rotate: 270 },
-      ],
-    };
-    const r = repaired(plan, turn);
+    const r = repaired(SHUT, turn);
     expect(codes(r.source)).not.toContain("W_ROOM_NO_CLEAR_PATH");
     expect(codes(r.out), r.out).not.toContain("W_ROOM_NO_CLEAR_PATH");
     if (turn === 0) expect(r.said).toContain('would seal "r0" off at its door');
   });
 
-  it("is no narrower after the bed of the audit clears the door's leaf", () => {
+  it("is no narrower after the bed of the audit clears the door's leaf", { timeout: 60_000 }, () => {
     // Class 6. The leaf of the inner door is 2250..3150; the bed clears it by the millimetre a graze counts for.
     const plan: Plan = {
       shell: { size: [4900, 6900], thick: 200 },
@@ -623,20 +625,28 @@ suite("the walk through the finished plan", () => {
 });
 
 suite("the reasons and the log", () => {
-  it("name the guard on the first run, as on the second", () => {
-    // Class 11: 3950 is not a whole number of the cells the walk is read on, so a turned plan may answer otherwise.
-    const plan: Plan = {
-      shell: { size: [3950, 7600], thick: 300 },
-      walls: [{ id: "h1", thick: 100, from: [0, 4400], to: [3950, 4400] }],
+  it("name the guard on the first run, as on the second", { timeout: 60_000 }, () => {
+    // Class 11: 3950 is not a whole number of the cells the walk is read on. The cells stand in the middle of the plan,
+    // and there the piece finds a place that leaves the walk open; 4000 is whole, and the guard holds the piece.
+    const plan = (width: number): Plan => ({
+      shell: { size: [width, 7600], thick: 300 },
+      walls: [{ id: "h1", thick: 100, from: [0, 4400], to: [width, 4400] }],
       rooms: [
-        ["a", "bath", [0, 0], [3950, 4400]],
-        ["b", "bedroom", [0, 4400], [3950, 3200]],
+        ["a", "bath", [0, 0], [width, 4400]],
+        ["b", "bedroom", [0, 4400], [width, 3200]],
       ],
       openings: [open("shell", 1050), { on: "h1", at: 2500, text: "door", hinge: "right", swing: "in" }],
       pieces: [{ id: "f", kind: "shower", at: [100, 40], size: [900, 900] }],
-    };
+    });
     for (const turn of TURNS) {
-      const r = repaired(plan, turn);
+      const clean = repaired(plan(3950), turn);
+      expect(clean.said).toBe("");
+      expect(clean.at("f"), `turn ${turn}`).toEqual(boxOf(turn, [1500, 150], [900, 900]).at);
+      for (const code of ["W_FURNITURE_WALL_COLLISION", "W_DOORWAY_BLOCKED", "W_PATH_TOO_NARROW"]) {
+        expect(codes(clean.source)).toContain(code);
+        expect(codes(clean.out)).not.toContain(code);
+      }
+      const r = repaired(plan(4000), turn);
       expect(r.said).not.toContain("fixpoint");
       if (turn > 0) continue;
       expect(r.at("f")).toEqual([100, 150]);

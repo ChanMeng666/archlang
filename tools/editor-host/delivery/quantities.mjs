@@ -98,13 +98,23 @@ const addsUp = (parts, published) => {
   return published !== undefined && parts.reduce((n, m2) => n + cents(m2), 0) === cents(published);
 };
 
+/** The sizes a door can write of its own: as its count gives them, as the door's fact does, and as the plan does. */
+const DOOR_SIZES = [
+  ["leaf_mm", "leaf", "leaf"],
+  ["clear_opening_mm", "clear_opening", "clear opening"],
+];
+
 function takeoffRows(source) {
   const [header, ...lines] = takeoffCsv(takeoffSummary(source)).trim().split("\n");
-  const columns = header.split(",").length;
+  const names = header.split(",");
+  const columns = names.length;
+  // Doors alike but for a size they write are rows of their own, so a written size belongs to the key.
+  const sizes = DOOR_SIZES.map(([name]) => [name, names.indexOf(name)]).filter(([, i]) => i >= 0);
   const rows = new Map();
   for (const line of lines) {
     const cells = line.split(",");
-    if (cells.length === columns) rows.set(cells.slice(0, 5).join(","), Number(cells[5]));
+    const own = sizes.flatMap(([name, i]) => (cells[i] ? [`${name}=${cells[i]}`] : []));
+    if (cells.length === columns) rows.set([...cells.slice(0, 5), ...own].join(","), Number(cells[5]));
   }
   return rows;
 }
@@ -423,25 +433,44 @@ function measure(revision, evidence) {
     ]) {
       const members = new Map();
       for (const o of list) {
-        const key = JSON.stringify([section === "doors" ? (o.kind ?? "hinged") : "window", Math.round(o.width)]);
+        const own = DOOR_SIZES.map(([, fact]) => (o[fact] === undefined ? null : Math.round(o[fact])));
+        const key = JSON.stringify([section === "doors" ? (o.kind ?? "hinged") : "window", Math.round(o.width), own]);
         push(members, key, o.id);
       }
       for (const g of groups) {
-        const found = members.get(JSON.stringify([label(g), g.width_mm])) ?? [];
+        const key = JSON.stringify([label(g), g.width_mm, DOOR_SIZES.map(([name]) => g[name] ?? null)]);
+        const found = members.get(key) ?? [];
+        // Said only where a door writes one: other rows keep their numbers and words.
+        const own = DOOR_SIZES.filter(([name]) => g[name] !== undefined).map(([name, , word]) => ({
+          no: `.${word.replaceAll(" ", "-")}-${g[name]}`,
+          words: `${word} ${g[name]}`,
+          csv: `,${name}=${g[name]}`,
+        }));
+        const tell = (part) => own.map((o) => o[part]);
+        const withSizes = own.length
+          ? ` with ${tell("words")
+              .map((w) => `${w} mm`)
+              .join(" and ")}`
+          : "";
         const kind = section === "doors" ? "door" : "window";
         if (found.length !== g.count)
-          problem("count-differs", level, found, `${found.length} ids for ${g.count} ${label(g)} ${g.width_mm} mm`);
-        add(section, `${label(g)}.${g.width_mm}`, {
+          problem(
+            "count-differs",
+            level,
+            found,
+            `${found.length} ids for ${g.count} ${label(g)} ${g.width_mm} mm${withSizes}`,
+          );
+        add(section, `${label(g)}.${g.width_mm}${tell("no").join("")}`, {
           objects: found,
           [TIED]: found.filter((id) => written(kind, id)),
           unit: "piece",
-          scope: `Every ${label(g) === "window" ? "window" : `${label(g)} door`} ${g.width_mm} mm wide. Parts are not counted here`,
+          scope: `Every ${label(g) === "window" ? "window" : `${label(g)} door`} ${g.width_mm} mm wide${withSizes}. Parts are not counted here`,
           working: `${found.length} id${found.length === 1 ? "" : "s"}`,
           raw: found.length === g.count ? g.count : null,
           basis: "computed",
           sources: found.flatMap((id) => at(kind, id)),
-          field: `quantities.${section}[${label(g)}, ${g.width_mm}].count`,
-          takeoff: `${section},${label(g)},${g.width_mm},count`,
+          field: `quantities.${section}[${[label(g), g.width_mm, ...tell("words")].join(", ")}].count`,
+          takeoff: `${section},${label(g)},${g.width_mm},count${tell("csv").join("")}`,
           ...(found.length === g.count ? counted : { status: "unknown", reason: "the ids and the count differ" }),
         });
       }

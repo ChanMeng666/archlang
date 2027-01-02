@@ -217,7 +217,7 @@ The table of B is compared with A, and that of C with B. Widening the inner door
 | `centreline`, `centreline-total` | Areas to the wall centrelines. They are for reference and go into no total |
 | `doorway` | Floor laid through one doorway: nominal width times the full thickness of its wall, once. A doorway to the outside counts 0, and so does a demolished wall, whose strip the net areas already include. A doorway onto water or into a closed court counts once a record says it is laid |
 | `covered` | The net floor and each laid doorway |
-| `doors`, `windows` | One row per kind and width, with the id of every one in it |
+| `doors`, `windows` | One row per kind and width, with the id of every one in it. Doors that write `leaf` or `clear opening` have rows of their own, such as `1.doors.hinged.900.leaf-826` |
 | `panes` | The panes of one window. The window is still one |
 
 - `raw` is the unrounded figure in mm² and `shown` the rounded one. `change` is taken from the two `raw`
@@ -226,7 +226,7 @@ The table of B is compared with A, and that of C with B. Widening the inner door
 - When a count of doors or windows holds others than before, `no_longer` names those that went and the row each
   stands in now, and `newly` those that came: `no longer here: inside, now in 1.doors.hinged.1049`.
 - A row number is the storey, the section and the object: a room, doorway or window by its id, `floor` for a total,
-  and the kind and width for a count of doors or windows. An id written in the plan keeps its number from one
+  and the kind and width for a count of doors or windows, with the `leaf` and `clear opening` a door writes. An id written in the plan keeps its number from one
   revision to the next.
 - The compiler numbers a room, door, opening, window or demolished wall without one, and the number can pass to
   another object when something is removed. A row for one such object has `id_written` false and is never compared:

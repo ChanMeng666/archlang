@@ -78,15 +78,17 @@ suite("a door on a stair landing is a way in by the stair", () => {
     expect(codes(src)).not.toContain("W_NO_ENTRANCE");
   });
 
-  // The foot is the edge y 3300 of the first flight, x 8300 to 9300: the row of cells centred on y 3350,
-  // from x 8300 on. The hall's middle is (7500, 4075), whose nearest cell is centred on (7500, 4050).
+  // The hall is 7550 deep, so its 75 rows of cells start 25 in from y 300. The foot is the edge y 3300 of the
+  // first flight, x 8300 to 9300: the row of cells centred on y 3375, from x 8300 on. The hall's middle is
+  // (7500, 4075), a cell's own centre.
   it("a walk starts at the foot of the stair: 800 across and 700 down", () => {
     const [kg, eg] = read(building(HALL)).levels!;
     expect(kg!.circulation!.rooms).toEqual([
       { roomId: "kg", walkDistanceMm: 1500, bottleneckClearWidthMm: 950, detourRatio: 1.41 },
     ]);
-    // The floor above starts at the head of the second flight, as on any stair: 2100 and 400.
-    expect(eg!.circulation!.rooms[0]).toMatchObject({ roomId: "eg", walkDistanceMm: 2500 });
+    // The floor above starts at the head of the second flight, as on any stair, in the row
+    // centred on y 3575: 2100 and 500.
+    expect(eg!.circulation!.rooms[0]).toMatchObject({ roomId: "eg", walkDistanceMm: 2600 });
   });
 
   it("a store under the landing is not what it opens into", () => {
@@ -327,7 +329,7 @@ suite("a door on a stair landing: what it does not do", () => {
     const access = buildDoorAccessGraph(rooms, doors, 1);
     const o = computeCirculationOverlay(rooms, ir!.walls, doors, [], [], access, 1, undefined, verticalsOf(ir!))!;
     expect(o.entranceAt).toEqual({ x: 8800, y: 3300 });
-    expect(o.rooms[0]!.path[0]).toEqual({ x: 8300, y: 3350 });
+    expect(o.rooms[0]!.path[0]).toEqual({ x: 8300, y: 3375 });
   });
 });
 
