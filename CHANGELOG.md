@@ -140,8 +140,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   narrow place between a passage's walls or columns, or stair across a door holds: "The walk to "Bath", "Bed" and
   "Study" meets the same bottleneck." Past four it names three and counts the rest. It used to name only the room
   written first, so moving a `room` line changed the warning, and how many there were. The warning is now on the room
-  fewest doors in from the entrance, whatever the order, and the same on a turned or mirrored page for rooms with a
-  label or an id. Where a room further in was written first and its warning named two doors, the nearer room behind
+  fewest doors in from the entrance, whatever the order, and the same on a turned or mirrored page, unless two
+  rooms share a label and an area and have no id. Where a room further in was written first and its warning named two doors, the nearer room behind
   only the first door now has its own warning as well. An `expect` on a room the warning has left is then unused. Of
   two narrow routes from one room the narrower is named. A plan whose order hid a finding can gain one and fail
   `lint --strict`.
@@ -218,7 +218,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** `repair` stops in better places and says why it stopped, so it can give another answer than
   before for the same plan.
   - A piece it cannot settle is no longer left in the next room, and stays where you drew it if that is no worse.
-  - A piece moved off a doorway from outside goes past the 914 mm a way out needs, not only past the door's landing.
+  - A piece moved off a doorway from outside goes past the 914 mm a way out needs, not only past the door's landing,
+    unless the door's swing is what moves it.
   - Two overlapping pieces are parted by the shortest way off, and by another side when that way ends in a wall,
     outside the room, in front of a fixture or in front of a way out. When two ways are equally short, a stated order
     picks one and the change log says so; where it cannot tell them apart, the piece stays and the report says so. Far
@@ -228,8 +229,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A walk that is too narrow already is not made narrower, unless a piece has to come out of a wall. The report
     then gives both widths. Nor is a room sealed off at its own door. Only the piece that would do it stays behind.
   - The report gives the real reason a piece stopped, such as a walk it would narrow or a doorway in a curved
-    wall, instead of "repair's fixpoint ended". It names a new warning
-    that a move brought: a bath with no free place along its wall, for one, can end away from it.
+    wall, instead of "repair's fixpoint ended". It names a new
+    warning about the way through or about a piece's clearance that moving a piece brought.
   - "Swap W and H" comes with the `at`, `size` and `rotate` to write, where one of the places tried is clear.
   - A piece that ends where it began keeps your own statement.
 - **Behaviour change.** The passage a wall marked `status demolish` leaves is measured to the faces the walls that
