@@ -173,40 +173,200 @@ suite("a doorway between an outline's arms (RM9.1010)", () => {
     expect(Math.min(...Object.values(tally))).toBeGreaterThan(10);
   });
 
-  it("says to move the piece along the wall, and that clears the doorway", () => {
-    const [w] = blocked(plan(WALL, DOOR, island(REPORTED)));
-    expect(w!.hints![0]).toBe(
-      'Move "island" along the wall until no part of it is in front of the opening: it stands on both sides of the wall, so moving it off one face brings it nearer the other.',
+  /** Every warning as it reads, but for what names a place. */
+  const codes = (src: string): string[] =>
+    lint(src)
+      .map((d) => d.code ?? "")
+      .sort();
+  /** The eight turns and reflections of the page. */
+  const ACTS: ((p: Pt) => Pt)[] = [1, -1].flatMap((sx) =>
+    [1, -1].flatMap((sy): ((p: Pt) => Pt)[] => [([x, y]) => [sx * x, sy * y], ([x, y]) => [sx * y, sy * x]]),
+  );
+  const WAYS: Record<string, Pt> = { right: [1, 0], left: [-1, 0], "down the page": [0, 1], "up the page": [0, -1] };
+  /** The distance and the way a hint gives. */
+  function told(hint: string): { by: number; way: Pt | undefined; along: boolean } {
+    const m = / ([\d.]+) mm(?: (right|left|down the page|up the page))?( along the wall)?,? clear of the opening/.exec(
+      hint,
     );
-    const by = (x: number, y: number): Pt[] => REPORTED.map(([px, py]) => [px + x, py + y]);
-    expect(blocked(plan(WALL, DOOR, island(by(850, 0))))).toEqual([]);
-    // What the hint said before: the distance short, across the wall.
-    for (const y of [100, -100, 300, -300]) expect(blocked(plan(WALL, DOOR, island(by(0, y))))).toHaveLength(1);
-    // The far arm is out of the approach, until the near one is moved off.
-    const [one] = blocked(plan(WALL, DOOR, island(open(360, 250))));
-    expect(one!.message).toContain("leaves 200 mm (100 mm short)");
-    expect(one!.hints![0]).toContain("along the wall");
-    expect(blocked(plan(WALL, DOOR, island(open(360 - 100, 250 + 100))))).toHaveLength(1);
-    // Where the arms leave room for the whole approach between them, the distance clears it.
-    const [room] = blocked(plan(WALL, DOOR, island(open(450, 250))));
-    expect(room!.hints![0]).toContain('Move "island" 100 mm clear of the opening');
-    expect(blocked(plan(WALL, DOOR, island(open(450 - 100, 250 + 100))))).toEqual([]);
-    const bin = "furniture bin id=b at (1560,-340) size 20x20";
-    const both = blocked(plan(WALL, DOOR, bin, island(REPORTED)))[0]!;
-    expect(both.hints![1]).toBe('Move "i" along the wall clear of the opening too: it stands in the same approach.');
+    expect(m, hint).not.toBeNull();
+    return { by: Number(m![1]), way: m![2] ? WAYS[m![2]] : undefined, along: m![3] !== undefined };
+  }
+  const shift = (pts: readonly Pt[], [x, y]: Pt, by: number): Pt[] => pts.map(([px, py]) => [px + x * by, py + y * by]);
+
+  const LONG = {
+    wall: [
+      [0, 0],
+      [6000, 0],
+    ],
+    at: 3000,
+    thick: 100,
+  } as const;
+  /** A table that runs out of the doorway's wall, 60 below its line. */
+  const table = (low: number): Pt[] => [
+    [2600, low],
+    [3400, low],
+    [3400, 600],
+    [2600, 600],
+  ];
+  it.each([
+    ["a table through the wall", LONG, table(-60), "table", 410, false],
+    ["a table set into the wall up to its line", LONG, table(0), "table", 350, false],
+    ["a table set into the wall from one side", LONG, table(30), "table", 320, false],
+    ["a table through a wall 300 thick", { ...LONG, thick: 300 }, table(-170), "table", 620, false],
+    [
+      "an L through the wall, its foot beside the door",
+      LONG,
+      [
+        [2600, -60],
+        [4200, -60],
+        [4200, 600],
+        [3300, 600],
+        [3300, 200],
+        [2600, 200],
+      ],
+      "table",
+      410,
+      false,
+    ],
+    [
+      "a piece whose shorter way would put its far end in the wall",
+      LONG,
+      [
+        [2700, -600],
+        [3300, -600],
+        [3300, 250],
+        [4500, 250],
+        [4500, 1000],
+        [3600, 1000],
+        [3600, 300],
+        [2700, 300],
+      ],
+      "table",
+      950,
+      false,
+    ],
+    [
+      "the reported island",
+      {
+        wall: [
+          [0, 0],
+          [2600, 0],
+        ],
+        at: 2000,
+        thick: 100,
+      },
+      REPORTED,
+      "island",
+      850,
+      true,
+    ],
+    [
+      "arms round a wall 300 thick",
+      {
+        wall: [
+          [0, 0],
+          [2600, 0],
+        ],
+        at: 2000,
+        thick: 300,
+      },
+      open(300, 260),
+      "island",
+      850,
+      true,
+    ],
+  ] as const)(
+    "gives the move that clears it and adds no warning: %s",
+    (_, { wall, at, thick }, pts, word, by, along) => {
+      for (const act of ACTS) {
+        const body = (ps: readonly Pt[]): string =>
+          plan(
+            `wall id=w interior thickness ${thick} { ${ring(wall.map(act))} }`,
+            `door id=d1 on w at ${at} width 900`,
+            island(ps, word),
+          );
+        const from = pts.map(act);
+        const [w] = blocked(body(from));
+        const hint = w!.hints![0]!;
+        expect(hint).not.toContain("repair");
+        const t = told(hint);
+        expect([t.by, t.along]).toEqual([by, along]);
+        // With no way given the piece is on one side, so it moves off the wall: here, down the page as drawn.
+        const way = t.way ?? act([0, 1]);
+        const before = codes(body(from));
+        const after = codes(body(shift(from, way, t.by)));
+        expect(after).not.toContain("W_DOORWAY_BLOCKED");
+        for (const code of after) expect(before, hint).toContain(code);
+        // And no less would do.
+        expect(codes(body(shift(from, way, t.by - 2)))).toContain("W_DOORWAY_BLOCKED");
+      }
+    },
+  );
+
+  it("moves an island and its stools by what clears them all", () => {
+    const seated = (pts: readonly Pt[], a: Pt, b: Pt): string =>
+      `${island(pts)} seating edge from (${a}) to (${b}) stools 2 overhang 300`;
+    for (const act of ACTS)
+      for (const low of [-60, 200]) {
+        // The stools stand on the far side of the island from the wall, or on the near one, through it.
+        for (const far of [true, false]) {
+          const y = far ? 600 : low;
+          const build = (way: Pt, by: number): string => {
+            const to = (p: Pt): Pt => shift([act(p)], way, by)[0]!;
+            const wall = `wall id=w interior thickness 100 { ${ring([act([0, 0]), act([6000, 0])])} }`;
+            return plan(
+              wall,
+              "door id=d1 on w at 3000 width 900",
+              seated(table(low).map(to), to([2600, y]), to([3400, y])),
+            );
+          };
+          const [w] = blocked(build([0, 0], 0));
+          const hint = w!.hints![0]!;
+          expect(hint).toMatch(/^Move island "i"(, whose stool it is,| and its stools) /);
+          expect(hint).not.toContain("repair");
+          const t = told(hint);
+          expect(t.along).toBe(false);
+          const way = t.way ?? act([0, 1]);
+          const before = codes(build([0, 0], 0));
+          const after = codes(build(way, t.by));
+          expect(after, hint).not.toContain("W_DOORWAY_BLOCKED");
+          for (const code of after) expect(before, hint).toContain(code);
+          expect(codes(build(way, t.by - 2))).toContain("W_DOORWAY_BLOCKED");
+        }
+      }
   });
 
-  it("keeps the distance for an outline set into the wall from one side", () => {
-    // It ends 20 past the centreline, inside the wall: there is no other side to come nearer to.
-    const pts: Pt[] = [
-      [1600, -20],
-      [2400, -20],
-      [2400, 600],
-      [1600, 600],
-    ];
-    const [w] = blocked(plan(WALL, DOOR, island(pts)));
-    expect(w!.message).toContain("leaves 0 mm (300 mm short)");
-    expect(w!.hints![0]).toContain('Move "island" 300 mm clear of the opening');
+  it("says why the island goes along the wall, and where the distance off one face is enough says that", () => {
+    const hint = (pts: readonly Pt[]): string => blocked(plan(WALL, DOOR, island(pts)))[0]!.hints![0]!;
+    expect(hint(REPORTED)).toBe(
+      'Move "island" 850 mm right along the wall, clear of the opening: it stands on both sides of the wall, so moving it off one face brings it nearer the other.',
+    );
+    // The far arm is out of the approach, until the near one is moved off.
+    expect(hint(open(360, 250))).toContain("850 mm right along the wall");
+    // Where the arms leave room for the whole approach between them, the distance clears it.
+    expect(hint(open(450, 250))).toBe('Move "island" 100 mm down the page, clear of the opening.');
+    expect(blocked(plan(WALL, DOOR, island(shift(open(450, 250), [0, 1], 100))))).toEqual([]);
+    const bin = "furniture bin id=b at (1560,-340) size 20x20";
+    const both = blocked(plan(WALL, DOOR, bin, island(REPORTED)))[0]!;
+    expect(both.hints![0]).toContain("repair");
+    expect(both.hints![1]).toBe(
+      'Move "i" 850 mm right along the wall clear of the opening too: it stands in the same approach.',
+    );
+  });
+
+  it("reads feet and a wall 300 thick", () => {
+    // Arms 10 in off the centreline of a 4 in wall: 8 in, 203.2 mm, off its faces.
+    const feet = plan(
+      "wall id=w exterior thickness 4in { (0,0) (9ft,0) }",
+      "door id=d1 on w at 6ft width 3ft",
+      "furniture island id=i polygon (5ft,-3ft) (10ft,-3ft) (10ft,3ft) (5ft,3ft) (5ft,10in) (9ft,10in) (9ft,-10in) (5ft,-10in)",
+    );
+    expect(left(feet)).toEqual([203, 97]);
+    // The door ends at 7.5 ft and the island starts at 5 ft.
+    expect(blocked(feet)[0]!.hints![0]).toContain("762 mm right along the wall");
+    const thick = WALL.replace("thickness 100", "thickness 300");
+    expect(left(plan(thick, DOOR, island(open(350, 300))))).toEqual([150, 150]);
+    expect(left(plan(thick, DOOR, island(open(450, 450))))).toBeNull();
   });
 
   /** `read` on the plan's one storey with `steps` left of its allowance. */
@@ -237,9 +397,9 @@ suite("a doorway between an outline's arms (RM9.1010)", () => {
     const gap = (ctx: LintContext) => blockedApproach(ctx.doors[0]!, ctx)?.gap ?? null;
     const whole = spend(src, 1_000_000, gap);
     expect(whole).toMatchObject({ found: 200, skipped: [] });
-    // One clip of the outline and four of its part there, past the 1000 steps a storey has before the plan's.
-    expect(whole.spent + 1000).toBeGreaterThan(4 * 8 * 400);
-    expect(whole.spent + 1000).toBeLessThan(6 * 8 * pts.length);
+    // One clip of the outline and three of its part there, past the 1000 steps a storey has before the plan's.
+    expect(whole.spent + 1000).toBeGreaterThan(3 * 8 * 400);
+    expect(whole.spent + 1000).toBeLessThan(5 * 8 * pts.length);
     // One step less, and the last clip is refused; so is every one after the first.
     for (const steps of [whole.spent - 1, 8 * pts.length, 0])
       expect(spend(src, steps, gap)).toMatchObject({ found: null, skipped: ["plan-budget"] });

@@ -59,8 +59,6 @@ export interface ApproachBlock {
   /** The clear depth the blocker leaves, from the wall's face on its side, and what that is short of `depth`. */
   gap: number;
   short: number;
-  /** An outline on both sides of the wall, which moving off the nearer face would bring into the approach from the other. */
-  astride?: boolean;
 }
 
 /** The clear depth a footprint leaves in the approach of `d`, whose landing is `depth` deep. */
@@ -78,14 +76,14 @@ export function piecesInApproach(
   d: RDoor | ROpening,
   ctx: LintContext,
   counts: (f: RFurniture) => boolean = () => true,
-): Array<{ piece: RFurniture; short: number; astride?: boolean }> {
+): Array<{ piece: RFurniture; short: number }> {
   const depth = ctx.rules.doorwayLandingMm;
   const landing = d.kind === "door" && d.on !== undefined ? null : doorLandingRect(d, depth);
   if (!landing) return [];
   const gapOf = gapInto(d, depth);
   return ctx.furniture.flatMap((piece) => {
-    const hit = counts(piece) ? approachHit(ctx, d, piece, landing, gapOf) : null;
-    return hit ? [{ piece, short: shortfall(depth, hit.gap), astride: hit.astride }] : [];
+    const gap = counts(piece) ? approachHit(ctx, d, piece, landing, gapOf) : null;
+    return gap !== null ? [{ piece, short: shortfall(depth, gap) }] : [];
   });
 }
 
@@ -100,38 +98,25 @@ function approachHit(
   piece: RFurniture,
   landing: BBox,
   gapOf: (r: BBox) => number,
-): { gap: number; astride?: boolean } | null {
+): number | null {
   const box = rectOf(piece);
   if (!rectsOverlap(landing, box) || storedBehind(ctx, d, box)) return null;
-  if (!piece.poly) return { gap: gapOf(box) };
-  const depth = ctx.rules.doorwayLandingMm;
-  const [across, size] = spanAxis(d, depth) === "x" ? (["y", "h"] as const) : (["x", "w"] as const);
-  const line = d.at[across];
-  const from = landing[across];
-  const end = from + landing[size];
-  const place = (lo: number, hi: number): BBox => ({ ...landing, [across]: lo, [size]: hi - lo });
-  // Twice the depth holds the other side's approach as well, wherever the piece is moved by what it is short.
-  const part = partsWithin(ctx, piece.poly, place(from - depth, end + depth));
-  const between = (lo: number, hi: number, touching = false): BBox | null => part(place(lo, hi), touching);
-  const hit = between(from, end);
+  if (!piece.poly) return gapOf(box);
+  const part = partsWithin(ctx, piece.poly, landing);
+  const hit = part(landing);
   if (!hit) return null;
-  const both = hit[across] < line && hit[across] + hit[size] > line;
-  let low = both ? between(from, line) : hit[across] < line ? hit : null;
-  let high = both ? between(line, end) : low ? null : hit;
+  const [across, size] =
+    spanAxis(d, ctx.rules.doorwayLandingMm) === "x" ? (["y", "h"] as const) : (["x", "w"] as const);
+  const line = d.at[across];
+  if (hit[across] >= line || hit[across] + hit[size] <= line) return gapOf(hit);
+  const reach = landing[size] / 2;
+  const sides = [landing[across], line].map((from): BBox => ({ ...landing, [across]: from, [size]: reach }));
+  let found = sides.flatMap((side) => part(side) ?? []);
   // Two arms that each reach in by a touch are in the approach together: each is read as slight as it is.
-  if (!low && !high) [low, high] = [between(from, line, true), between(line, end, true)];
-  if (outlinesUnread(ctx)) return null;
-  if (!low && !high) return { gap: gapOf(hit) };
-  const below = low ? gapOf(low) : Infinity;
-  const above = high ? gapOf(high) : Infinity;
-  const gap = Math.min(below, above);
-  // Moved off the nearer face by what it is short, would it stand in the approach on the other side?
-  const half = d.host!.thickness / 2;
-  const short = shortfall(depth, gap);
-  const offLow = below < above || (below === above && low![across] < line - half);
-  const other = offLow ? between(line + half, end + short) : between(from - short, line - half);
+  if (found.length === 0) found = sides.flatMap((side) => part(side, true) ?? []);
   // Refused any of these, the outline is not read, as where the whole approach is refused.
-  return outlinesUnread(ctx) ? null : { gap, astride: other !== null };
+  if (outlinesUnread(ctx)) return null;
+  return minOf((found.length > 0 ? found : [hit]).map(gapOf));
 }
 
 /** The parts of columns in `landing`, the approach of `d`, but for one in the room behind a reach-in closet
@@ -171,9 +156,9 @@ export function blockedApproach(
   if (column) return { ...column, depth, short: shortfall(depth, column.gap) };
   if (raised) return null;
   for (const piece of furniture) {
-    const hit = counts(piece) ? approachHit(ctx, d, piece, landing, gapOf) : null;
-    if (!hit) continue;
-    return { blocker: piece, depth, ...hit, short: shortfall(depth, hit.gap) };
+    const gap = counts(piece) ? approachHit(ctx, d, piece, landing, gapOf) : null;
+    if (gap === null) continue;
+    return { blocker: piece, depth, gap, short: shortfall(depth, gap) };
   }
   return null;
 }
