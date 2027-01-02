@@ -46,6 +46,7 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 describe("arch finish — the write boundary", () => {
   it.each([
     ["empty", 'plan "P" {   }\n', "\n", true],
+    ["one line", 'plan "P" { room at (0,0) size 4000x4000 }', "\n", true],
     ["inline", 'plan "P" {\n  room at (0,0) size 4000x4000   }\n', "\n", true],
     ["indented", 'plan "家" {\n  room at (0,0) size 4000x4000\n    }\n', "\n", false],
     ["CRLF", 'plan "P" {\r\n  room at (0,0) size 4000x4000\r\n\t}\r\n', "\r\n", false],
@@ -57,12 +58,15 @@ describe("arch finish — the write boundary", () => {
     expect(changes.at(-1)).toMatchObject({ statement: "title" });
     // The log gives statements without indentation or line breaks. These plans
     // use two spaces and the settings and title appear in source order.
+    const inlineRoom = source.includes("{ room");
     let replay: string = source;
     let shift = 0;
-    for (const { statement, span, text } of changes) {
+    for (const [i, { statement, span, text }] of changes.entries()) {
       expect(span.end).toBe(span.start);
       const title = statement === "title";
-      const bytes = `${title && !inline ? "" : eol}  ${text}${title ? eol : ""}`;
+      // The inline room keeps its original space. The last setting supplies the other one.
+      const beforeRoom = inlineRoom && changes[i + 1]?.statement === "title" ? `${eol} ` : "";
+      const bytes = `${title && !inline ? "" : eol}  ${text}${title ? eol : beforeRoom}`;
       const at = span.start + shift;
       replay = replay.slice(0, at) + bytes + replay.slice(at);
       shift += bytes.length;

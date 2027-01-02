@@ -314,6 +314,13 @@ export function cmdRepair(args: Args, io: CliIo): number {
   });
 }
 
+const MAX_FIX_PASSES = 4;
+
+/** A deterministic rerun on the original text would repeat the same cycle. */
+export function shouldPreviewNextFix(source: string, current: string, passes: number, brokenImport: boolean): boolean {
+  return passes === MAX_FIX_PASSES && !brokenImport && current !== source;
+}
+
 /**
  * `arch fix` — apply the machine-applicable fix suggestions the compiler and lint
  * attach to their diagnostics (the *syntactic* corrector: off-wall openings → the
@@ -342,7 +349,6 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
 
   const world = makeNodeWorld(baseDirOf(io, input));
   const maxApplicability = args.unsafe ? ("maybe-incorrect" as const) : ("machine-applicable" as const);
-  const MAX_PASSES = 4;
 
   // Every fix-bearing diagnostic for a source: compile-stage (resolve) diagnostics plus
   // the architectural-soundness lint warnings (some of which now carry a machine-applicable
@@ -405,7 +411,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     return { report, codeOf, changed, rejection };
   };
 
-  for (let pass = 0; pass < MAX_PASSES; pass++) {
+  for (let pass = 0; pass < MAX_FIX_PASSES; pass++) {
     lastDiags = diagsOf(current);
     const proposal = propose(lastDiags);
     if (!proposal) break;
@@ -462,9 +468,7 @@ export async function cmdFix(args: Args, io: CliIo): Promise<number> {
     finalDiags = diagsOf(current, compiled);
   }
   // Inspect only. Never commit or count a proposed edit beyond the pass limit.
-  // A cycle back to the input leaves lastDiags describing the previous text.
-  const next =
-    passes === MAX_PASSES && !brokenImport ? propose(current === source ? diagsOf(current) : finalDiags) : undefined;
+  const next = shouldPreviewNextFix(source, current, passes, brokenImport) ? propose(finalDiags) : undefined;
   const canContinue = next?.changed && !next.rejection;
   const unfixedWarnings = applied.length
     ? []

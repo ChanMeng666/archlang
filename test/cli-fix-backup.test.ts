@@ -4,6 +4,7 @@ import { existsSync, lstatSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { shouldPreviewNextFix } from "../src/cli/commands-author.js";
 import { runArch } from "./helpers/cli.js";
 
 /**
@@ -62,6 +63,42 @@ describe("arch fix — safe retries (--backup / diff preview)", () => {
     expect(report.status).toBe(0);
     expect(JSON.parse(report.stdout)).toMatchObject({ passes: 4, unresolved: [], wrote: false });
     expect(JSON.parse(report.stdout)).not.toHaveProperty("canContinue");
+  });
+
+  it("skips the preview when a full run has cycled back to its input", () => {
+    const changed = chains.replace("offset 500", "offset 600");
+    expect(shouldPreviewNextFix(chains, chains, 4, false)).toBe(false);
+    expect(shouldPreviewNextFix(chains, changed, 4, false)).toBe(true);
+    expect(shouldPreviewNextFix(chains, changed, 3, false)).toBe(false);
+    expect(shouldPreviewNextFix(chains, changed, 4, true)).toBe(false);
+  });
+
+  it("withholds the hint when the next edit would break a hard keep", async () => {
+    // Each spelling repair exposes the next. Only the parsed door can be moved to the wall.
+    const plan = (door: string) => `plan "P" {
+  wall id=shell exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
+  room id=a at (0,0) size 6000x4000
+  ${door}
+  keep offset d from a.top 600
+}
+`;
+    const input = plan("dooor id=d at (3000,600) wall shell hinge lft swing outt widht 900");
+    const corrected = plan("door id=d at (3000,600) wall shell hinge left swing out width 900");
+    writeFileSync(file, input);
+    const fix = async () => {
+      const result = await run(["fix", file, "--unsafe", "--json"]);
+      expect(result.status).toBe(0);
+      return JSON.parse(result.stdout);
+    };
+    const first = await fix();
+    expect(first).toMatchObject({ passes: 4, wrote: true, unresolved: ["W_DOOR_OFF_WALL"] });
+    expect(first).not.toHaveProperty("canContinue");
+    expect(first).not.toHaveProperty("stopReason");
+    expect(readFileSync(file)).toEqual(Buffer.from(corrected));
+
+    const retry = await fix();
+    expect(retry).toMatchObject({ passes: 0, wrote: false, stopReason: expect.stringContaining("break a hard keep") });
+    expect(readFileSync(file)).toEqual(Buffer.from(corrected));
   });
 
   it("reports another applicable fix at the pass limit without applying it", async () => {
