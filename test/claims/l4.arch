@@ -1,0 +1,8 @@
+# By default `lint` measures whether a person can walk through, not whether a wheelchair can. For that, run `archlang lint --profile accessibility-advisory`, which uses stricter numbers for the width of a route, the clear floor inside an exit and a door at the side of a stair.
+# expect: silent circulation; W_PATH_TOO_NARROW under accessibility-advisory
+plan "Front door" {
+  room id=living at (0,0) size 5000x4000 label "Living" uses living
+  walls from rooms exterior 200 partition 100
+  door on living.left at 3200 from start width 900
+  window on living.right at center width 1800
+}

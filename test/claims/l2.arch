@@ -1,0 +1,9 @@
+# `lint` does not check which way the serving side of a reception desk or a bar counter faces.
+# expect: silent furniture
+plan "Reception desk" {
+  room id=lobby at (0,0) size 6000x5000 label "Reception" uses office
+  walls from rooms exterior 200 partition 100
+  door on lobby.bottom at center width 1000
+  window on lobby.left at center width 1500
+  furniture reception_desk in lobby anchor top flush size 2400x900
+}
