@@ -1500,6 +1500,10 @@ function startsSeating(ctx: ParseCtx): boolean {
   );
 }
 
+/** Is the next word `sections` with its `height` after it on its line: the block, where alone it is a kind too? */
+const startsSections = (ctx: ParseCtx): boolean =>
+  ctx.peek().value === "sections" && ctx.peek(1).value === "height" && ctx.peek(1).line === ctx.peek().line;
+
 /** `[allow <kind> [within <mm>]]…` after a `clear` zone's depth. Each word is read only on the line of the
  *  token before it and never before `=` or `(` ({@link isClause}), so a statement that begins with it stays one. */
 function eatAllows(ctx: ParseCtx): FurnitureAllow[] {
@@ -1507,7 +1511,13 @@ function eatAllows(ctx: ParseCtx): FurnitureAllow[] {
   while (isClause(ctx, "allow")) {
     const kw = ctx.next();
     const t = ctx.peek();
-    if (t.type !== "ident" || t.line !== kw.line || ALLOW_NO_KIND.has(t.value) || startsSeating(ctx))
+    if (
+      t.type !== "ident" ||
+      t.line !== kw.line ||
+      ALLOW_NO_KIND.has(t.value) ||
+      startsSeating(ctx) ||
+      startsSections(ctx)
+    )
       ctx.fail("Expected a kind of furniture after `allow`, e.g. `allow bedside_table`");
     ctx.next();
     const a: FurnitureAllow = { kind: t.value, span: { start: kw.start, end: t.end } };

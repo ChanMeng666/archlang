@@ -316,9 +316,7 @@ suite("written back", () => {
     const changed = (to: string) => impact(kitchen(), to).changed.map((c) => c.detail);
     const swapped = kitchen(STACK.replace("drawer height 300 oven height 600", "drawer height 400 oven height 500"));
     const was = "2400 mm (drawer 300, oven 600, microwave 450, cabinet 1050)";
-    expect(changed(swapped)).toEqual([
-      `sections ${was} → 2400 mm (drawer 400, oven 500, microwave 450, cabinet 1050)`,
-    ]);
+    expect(changed(swapped)).toEqual([`sections ${was} → 2400 mm (drawer 400, oven 500, microwave 450, cabinet 1050)`]);
     expect(changed(kitchen(""))).toEqual([`sections ${was} → none`]);
     // The same heights written as sums are no change.
     expect(changed(kitchen(STACK.replace("600", "600.1 - 0.1").replace("2400", "24 * 100")))).toEqual([]);
