@@ -512,7 +512,7 @@ it("finds another place for a leader the north arrow comes down on", () => {
       });
     const renderers = { ...SHEET_RENDERERS, keepOnPage: moved };
     const { scene } = compileDrawing(src, { noCache: true }, undefined, undefined, KEEP_MEASURES, renderers);
-    return drawnLeaders(scene!).find((l) => l.room === "closet")!;
+    return drawnLeaders(scene!)!.find((l) => l.room === "closet")!;
   };
   const { a, b } = led();
   for (const t of [0.15, 0.3, 0.5]) {
