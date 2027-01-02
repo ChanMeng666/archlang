@@ -14,8 +14,8 @@ const json = (file: string) => JSON.parse(readFileSync(file, "utf8"));
 
 /**
  * Each short name: its dependencies, the file of the real package that is its command, and the files of the version
- * on npm, by SHA-256. They were read out of the published tarballs, `archlang-mcp` 1.0.0 (shasum
- * 7b2d4711ee5379ad6c39f400dcbfd66994a6af7b) and `archlang-3d` 1.0.0 (fe427fe60eae1ce92e1e0ab095ab6ca42ca77304).
+ * on npm, by SHA-256. Those of `archlang-3d` 1.0.0 were read out of the published tarball (shasum
+ * fe427fe60eae1ce92e1e0ab095ab6ca42ca77304); `archlang-mcp` 1.0.1 is not published yet.
  * npm never takes a version twice, so a change here needs a new version.
  */
 const NAMES: Record<
@@ -40,12 +40,12 @@ const NAMES: Record<
     dep: "@chanmeng666/archlang-mcp",
     dependencies: { "@chanmeng666/archlang-mcp": ">=0.2.81 <1" },
     command: "dist/server.js",
-    version: "1.0.0",
+    version: "1.0.1",
     files: {
       LICENSE: "92feb88cd2dd3f85d529911af818afb04f657c1fdc998c3ecb93fb832b083953",
       "README.md": "a90587bc6b39bf2548bab4a7f0337e593420765380dac14f49ffde8d496ebaf5",
-      "cli.js": "f9a9abcf513fea89832c15c9feaed6d68ba22c0a75f2d34940465e3e4686c132",
-      "package.json": "80e06af861e67f9432ec543eaf1738aefd78f43b4da66c9aaf242229af8795cd",
+      "cli.js": "86d3dded4a13d0e9e0bd28bd51802e62aeee986157ab2c123e71d47a5ead040d",
+      "package.json": "70ece570ad2c619a8542e79c83ac9130d0ee81f4cee8d3787f58e9fd406673d2",
     },
   },
 };
@@ -115,9 +115,8 @@ process.exitCode = 7;
       timeout: 20_000,
     });
     expect(r.status, r.stderr).toBe(7);
-    // The real MCP server starts only when it is the process's own script. Version 1.0.0 does not make it that, so a
-    // global install of `archlang-mcp` does nothing (short-names/README.md). The 3D command runs when loaded.
-    expect(JSON.parse(r.stdout)).toEqual({ script: false, args: ["平 面.arch", "--json"] });
+    // The real MCP server starts only when it is the process's own script. The 3D command runs when loaded.
+    expect(JSON.parse(r.stdout)).toEqual({ script: name === "archlang-mcp", args: ["平 面.arch", "--json"] });
     if (pkg.exports) {
       const code = `import(${JSON.stringify(name)}).then((m) => console.log(m.real))`;
       const api = spawnSync(process.execPath, ["-e", code], { cwd: home, encoding: "utf8", timeout: 20_000 });

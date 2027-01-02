@@ -6,15 +6,15 @@ of them is part of the core: they are not npm workspaces, and a release neither 
 | Folder | Name | Starts | State on 2027-01-02 |
 | --- | --- | --- | --- |
 | `pypi` | `archlang` on PyPI | `@chanmeng666/archlang@^1.90.0`, from the cache of `npx` | 1.0.0 published, with attestations |
-| `archlang-mcp` | `archlang-mcp` on npm | `@chanmeng666/archlang-mcp`, `>=0.2.81 <1` | 1.0.0 published |
+| `archlang-mcp` | `archlang-mcp` on npm | `@chanmeng666/archlang-mcp`, `>=0.2.81 <1` | 1.0.0 published, 1.0.1 here to publish |
 | `archlang-3d` | `archlang-3d` on npm | `@chanmeng666/archlang-3d`, `>=0.23.0 <1` | 1.0.0 published |
 
-The two npm folders hold the published files, byte for byte.
+`archlang-3d` holds the published files, byte for byte.
 
 **A fault in `archlang-mcp` 1.0.0.** `npx archlang-mcp` and an install inside a project work, because there npm
 links the command of the same name in the real package. After `npm i -g archlang-mcp` the command is this package's
 own `cli.js`, and it ends at once without starting the server: the real server starts only as the process's own
-script. Do not recommend the global install until a later version fixes it.
+script. 1.0.1, here, fixes it; do not recommend the global install until it is published.
 
 There is no `arch-lang` on npm. npm refused it (403, "Package name too similar to existing package archlang"), so
 nobody else can take it either. That existing `archlang` on npm belongs to someone else and has nothing to do
