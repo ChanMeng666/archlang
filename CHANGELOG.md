@@ -44,6 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Behaviour change.** A walled court whose only gate opens onto water is no longer a way in. `access`
   said its rooms could be reached while `egress` found no way out. Existing plans can gain
   `W_NO_ENTRANCE`. A `deck` drawn over the water at the gate makes it a way in again.
+- **Behaviour change.** For furniture drawn with `polygon`, `allow … within` measures only the part
+  inside the side strip. A corner move hint checks the outline at the proposed position. A chair
+  facing along a table edge can now get `W_SEAT_FACING_AWAY`, and a table exactly at the reach
+  counts, just as for a rectangular table.
 
 ## [1.90.0] - 2027-01-01
 
