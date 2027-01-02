@@ -132,3 +132,43 @@ it("on both storeys, in feet, and inside the building", () => {
   expect(warnings(feet("10ft6in")).map((d) => d.code)).toEqual([CODES[0]]);
   expect(warnings(feet("15ft6in"))).toEqual([]);
 });
+
+it("a door whose opening half is covered has no way out, whatever is clear before its glass", () => {
+  // The panel slides left, so x from 4500 to 5500 opens, and the sofa covers it. 1000 mm of glass stands clear.
+  const [d] = warnings(hall("sliding at (4500,0) width 2000 wall w", "furniture sofa at (4500,600) size 2000x800"));
+  expect(d!.message).toContain("leaves 0 mm clear of the 1000 mm that opens");
+  expect(warnings(hall("sliding at (4500,0) width 2000 wall w", "furniture sofa at (2500,600) size 2000x800"))).toEqual(
+    [],
+  );
+});
+
+it("behind a column: the facts and the warning read the same half", () => {
+  const read = (x: number) => {
+    const src = hall("sliding at (4500,0) width 1800 wall w slide right", `column at (${x},101) size 900x300`);
+    const row = describe(src, { facts: ["clearances"] }).clearances!.doorways.find((d) => d.id === "u.d")!;
+    return [warnings(src).map((d) => d.code), row.clear_width_mm];
+  };
+  // The left half opens: x from 3600 to 4500.
+  expect(read(3600)).toEqual([[CODES[0]], 0]);
+  expect(read(4500)).toEqual([[], 840]);
+  const [d] = warnings(hall("sliding at (4500,0) width 1800 wall w slide right", "column at (3600,101) size 900x300"));
+  expect(d!.hints!.join(" ")).toContain("is 0 mm of the 900 mm that opens");
+});
+
+it("in a slanting wall it goes unmeasured as any door does, and a curved wall takes none", () => {
+  const slanted = `plan "P" {
+    wall id=w exterior thickness 200 { (0,0) (8000,3000) (8000,9000) (0,9000) close }
+    room id=r polygon (0,0) (8000,3000) (8000,9000) (0,9000) label "Hall" uses entry
+    door id=d sliding at (4000,1500) width 2000 wall w
+    furniture sofa at (3900,2200) size 1400x800
+  }`;
+  expect(warnings(slanted)).toEqual([]);
+  expect(describe(slanted, { facts: ["clearances"] }).clearances!.doorways[0]).toMatchObject({ unmeasured: "host" });
+
+  // A curved wall takes no sliding door, so neither warning has one to read there.
+  const curved = `plan "P" {
+    wall id=w exterior thickness 200 { (0,0) arc (20000,0) radius 60000 (20000,9000) (0,9000) close }
+    door id=d sliding on w at 10000 width 2000
+  }`;
+  expect(compile(curved).diagnostics.map((d) => d.code)).toContain("E_DOOR_KIND_CURVED");
+});

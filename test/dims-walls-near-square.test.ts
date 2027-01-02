@@ -61,6 +61,20 @@ it("holds at each turn, mirrored, either way out of square, in a component and o
   expect(figures(feet).filter((t) => t === "102")).toHaveLength(1);
 });
 
+it("a facade wall that runs on past the corner still takes the partition that reaches it", () => {
+  // Two walls: the wing's runs 7 mm past the corner the other one starts from.
+  const two = (end: number, f: Turn, leg = 5000, from = 4000) => `wall exterior thickness 200 { ${at([[0, 0], [9000, 0], [9000, 4000], [leg, 4000]], f)} }
+  wall exterior thickness 200 { ${at([[5007, from], [5000, 8000], [0, 8000], [0, 0]], f)} }
+  wall partition thickness 100 { ${at([[5003, 0], [5003, end]], f)} }`; // biome-ignore format: a table
+  for (const turn of TURNS) {
+    expect(chains(plan(two(3900, turn)))).toBe(2);
+    expect(chains(plan(two(3899.7, turn))), "within half a millimetre, as elsewhere").toBe(2);
+    expect(chains(plan(two(3899, turn)))).toBe(1);
+    // The other wall starts inside the thickness of the first, which runs on past it or stops 3 mm short of it.
+    for (const leg of [3000, 5000, 5010]) expect(chains(plan(two(3950, turn, leg, 4090))), `${leg}`).toBe(2);
+  }
+});
+
 it("moves nothing on a square house or a clearly sloped one", () => {
   const rows: string[] = [];
   for (const off of [0, 705, 1200, -900])

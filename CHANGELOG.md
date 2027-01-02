@@ -40,8 +40,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A three- or four-letter keyword with two neighbouring letters swapped, such as `wlal` or `romo`, now gets a
   "did you mean" hint and a fix. Longer words already did.
 - When no position fits a door, `E_OPENING_NIB` no longer suggests a width that leaves less than 700 mm to walk through:
-  under 760 mm for one leaf, or 1520 mm for a `double` door, whose width two leaves share. It offered 700 and 1400 mm,
-  which could raise `W_PATH_TOO_NARROW` next. Where the wall has no room for such a door, no width is suggested.
+  under 760 mm for one leaf, or 1520 mm for a `double` door, whose width two leaves share. The "widest fit here" and "for more width"
+  hints could name 700 mm a leaf, and the widest fit from a jamb any width at all, so `W_PATH_TOO_NARROW` could follow. Where the wall has no room for such a door, no width is suggested.
   Cased openings and windows are offered what they were. See [`E_OPENING_NIB`](https://archlang.uk/error-codes#e_opening_nib).
 - Drawing a plan, finding where a label stands on a polygon, and indexing the walls and lines the labels keep
   off, are now bounded work: they count toward the room labels' existing limit, before they are done. No limit
