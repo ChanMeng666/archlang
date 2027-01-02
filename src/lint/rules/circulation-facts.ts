@@ -2047,9 +2047,9 @@ export const pathTooNarrow: LintRule = {
     /** Is this narrow place said already? A stretch between two faces that stay as far apart is one place, whichever
      *  doorway along it is walked to; so is a spot two faces meet at. */
     const sidesKnown = ({ roomId, faces, width, from, to }: PassageHold): boolean => {
-      const ends = [...faces].sort();
       const spot = [from, to].map((p) => `${Math.round(p.x)},${Math.round(p.y)}`).sort();
-      const keys = [ends, spot].map((k) => ["sides", roomId, Math.round(width), ...k].join(" "));
+      const ends = faces[0].flatMap((a) => faces[1].map((b) => [a, b].sort()));
+      const keys = [...ends, spot].map((k) => ["sides", roomId, Math.round(width), ...k].join(" "));
       const known = keys.some((k) => reported.has(k));
       for (const k of keys) reported.add(k);
       return known;

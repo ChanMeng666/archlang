@@ -63,8 +63,8 @@ export interface PassagePinch {
    *  beside a face to slip through. */
   ends: readonly [Point, Point];
   /** The run of wall or column face each side is on: the stretches a doorway leaves of one are the same run, and so
-   *  are faces in one line that meet end to end, of one wall or of several ({@link runsOf}). */
-  faces: readonly [string, string];
+   *  are faces in one line that meet end to end, of one wall or of several ({@link runsOf}). At a corner, both runs. */
+  faces: readonly [readonly string[], readonly string[]];
   /** The doorway each end stands at the jamb of, where it does. */
   jambs: readonly [Jamb | undefined, Jamb | undefined];
 }
@@ -109,6 +109,8 @@ interface Face {
   side: PassageSide;
   /** Its run ({@link PassagePinch.faces}), before any doorway is cut in it. */
   run: string;
+  /** The runs of the faces that meet it at its two corners, as it is drawn. */
+  corners: ReadonlyArray<readonly [Point, string]>;
   /** The middle of the wall or column behind a point of the face. */
   core: (p: Point) => Point;
 }
@@ -306,6 +308,12 @@ function before({ e }: Face, g: Face): boolean {
   return dot2(solid, sub2(g.e.a, e.a)) < 0 || dot2(solid, sub2(g.e.b, e.a)) < 0;
 }
 
+/** The runs at the point `p` of a face. */
+const runsAt = ({ run, corners }: Face, p: Point): string[] => [
+  run,
+  ...corners.flatMap(([q, other]) => (Math.hypot(p.x - q.x, p.y - q.y) < TOUCH_MM ? [other] : [])),
+];
+
 /** A curved face in turns no wider than {@link MAX_TURN}. */
 function turns(e: Edge): Edge[] {
   if (e.t === "line") return [e];
@@ -328,14 +336,34 @@ function grouped<T>(xs: readonly T[], of: (x: T) => number, by: number): T[][] {
 /** Two directions nearer than this (radians) are one. */
 const SAME_TURN = 1e-5;
 
+/** A turn less than this (radians) is no corner. */
+const SMOOTH = 0.01;
+
 /** The name of each face's run: that of the first face of it. Faces in one line, or round one centre, are one run where
- *  they meet end to end or overlap, as two walls drawn end to end do by half their thickness; apart they are two. */
-function runsOf(edges: readonly { e: Edge; name: string }[]): string[] {
-  const out = edges.map(({ name }) => name);
-  const join = (run: readonly number[]): void => {
-    const { name } = edges[minOf(run)]!;
-    for (const i of run) out[i] = name;
+ *  they meet end to end or overlap, as two walls drawn end to end do by half their thickness; apart they are two. So is
+ *  a face with the one it runs on into (`next`) where a curve leaves a line without a corner. */
+function runsOf(edges: readonly { e: Edge; name: string; next: number }[]): string[] {
+  const first = edges.map((_, i) => i);
+  const root = (i: number): number => {
+    let at = i;
+    while (first[at] !== at) at = first[at] = first[first[at]!]!;
+    return at;
   };
+  const join = (run: readonly number[]): void => {
+    for (const i of run) {
+      const [a, b] = [root(run[0]!), root(i)];
+      first[Math.max(a, b)] = Math.min(a, b);
+    }
+  };
+  const travel = (e: Edge, p: Point): Point => (e.t === "arc" ? arcTangentAt(e.arc, p) : unit2(sub2(e.b, e.a)));
+  for (const [i, { e, next }] of edges.entries()) {
+    const f = edges[next]!.e;
+    if (e.t === f.t) continue;
+    const [p, q] = [edgeEnd(e), edgeStart(f)];
+    const [u, v] = [travel(e, p), travel(f, q)];
+    if (Math.hypot(p.x - q.x, p.y - q.y) < TOUCH_MM && dot2(u, v) > 0 && Math.abs(cross2(u, v)) < SMOOTH)
+      join([i, next]);
+  }
   /** The runs along one line or curve, each face from `lo` to `hi` on it. */
   const runs = (is: readonly number[], span: (i: number) => [number, number], by: number): number[][] => {
     const found: number[][] = [];
@@ -385,7 +413,7 @@ function runsOf(edges: readonly { e: Edge; name: string }[]): string[] {
         if (found.length > 1 && end - 2 * Math.PI >= from(found[0]![0]!) - by) found[0]!.push(...found.pop()!);
         for (const run of found) join(run);
       }
-  return out;
+  return edges.map((_, i) => edges[root(i)]!.name);
 }
 
 /** The point of a wall's centreline nearest to `p`. */
@@ -460,22 +488,38 @@ export function passagePinches(
   }
 
   const faces: Face[] = [];
-  const bands: Array<{ e: Edge; name: string; wall: number; core: (p: Point) => Point }> = [];
+  const bands: Array<{ e: Edge; name: string; next: number; wall: number; core: (p: Point) => Point }> = [];
   for (const { w, wall } of held) {
     if (!pay(8 * w.points.length * (1 + cuts.length + passages.length))) return null;
     const segs = segmentsOfWall(w);
     const core = (p: Point): Point => onCentreline(segs, p);
-    for (const [no, e] of wallBand(w, new PointInterner()).flat().entries())
-      bands.push({ e, name: `wall ${wall} ${no}`, wall, core });
+    const from = bands.length;
+    for (const loop of wallBand(w, new PointInterner())) {
+      const start = bands.length;
+      for (const [i, e] of loop.entries())
+        bands.push({
+          e,
+          name: `wall ${wall} ${bands.length - from}`,
+          next: start + ((i + 1) % loop.length),
+          wall,
+          core,
+        });
+    }
   }
   if (!pay(bands.length * (4 + Math.ceil(Math.log2(bands.length + 1))))) return null;
   const runs = runsOf(bands);
-  for (const [i, { e, wall, core }] of bands.entries())
+  const previous = new Map(bands.map(({ next }, i) => [next, i]));
+  for (const [i, { e, next, wall, core }] of bands.entries()) {
+    const corners = [
+      [edgeStart(e), runs[previous.get(i)!]!],
+      [edgeEnd(e), runs[next]!],
+    ] as const;
     for (const part of turns(e))
       for (const x of outside(part, cuts)) {
         const box = edgeBox(x);
-        if (near(box)) faces.push({ e: x, box, side: { wall }, run: runs[i]!, core });
+        if (near(box)) faces.push({ e: x, box, side: { wall }, run: runs[i]!, corners, core });
       }
+  }
   columns.forEach((r, column) => {
     const [x1, y1] = [r.x + r.w, r.y + r.h];
     const ring = [
@@ -488,7 +532,8 @@ export function passagePinches(
     ring.forEach((a, no) => {
       for (const x of outside({ t: "line", a, b: ring[(no + 1) % 4]! }, cuts)) {
         const box = edgeBox(x);
-        if (near(box)) faces.push({ e: x, box, side: { column }, run: `column ${column} ${no}`, core: () => mid });
+        if (near(box))
+          faces.push({ e: x, box, side: { column }, run: `column ${column} ${no}`, corners: [], core: () => mid });
       }
     });
   });
@@ -528,7 +573,7 @@ export function passagePinches(
           to,
           sides: [f.side, g.side],
           ends,
-          faces: [f.run, g.run],
+          faces: [runsAt(f, from), runsAt(g, to)],
           jambs: [jambAt(from, cuts), jambAt(to, cuts)],
         });
       }
