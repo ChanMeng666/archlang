@@ -4,7 +4,11 @@
  */
 import { describe, expect, it } from "vitest";
 import { adaptPlan, buildMesh, type Mesh3D } from "../src/index.js";
+import { prism } from "../src/mesh/extrude.js";
+import { throughRoof } from "../src/mesh/furniture-fit.js";
+import { roofField } from "../src/mesh/roof.js";
 import { SlabCuts } from "../src/mesh/slab-cuts.js";
+import type { Polygon } from "../src/scene3d/types.js";
 
 const RULES = /^furniture-(through-roof|hung-above|above-walls|fit-not-compared)/;
 const built = (source: string): Mesh3D => {
@@ -31,12 +35,13 @@ const attic = (piece: string, roof = "roof overhang 300 wall w ridge x pitch 45 
 }`;
 
 describe("a piece under a pitched roof", () => {
-  // The underside stands 1000 - 150 over the outer face, 100 outside the wall's line, and rises 1 in 1.
+  // The underside stands 1000 - 150 over the outer face, 100 outside the wall's line, and rises 1 in 1. The row counts
+  // from the floor finish, 5 mm up, where the piece stands.
   it.each([
-    ["against the low side", "furniture wardrobe at (1000,100) size 1800x600", 850 + 200],
-    ["a metre further in", "furniture wardrobe at (1000,1100) size 1800x600", 850 + 1200],
-    ["against the other low side", "furniture wardrobe at (1000,7300) size 1800x600 rotate 180", 850 + 200],
-    ["with its narrow end to it", "furniture wardrobe at (1000,100) size 600x1800 rotate 90", 850 + 200],
+    ["against the low side", "furniture wardrobe at (1000,100) size 1800x600", 845 + 200],
+    ["a metre further in", "furniture wardrobe at (1000,1100) size 1800x600", 845 + 1200],
+    ["against the other low side", "furniture wardrobe at (1000,7300) size 1800x600 rotate 180", 845 + 200],
+    ["with its narrow end to it", "furniture wardrobe at (1000,100) size 600x1800 rotate 90", 845 + 200],
   ])("%s: the lowest underside over it is told, and it is built whole", (_, piece, roof) => {
     const m = built(attic(piece));
     expect(rows(m)).toEqual([["furniture-through-roof", "wardrobe_1", "top_mm", { top: 2100, roof }]]);
@@ -57,7 +62,7 @@ describe("a piece under a pitched roof", () => {
       attic("furniture terrarium at (1000,100) size 1800x600", "roof overhang 300 wall w ridge x pitch 45 eaves 500"),
     );
     expect(m.nodes.find((n) => n.kind === "furniture")?.extras.asset).toBe("greybox");
-    expect(rows(m)).toMatchObject([["furniture-through-roof", "terrarium_1", "top_mm", { roof: 350 + 200 }]]);
+    expect(rows(m)).toMatchObject([["furniture-through-roof", "terrarium_1", "top_mm", { roof: 345 + 200 }]]);
   });
 
   it("under two roofs the lower one counts, whichever the walls follow", () => {
@@ -67,6 +72,47 @@ describe("a piece under a pitched roof", () => {
       expect(rows(built(attic("furniture wardrobe at (1000,3700) size 1800x600", roofs)))).toMatchObject([
         ["furniture-through-roof", "wardrobe_1", "top_mm", { top: 2100 }],
       ]);
+  });
+
+  it("a roof that comes down to the floor, or under it, is told as 0", () => {
+    // 150 - 150 at the outer face, 200 further in, less the 5 mm finish; then eaves that put the underside under it.
+    for (const [eaves, roof] of [
+      [150, 195],
+      [-50, 0],
+      [-45, 0],
+      [-400, 0],
+    ] as const) {
+      const r = adaptPlan(attic("furniture wardrobe at (1000,100) size 1800x600"));
+      if (!r.ok) throw new Error(r.refusal.message);
+      for (const p of r.scene.levels[0]?.roofs[0]?.planes ?? []) p.z = p.z.map((z) => z + (eaves - 1000) * 1000);
+      expect(rows(buildMesh(r.scene)), String(eaves)).toEqual([
+        ["furniture-through-roof", "wardrobe_1", "top_mm", { top: 2100, roof }],
+      ]);
+    }
+  });
+
+  it("under a dormer the dormer's own slope counts", () => {
+    const roof =
+      "roof overhang 300 wall w ridge x pitch 45 eaves 1000 dormer up 2000 5000 eaves 2600 pitch 10 ceiling 2400";
+    expect(rows(built(attic("furniture wardrobe at (2600,300) size 1800x600", roof)))).toEqual([]);
+    // Beside it the main slope comes down as before.
+    expect(rows(built(attic("furniture wardrobe at (5600,100) size 1800x600", roof)))).toEqual([
+      ["furniture-through-roof", "wardrobe_1", "top_mm", { top: 2100, roof: 1045 }],
+    ]);
+  });
+
+  it("a low roof in the notch of an L-shaped part is not through it", () => {
+    const r = adaptPlan(
+      attic("", "roof polygon (2000,2000) (3000,2000) (3000,3000) (2000,3000) rise down pitch 1 eaves 500"),
+    );
+    if (!r.ok) throw new Error(r.refusal.message);
+    const field = roofField(r.scene.levels[0]!.roofs)!;
+    const mm = (...ps: Array<[number, number]>): Polygon => ({ outer: ps.map(([x, y]) => [x * 1000, y * 1000]) });
+    const ell = mm([1000, 1000], [3000, 1000], [3000, 1900], [1900, 1900], [1900, 3000], [1000, 3000]);
+    const box = mm([1000, 1000], [3000, 1000], [3000, 3000], [1000, 3000]);
+    const through = (p: Polygon) => throughRoof([prism(p, 0, 2_000_000)], box, 0, () => field);
+    expect(through(ell)).toBeUndefined();
+    expect(through(box)).toBe(350_000);
   });
 
   it("past the allowance it says that instead, once a storey", () => {
@@ -110,7 +156,7 @@ describe("a hung piece and the wall it hangs on", () => {
   it.each(SIDES)("%s: a wall that ends under its top is told, though others are taller", (_, line, place) => {
     const m = built(room(line, place));
     expect(rows(m)).toEqual([
-      ["furniture-hung-above-its-wall", "upper_cabinet_1", "top_mm", { top: 2100, wall: "low", wall_top: 1100 }],
+      ["furniture-hung-above-its-wall", "upper_cabinet_1", "top_mm", { top: 2100, wall: "low", wall_top: 1095 }],
     ]);
     expect(topOf(m, "upper_cabinet_1")).toBe(2100);
     expect(rows(built(room(line, place, "")))).toEqual([]);

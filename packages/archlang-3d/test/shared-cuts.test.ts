@@ -342,10 +342,83 @@ describe("openings that overlap along their wall (card RM9.968)", () => {
       (o) => [{ poly: { outer: o.cut }, stop: false }],
       spent,
       undefined,
-      (o) => told.push(o.id),
+      (o, why) => told.push(`${o.id} ${why}`),
     );
-    expect([cells.size, told.sort()]).toEqual([0, ["d", "l"]]);
+    expect([cells.size, told.sort()]).toEqual([0, ["d work", "l work"]]);
     expect(buildMesh(scene).assumptions.some((a) => a.rule === "opening-overlap-not-cut")).toBe(false);
+  });
+
+  it.each(["work", "cut"] as const)("the ledger says why an overlap is not parted: %s", (why) => {
+    const { scene } = meshOf(`plan "why" {
+  units mm
+  ${CASES[0]?.lines.reduce((s, l) => `${s}\n  ${l}`, WALL)}
+}`);
+    const { charge, cut } = SlabCuts.prototype;
+    if (why === "work") SlabCuts.prototype.charge = () => false;
+    else SlabCuts.prototype.cut = () => null;
+    try {
+      const told = buildMesh(scene).assumptions.filter((a) => a.rule === "opening-overlap-not-cut");
+      const end = why === "work" ? "past the limit on the work" : "the part they share could not be cut out";
+      expect(told.map((a) => a.id).sort()).toEqual(["d", "l"]);
+      for (const a of told) expect(String(a.value).endsWith(`: ${end}`)).toBe(true);
+    } finally {
+      Object.assign(SlabCuts.prototype, { charge, cut });
+    }
+  });
+
+  it("two walls of different heights, one under a slope: the higher at each place is built over the openings", () => {
+    // `w` follows the roof: 2750 - 150 at its outer face, x = -100, and up 1 in 1. `g`, drawn over it, is 3000 high.
+    const party = (wide: number, ...lines: string[]): Mesh3D =>
+      meshOf(`plan "party" {
+  units mm
+  wall id=w exterior thickness ${wide} { (0,0) (8000,0) (8000,6000) (0,6000) close }
+  wall id=g partition thickness ${wide} height 3000 { (0,1000) (0,5000) }
+  room id=r at (0,0) size 8000x6000
+  ${lines.join("\n  ")}
+  roof overhang 300 wall w ridge y pitch 45 eaves 2750
+}`).mesh;
+    const openings = [
+      "door id=d at (0,3000) width 1000 wall w",
+      "window id=l at (0,3000) width 1000 wall g sill 2300 head 2550",
+    ];
+    const thin = party(200, ...openings);
+    for (const x of [-90, 0, 90]) {
+      for (const z of [100, 2000, 2400]) expect(solidAt(thin, x, 3010, z), `${x} ${z}`).toBe(0);
+      for (const z of [2200, 2570, 2650, 2990]) expect(solidAt(thin, x, 3010, z), `${x} ${z}`).toBe(1);
+    }
+    // 800 thick, `w` passes 3000 at x = 0: `g` has the outer half of the cut and `w` the inner.
+    const thick = party(800, ...openings);
+    expect(checkShells(thick).failures).toEqual([]);
+    for (const [x, top] of [
+      [-380, 3000],
+      [-20, 3000],
+      [20, 3020],
+      [380, 3380],
+    ] as const) {
+      expect(solidAt(thick, x, 3010, top - 10), `${x}`).toBe(1);
+      expect(solidAt(thick, x, 3010, top + 10), `${x}`).toBe(0);
+    }
+  });
+
+  it("two openings end to end that leave a flat roof's whole thickness open count as open there", () => {
+    const plan = (lines: string): string => `plan "flat" {
+  units mm
+  height 3000
+  wall id=w exterior thickness 200 { (8000,6000) (0,6000) (0,0) (8000,0) }
+  wall id=t exterior thickness 200 height 4000 { (8000,0) (8000,6000) }
+  room id=r at (0,0) size 8000x6000
+  ${lines}
+}`;
+    const roofed = (lines: string): string[] =>
+      meshOf(plan(lines))
+        .mesh.nodes.filter((n) => n.kind === "roof")
+        .flatMap((n) => n.shells.map((s) => JSON.stringify(s.positions)));
+    const one = roofed("window id=a at (8000,3000) width 1000 wall t sill 2900 head 3300");
+    const two = roofed(
+      "window id=a at (8000,3000) width 1000 wall t sill 2900 head 3080\n  window id=b at (8000,3000) width 1000 wall t sill 3080 head 3300",
+    );
+    expect(two).toEqual(one);
+    expect(one).not.toEqual(roofed(""));
   });
 
   it("what is left between ranges that overlap, touch, or reach past the top", () => {

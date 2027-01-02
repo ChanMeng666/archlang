@@ -19,21 +19,24 @@ interface Piece {
   stop: boolean;
 }
 
+/** Why an overlap is not settled: it costs more than the allowance (`work`), or the cut does not resolve (`cut`). */
+export type Unread = "work" | "cut";
+
 /** A part of the plan that the cuts of all the openings in `over` (in the storey's order) take in. */
 export type Cell<P extends Piece> = P & { over: Opening[] };
 
 /**
  * The cells of every opening whose cut overlaps another's, by the opening that builds them: a cell stands under the
  * first of its openings, and one whose parts are all under earlier openings has an empty list. An opening that is not in
- * the map overlaps none, and is built as it always was. `unread` gets each opening whose overlap the allowance (or the
- * cut) does not settle: it is built alone too.
+ * the map overlaps none, and is built as it always was. `unread` gets each opening whose overlap is not settled, and
+ * why: it is built alone too.
  */
 export function sharedCells<P extends Piece>(
   openings: readonly Opening[],
   piecesOf: (o: Opening) => readonly P[],
   cuts: SlabCuts,
   arcPoints: readonly Polygon["outer"][number][] | undefined,
-  unread: (o: Opening) => void,
+  unread: (o: Opening, why: Unread) => void,
 ): Map<string, Cell<P>[]> {
   const out = new Map<string, Cell<P>[]>();
   if (openings.length < 2) return out;
@@ -64,13 +67,13 @@ export function sharedCells<P extends Piece>(
   openings.forEach((_, i) => {
     groups.set(root(i), [...(groups.get(root(i)) ?? []), i]);
   });
-  const whole = (i: number): void => unread(openings[i] as Opening);
   for (const members of groups.values()) {
     if (members.some((i) => unsettled.has(i))) {
-      members.forEach(whole);
+      for (const i of members) unread(openings[i] as Opening, "work");
       continue;
     }
     if (members.length < 2) continue;
+    const before = cuts.refused;
     const cells = partsOf(
       members.map((i) => openings[i] as Opening),
       piecesOf,
@@ -78,7 +81,7 @@ export function sharedCells<P extends Piece>(
       arcPoints,
     );
     if (!cells) {
-      members.forEach(whole);
+      for (const i of members) unread(openings[i] as Opening, cuts.refused === before ? "cut" : "work");
       continue;
     }
     for (const i of members) out.set((openings[i] as Opening).id, []);

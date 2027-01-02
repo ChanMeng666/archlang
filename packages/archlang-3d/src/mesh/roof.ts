@@ -164,7 +164,7 @@ export function roofsOver(lv: Level, levels: readonly Level[], pay?: (n: number)
     const corner = lv.walls.reduce((n, w) => (w.heightAuthored ? n : Math.max(n, w.thickness)), 0);
     return [
       {
-        ...r,
+        ...roof,
         planes,
         ...from,
         ...built,
