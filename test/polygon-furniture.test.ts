@@ -478,13 +478,21 @@ describe("polygonal furniture", () => {
   // Measured on f62f98624, before polygon furniture. Use small batches so the corpus
   // law stays within the local gate's per-test time limit.
   it.each([
-    [0, "f826f5784402128691c7011e7c25b2f979c727a6258d5d7b978c12a94c465155"],
-    [6, "67df19712f2911f535dae11c3e73d719741be00a304e8906a012eae70096fa65"],
+    // RM9.949 (was f826f578): a sliding door is read by its one moving panel, or the example door changed.
+    [0, "4f5cc109e9d7c940f3ae1b2af3799ddc28689998570f4b7b3ed13672be3b9468"],
+    // RM9.949 (was 67df1971): a sliding door is read by its one moving panel, or the example door changed.
+    // RM9.820 (was 67df1971): overall size rounded to 0.01 mm.
+    [6, "ed63c2d8fddf03f3ead438bc3f56bd99ff1ab4674d86015a06699cb8b2a137bb"],
     // RM9.936 (RM-D487, was 5ec43720): hillside-villa's garage is 200 mm short of two bays and says `expect`.
-    [12, "0758890c7d01eb20a05d45a69c2eb1097cfc38935d783dc173afca98f07cf44c"],
-    [18, "c4d4112c15fa49ff6f2f594d1cc7f05e0644eb2782791cdf5e1ca52a7e83e3c1"],
-    [24, "bc90edc6c10ecda0cbd484fcc3a657672d0a46b1a6d466e9b1f6a78fce42030d"],
-    [30, "c4d2c3cf0db55ba5024d0c2c5364cfc4a2b89834d81e0c751a6f94d9d38464c1"],
+    // RM9.949 (was 0758890c): a sliding door is read by its one moving panel, or the example door changed.
+    // RM9.820 (was 0758890c): overall size rounded to 0.01 mm.
+    [12, "c434b2ecc9f4b6c8875bdf8c5192e27ff803bfedc47cdf9dcf9c8978c2a551f5"],
+    // RM9.949 (was c4d4112c): a sliding door is read by its one moving panel, or the example door changed.
+    [18, "7ace9037bedf29f0878e7919339a6af7102e9923df89c2e32d0c17b31d36c646"],
+    // RM9.949 (was bc90edc6): a sliding door is read by its one moving panel, or the example door changed.
+    [24, "4e2a9780a7a628498832602a090214bd204829d4f4108f20d121e2a956990d0f"],
+    // RM9.949 (was c4d2c3cf): a sliding door is read by its one moving panel, or the example door changed.
+    [30, "d8fc77061a6580d0e9d3c564e4661718c2d18a465d84407e2bb698c24aede726"],
     [36, "ce4e4d1c6d44964651b9e232ec5ec65ab0f5bdfd189aa56d1b70b706f66d66ea"],
   ] as const)(
     "holds the SVG, describe and lint bytes of the shipped examples from index %i",
