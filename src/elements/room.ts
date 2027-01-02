@@ -107,7 +107,7 @@ import {
 import { LABEL_AREA_DROP, LABEL_LINE_PITCH, LABEL_NAME_RISE } from "../text-layout.js";
 import type { Theme } from "../theme.js";
 import type { FixtureMaterial } from "./fixtures-glyphs.js";
-import { parseHexColor } from "./glyph-lib.js";
+import { parseHexColor, splitAlpha } from "./glyph-lib.js";
 
 const REL_DIRS: ReadonlySet<string> = new Set<RelDir>(REL_DIR_LIST);
 
@@ -146,8 +146,10 @@ export const FLOOR_TINT_MIX: readonly [number, number] = [1, 3];
 
 /**
  * A room's floor colour: `roomFill`, or under a theme with tints the wash of its `floor` word's
- * material ({@link FLOOR_TINT_MATERIAL}). Either colour unparseable (an author's room colour by
- * name, a tint that is no hex) keeps `roomFill`: nothing to mix, and no guess.
+ * material ({@link FLOOR_TINT_MATERIAL}). A colour with alpha digits (`#rgba`, `#rrggbbaa`) mixes by
+ * its red, green and blue, and the wash keeps the alpha digits of `roomFill`, as `symbolInk` keeps
+ * its stroke's. Either colour unparseable (an author's room colour by name, a tint that is no hex)
+ * or wholly transparent keeps `roomFill`: nothing to mix, and no guess.
  */
 export function roomFloorFill(theme: Theme, floor: FloorMaterial | undefined): string {
   const material = floor === undefined ? undefined : FLOOR_TINT_MATERIAL[floor];
@@ -155,15 +157,17 @@ export function roomFloorFill(theme: Theme, floor: FloorMaterial | undefined): s
   if (material === undefined || typeof raw !== "object" || raw === null || !Object.hasOwn(raw, material))
     return theme.roomFill;
   const tint = (raw as Record<string, unknown>)[material];
-  const t = typeof tint === "string" ? parseHexColor(tint) : null;
-  const f = parseHexColor(theme.roomFill);
-  if (!t || !f) return theme.roomFill;
+  const [tRgb, tintAlpha] = splitAlpha(typeof tint === "string" ? tint : "");
+  const [fRgb, alpha] = splitAlpha(theme.roomFill);
+  const t = parseHexColor(tRgb);
+  const f = parseHexColor(fRgb);
+  if (!t || !f || tintAlpha === "00" || alpha === "00") return theme.roomFill;
   const [p, q] = FLOOR_TINT_MIX;
   const hex = (i: 0 | 1 | 2): string =>
     Math.round((f[i] * (q - p) + t[i] * p) / q)
       .toString(16)
       .padStart(2, "0");
-  return `#${hex(0)}${hex(1)}${hex(2)}`;
+  return `#${hex(0)}${hex(1)}${hex(2)}${alpha}`;
 }
 
 /**
