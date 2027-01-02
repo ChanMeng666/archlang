@@ -451,20 +451,26 @@ export function openStretches(ctx: LintContext, run: SharedRun, near: RunCandida
   const across = (x: Point): number => (x.x - p.x) * n.x + (x.y - p.y) * n.y;
   // Only what stands within reach of the run can cover it (see {@link RunCandidates}).
   const hit = near.hits(run);
-  const segments = hit.segs.map((i) => near.segments[i]!);
-  const links = hit.links.map((i) => near.links[i]!);
-  ctx.work.boundaryRunTests += segments.length + links.length + near.counters.length;
   // Each element read against the run, charged before it is read (the index queries that found
   // the walls and connectors charged themselves): a wall's crossing test builds and clips its
   // body, and every closing counter on the storey is read, wherever it stands.
   // The stretches covered (at most two a wall and one a connector) are then sorted.
   // End faces only trim the result, so a joint adds no interval to that sort.
   chargeBoundaryReads(
-    BOUNDARY_SEGMENT_READS * segments.length +
-      BOUNDARY_LINK_READS * links.length +
+    BOUNDARY_SEGMENT_READS * hit.segs.length +
+      BOUNDARY_LINK_READS * hit.links.length +
       BOUNDARY_COUNTER_READS * near.counters.length +
-      sortReads(2 * segments.length + links.length),
+      sortReads(2 * hit.segs.length + hit.links.length),
   );
+  // If every candidate is parallel there is no return to index.
+  let canTurn = false;
+  const segments = hit.segs.map((i) => {
+    const s = near.segments[i]!;
+    if (s.arc || u.x * (s.b.y - s.a.y) !== u.y * (s.b.x - s.a.x)) canTurn = true;
+    return s;
+  });
+  const links = hit.links.map((i) => near.links[i]!);
+  ctx.work.boundaryRunTests += segments.length + links.length + near.counters.length;
   // End walls bound the clear length but do not divide the rooms. Keep the
   // unclipped opening for the drawing advice, including its original endpoints.
   let start = 0;
@@ -479,37 +485,39 @@ export function openStretches(ctx: LintContext, run: SharedRun, near: RunCandida
     q,
     segments,
     ctx.rules.tolMm,
-    { halfGap: sep / 2, slack: WALL_BODY_SLACK_MM, endCover },
-    chargeBoundaryReads,
+    { halfGap: sep / 2, slack: WALL_BODY_SLACK_MM, endCover: canTurn ? endCover : undefined },
+    canTurn ? chargeBoundaryReads : undefined,
   );
-  // A wall CROSSING the run (not parallel to it) stands on it where its body spans the gap
+  // For separated rooms a crossing wall stands on the run where its body spans the gap
   // between the room edges: its body is clipped to that strip and its extent along the run
   // counts. One that only reaches the line from one side does not cross it.
-  for (const s of segments) {
-    if (s.arc || s.openRun) continue;
-    const a = s.before && Math.abs(across(s.a)) <= sep / 2 + EPS ? s.before : s.a;
-    const dx = s.b.x - a.x;
-    const dy = s.b.y - a.y;
-    const sl = Math.hypot(dx, dy);
-    if (sl < EPS || Math.abs(u.x * dy - u.y * dx) / sl <= 1e-9) continue;
-    const h = s.thickness / 2;
-    const sn = { x: (-dy / sl) * h, y: (dx / sl) * h };
-    const quad = [
-      { x: a.x + sn.x, y: a.y + sn.y },
-      { x: s.b.x + sn.x, y: s.b.y + sn.y },
-      { x: s.b.x - sn.x, y: s.b.y - sn.y },
-      { x: a.x - sn.x, y: a.y - sn.y },
-    ];
-    const acr = quad.map(across);
-    const half = sep / 2;
-    if (!(minOf(acr) < -half - EPS && maxOf(acr) > half + EPS)) continue;
-    const clipped = clipStrip(quad, across, half);
-    if (clipped.length === 0) continue;
-    const al = clipped.map(along);
-    // An end wall covers only the part inside the run, just as it does on a wet-room edge.
-    const lo = Math.max(0, minOf(al));
-    const hi = Math.min(len, maxOf(al));
-    if (hi > lo && !endCover(lo, hi)) covered.push([lo, hi]);
+  if (sep > 0) {
+    for (const s of segments) {
+      if (s.arc || s.openRun) continue;
+      const a = s.before && Math.abs(across(s.a)) <= sep / 2 + EPS ? s.before : s.a;
+      const dx = s.b.x - a.x;
+      const dy = s.b.y - a.y;
+      const sl = Math.hypot(dx, dy);
+      if (sl < EPS || Math.abs(u.x * dy - u.y * dx) / sl <= 1e-9) continue;
+      const h = s.thickness / 2;
+      const sn = { x: (-dy / sl) * h, y: (dx / sl) * h };
+      const quad = [
+        { x: a.x + sn.x, y: a.y + sn.y },
+        { x: s.b.x + sn.x, y: s.b.y + sn.y },
+        { x: s.b.x - sn.x, y: s.b.y - sn.y },
+        { x: a.x - sn.x, y: a.y - sn.y },
+      ];
+      const acr = quad.map(across);
+      const half = sep / 2;
+      if (!(minOf(acr) < -half - EPS && maxOf(acr) > half + EPS)) continue;
+      const clipped = clipStrip(quad, across, half);
+      if (clipped.length === 0) continue;
+      const al = clipped.map(along);
+      // An end wall covers only the part inside the run, just as it does on a wet-room edge.
+      const lo = Math.max(0, minOf(al));
+      const hi = Math.min(len, maxOf(al));
+      if (hi > lo && !endCover(lo, hi)) covered.push([lo, hi]);
+    }
   }
   let connector = false;
   // A run a demolished wall leaves open (B3a) joins the two rooms as an opening does.

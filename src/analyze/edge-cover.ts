@@ -25,7 +25,7 @@ export interface WallBodyTest {
   halfGap: number;
   slack: number;
   /** In the shared-room rule only, count the faces at the ends separately from partitions. */
-  endCover?: (lo: number, hi: number) => void;
+  endCover?: (lo: number, hi: number) => boolean;
 }
 
 type CoverBasis = "wall" | "centreline";
@@ -201,6 +201,7 @@ function crossingCover(
   len: number,
   s: Run,
   turn: number,
+  endCover?: WallBodyTest["endCover"],
 ): void {
   if (s.openRun || !s.thickness) return;
   const sx = s.b.x - s.a.x;
@@ -227,7 +228,7 @@ function crossingCover(
   const k = s.thickness / 2;
   lo = Math.max(lo, station - faceReach(k, -d, cos, sin));
   hi = Math.min(hi, station + faceReach(k, d, cos, sin));
-  if (hi > lo) covered.push([lo, hi]);
+  if (hi > lo && !endCover?.(lo, hi)) covered.push([lo, hi]);
 }
 
 /**
@@ -365,7 +366,10 @@ export function edgeWallCover(
       const sl = Math.hypot(sx, sy);
       if (sl < VERTEX_EPS) continue;
       if (Math.abs(turn) / sl > 1e-9) {
-        if (test === "wall") crossingCover(covered, a, b, ux, uy, len, s, turn);
+        // A common line needs exactly the wet-room slice. Widening it to
+        // a strip by even an epsilon changes rounding at a sloping face.
+        if (test === "wall" || (test.halfGap === 0 && endCover))
+          crossingCover(covered, a, b, ux, uy, len, s, turn, endCover);
         continue;
       }
       if (test === "wall") {

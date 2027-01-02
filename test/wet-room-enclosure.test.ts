@@ -318,6 +318,18 @@ suite("a partition short of a shared edge's end wall", () => {
     }
   });
 
+  it("rounds a half millimetre the same way at an inward 3:4:5 return", () => {
+    for (const reverse of [false, true]) {
+      const body = corner(100, 2150, reverse)
+        .replace("(4000,7000)", "(1750,7000)")
+        .replace("at (0,4000) size 4000x3000", "polygon (0,4000) (4000,4000) (1750,7000) (0,7000)");
+      // 4000 - 2150 - 50 × 5/4 = 1787.5.
+      const ds = warnings(plan(body));
+      expect(ds.map((d) => d.code).sort()).toEqual(["W_BOUNDARY_NO_WALL", "W_ROOM_NOT_ENCLOSED"]);
+      for (const d of ds) expect(d.message).toContain("1788 mm");
+    }
+  });
+
   it("measures to the circular face where an arc crosses the shared end", () => {
     const src = plan(`wall exterior thickness 200 { (0,0) (6000,0) (6000,4000) (0,4000) close }
       wall partition thickness 100 { (0,2000) (4950,2000) }

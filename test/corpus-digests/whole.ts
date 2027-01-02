@@ -1324,8 +1324,9 @@ export const WHOLE = digestTable("WHOLE", [
 
   // net room stamps and basis note (was b0e71529); PS2.29: message text only, same code, same span
   // RM9.718 (was f9511d53). W_HABITABLE_NO_WINDOW hint only.
+  // RM9.909 (was 70d627e6). W_BOUNDARY_NO_WALL measures to the end faces.
   [
-    "70d627e618f8b5bbbb989fdfd6f4c0e3670dc13e835ab948f7119e841702382b",
+    "d7082c66610e92af0f26b5b14e89270127ee541cbfb7e1c95af2d7b288416370",
     "table:segment-select-plans#SEGMENT_SELECT_PLANS[0][1]",
   ],
 
