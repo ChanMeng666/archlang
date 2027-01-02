@@ -89,6 +89,7 @@ export interface SideGeom {
  * The finite wall's faces end where its drawn band ends, which is what `faces` holds.
  */
 export interface ProfileSeg {
+  wall: RWall;
   /** A straight leg that can take precedence over an arc on this side. */
   shell: boolean;
   lo: number;
@@ -109,6 +110,58 @@ interface Run {
   wall: RWall;
   end: string;
   faces: EdgeLoop;
+  /** The same wall the other way. */
+  back?: Run;
+}
+
+/** The wall joined to the end of this one, where just two ends meet. */
+function nextRun(runs: FacadeProfile["runs"], run: Run): Run | undefined {
+  const pair = runs.get(run.end);
+  return pair?.length === 2 ? pair.find((r) => r.wall !== run.wall) : undefined;
+}
+
+/** Walls joined end to end, read as if one statement had drawn them. */
+interface Chain {
+  edges: EdgeLoop;
+  closed: boolean;
+  /** Does a straight face stand in it? Bridges do not count. */
+  straight: boolean;
+}
+
+/**
+ * Every chain holding an arc, once in each direction. An open chain starts at its
+ * own end, wherever its arc stands, so the statements it is split into cannot matter.
+ * Also collects the walls in them. Each run is visited at most twice.
+ */
+function arcChains(runs: FacadeProfile["runs"], linked: Set<RWall>): Chain[] {
+  const chains: Chain[] = [];
+  const seen = new Set<Run>();
+  for (const starts of runs.values())
+    for (const start of starts) {
+      if (!start.wall.arcs || seen.has(start)) continue;
+      let tail = start.back!;
+      let more = nextRun(runs, tail);
+      while (more && more !== start.back) {
+        tail = more;
+        more = nextRun(runs, tail);
+      }
+      const first = more ? start : tail.back!;
+      const edges: EdgeLoop = [];
+      let straight = false;
+      let run: Run | undefined = first;
+      while (run && !seen.has(run)) {
+        seen.add(run);
+        linked.add(run.wall);
+        for (const e of run.faces) {
+          if (edges.length) edges.push({ t: "line", a: edgeEnd(edges.at(-1)!), b: edgeStart(e) });
+          edges.push(e);
+          straight ||= e.t === "line";
+        }
+        run = nextRun(runs, run);
+      }
+      chains.push({ edges, closed: run === first, straight });
+    }
+  return chains;
 }
 
 /**
@@ -170,13 +223,14 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeP
       } else {
         const a = pointKey(f.segs![0]!.a);
         const b = pointKey(f.segs!.at(-1)!.b);
-        const add = (start: string, end: string, faces: EdgeLoop) => {
+        const add = (start: string, run: Run): Run => {
           const list = profile.runs.get(start) ?? [];
-          list.push({ wall: w, end, faces });
+          list.push(run);
           profile.runs.set(start, list);
+          return run;
         };
-        add(a, b, [...f.plus!]);
-        add(b, a, reverseLoop([...f.minus!]));
+        const there = add(a, { wall: w, end: b, faces: [...f.plus!] });
+        there.back = add(b, { wall: w, end: a, faces: reverseLoop([...f.minus!]), back: there });
       }
     }
     f.segs?.forEach((s, i) => {
@@ -192,6 +246,7 @@ export function facadeProfile(walls: readonly RWall[], axis: "h" | "v"): FacadeP
       if (dAl === 0) return; // perpendicular to this axis: no cross value at a given `along`
       const m = (crossOf(s.b) - crossOf(s.a)) / dAl;
       profile.segs.push({
+        wall: w,
         // In an unmarked plan a separate inner ring can reach the chord.
         // Only a straight leg of a curved wall can then identify a bay.
         shell: marked ? shell : !!w.arcs,
@@ -504,6 +559,40 @@ export function probeSide(
 }
 
 /**
+ * Is the room drawn to this slope's inner face? Then that face lies within the edge, or
+ * the centreline lies between those of the `hosts` at the edge's two ends. The wall and
+ * the room can each snap to the grid, so they may overlap by two steps of `snap`. A gap
+ * gets one. Beside a parallel host the face also has to start or end at the room's line,
+ * nearer to it than the centreline is, and can rise past it by half the wall.
+ */
+function facesRoom(
+  s: ProfileSeg,
+  out: 1 | -1,
+  base: number,
+  [lo, hi]: [number, number],
+  hosts: [number, number],
+  snap: number,
+  hosted: boolean,
+): boolean {
+  if (s.m === 0) return false;
+  const [p, q] = s.faces as [number[], number[]];
+  const [a1, c1, a2] = (out * (p[1]! + p[3]! - q[1]! - q[3]!) < 0 ? p : q) as [number, number, number];
+  const on = 2 * snap;
+  if (
+    (Math.min(a1, a2) < lo - on || Math.max(a1, a2) > hi + on) &&
+    (s.lo < hosts[0] - CONTACT_EPS || s.hi > hosts[1] + CONTACT_EPS)
+  )
+    return false;
+  if (!hosted) return true;
+  const at = (v: number) => out * (c1 + s.m * (Math.max(lo, Math.min(hi, v)) - a1) - base);
+  const from = at(a1);
+  const to = at(a2);
+  const near = Math.min(from, to);
+  const far = Math.max(from, to);
+  return near <= snap && far <= s.half + snap && (near >= -Math.max(on, s.half / 2) || Math.abs(far) <= on);
+}
+
+/**
  * The midpoint probe locates openings. Measure the shell on its own faces.
  * In a wall-only plan even the cap of a perpendicular run can set the end.
  * At a room, a parallel wall has to overlap the edge and reach it, allowing
@@ -521,23 +610,25 @@ function outlineOuter(
   probe: ReturnType<typeof probeSide>,
   grid: number,
   hasRooms: boolean,
+  hosts: [number, number],
 ): number {
   const out = SIDE_OUT[side];
   const base = sideLines(ext)[side];
   const [lo, hi] = sideSpan(ext, SIDE_AXIS[side]);
   let best = probe && hasRooms ? out * probe.line + probe.half : out * base;
   for (const s of profile.segs) {
+    const snap = Math.max(1, Math.min(grid / 2, s.half, probe?.half ?? s.half)) + CONTACT_EPS;
+    const inside = hasRooms && facesRoom(s, out, base, [lo, hi], hosts, snap, !!probe);
     if (probe && hasRooms) {
       if (Math.min(hi, s.hi) - Math.max(lo, s.lo) <= CONTACT_EPS) continue;
-      const snap = Math.max(1, Math.min(grid / 2, s.half, probe.half));
       const end = Math.max(out * s.c0, out * s.c1);
-      if (Math.abs(end - out * base) > s.half + snap + CONTACT_EPS) continue;
+      if (!inside && Math.abs(end - out * base) > s.half + snap) continue;
       if (s.m === 0) {
         best = Math.max(best, end + s.faceOff);
         continue;
       }
     }
-    const whole = !hasRooms || (s.lo >= lo - CONTACT_EPS && s.hi <= hi + CONTACT_EPS);
+    const whole = inside || !hasRooms || (s.lo >= lo - CONTACT_EPS && s.hi <= hi + CONTACT_EPS);
     if (probe && !whole) continue;
     for (const [a1, c1, a2, c2] of s.faces) {
       if (whole) {
@@ -570,10 +661,22 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
   // written corners first. A partition at the chord cannot stand in for a bay.
   const mixed = h.curves.length && (h.segs.length || v.segs.length);
   const straight = !hasRooms && mixed ? wallCorners(ir) : ext;
+  // The legs of a bay can be statements of their own.
+  const linked = new Set<RWall>();
+  const chains = mixed ? arcChains(h.runs, linked) : [];
+  for (const s of SIDES) probes[s] = probeSide(ir.walls, ext, s, profiles[SIDE_AXIS[s]]);
+  const at = (s: Side) => probes[s]?.line ?? base[s];
   const missed = SIDES.filter((s) => {
     const profile = profiles[SIDE_AXIS[s]];
-    probes[s] = probeSide(ir.walls, ext, s, profile);
-    o[s] = outlineOuter(profile, s, straight, probes[s], ir.grid, hasRooms);
+    o[s] = outlineOuter(
+      profile,
+      s,
+      straight,
+      probes[s],
+      ir.grid,
+      hasRooms,
+      profile === h ? [at("left"), at("right")] : [at("top"), at("bottom")],
+    );
     // The cap of a perpendicular run can project past the written end.
     const across = profile === h ? v : h;
     const sign = SIDE_OUT[s];
@@ -587,7 +690,7 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
     const [lo, hi] = sideSpan(ext, profile === h ? "v" : "h");
     return !profile.segs.some(
       (seg) =>
-        seg.shell &&
+        (seg.shell || linked.has(seg.wall)) &&
         !seg.m &&
         sign * (seg.c0 - (lo + hi) / 2) > 0 &&
         Math.abs(seg.c0 + sign * seg.half - o[s]) <= CONTACT_EPS,
@@ -606,36 +709,19 @@ export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom>
       return [{ b, sides, edges }];
     });
     let left = 1_000_000 / (ir._storeyCount ?? 1);
-    // Follow each directed face once, joining at authored endpoints.
-    // A straight return and a curved run can have different cap corners.
     // Bridges close the winding test only. Only actual arcs supply witnesses.
     const open: Bounds[] = [];
-    const seen = new Set<Run>();
-    for (const starts of h.runs.values())
-      for (const start of starts) {
-        if (!start.wall.arcs || seen.has(start)) continue;
-        const edges: EdgeLoop = [];
-        let run: Run | undefined = start;
-        while (run && !seen.has(run)) {
-          seen.add(run);
-          for (const e of run.faces) {
-            if (edges.length) edges.push({ t: "line", a: edgeEnd(edges.at(-1)!), b: edgeStart(e) });
-            edges.push(e);
-          }
-          const pair: Run[] | undefined = h.runs.get(run.end);
-          const wall: RWall = run.wall;
-          run = pair?.length === 2 ? pair.find((r) => r.wall !== wall) : undefined;
-        }
-        if (run !== start) {
-          const box = loopBBox(edges);
-          if (hasRooms && !boxesMeet(box, ext)) continue;
-          open.push(box);
-          // A lone open arc cannot establish a ring on its own.
-          if (!start.faces.some((e) => e.t === "line")) continue;
-        }
-        edges.push({ t: "line", a: edgeEnd(edges.at(-1)!), b: edgeStart(edges[0]!) });
-        h.rings.push(edges);
+    for (const { edges, closed, straight } of chains) {
+      if (!closed) {
+        const box = loopBBox(edges);
+        if (hasRooms && !boxesMeet(box, ext)) continue;
+        open.push(box);
+        // A lone open arc cannot establish a ring on its own.
+        if (!straight) continue;
       }
+      edges.push({ t: "line", a: edgeEnd(edges.at(-1)!), b: edgeStart(edges[0]!) });
+      h.rings.push(edges);
+    }
     for (const edges of h.rings) {
       left -= boundary.length + edges.length * cost;
       if (left < 0) {
