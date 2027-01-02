@@ -70,6 +70,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   does. The roof's height there is not known, so nothing is claimed, as was already so over a room. Where the `eaves`
   and every storey's `height` are written, a flat roof is judged as before.
   [Error codes](https://archlang.uk/error-codes).
+- The one-page language spec (`archlang spec`, the `archlang://spec` resource) says which side of a `dim` its offset
+  lands on as drawn: a positive one lands right of the direction written, a negative one left. It said "left normal",
+  which reads as the opposite side on a page where y points down. The help of `W_DIM_INSIDE` and the
+  [language reference](https://archlang.uk/language-reference) now say the same.
+  The spec is also about 500 characters shorter, with no rule removed.
 
 ### Added
 

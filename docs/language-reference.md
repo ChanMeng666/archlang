@@ -3324,8 +3324,8 @@ marks and a label. Without `text`, the measured length (mm) is shown. Endpoints
 are measured verbatim (never grid-snapped) and a zero `offset` draws the line on
 the measured segment itself, with no witness lines.
 
-**Which side it lands on is the endpoint ORDER.** The offset runs along the *left
-normal* of from→to, so `dim (0,6000)->(7000,6000) offset 500` reads below the
+**Which side it lands on is the endpoint ORDER.** The offset runs to the
+*right* of from→to as drawn, so `dim (0,6000)->(7000,6000) offset 500` reads below the
 plan while the same pair reversed reads above it. Getting this backwards pushes
 the line into the building, across labels and poché — the advisory
 [`W_DIM_INSIDE`](error-codes.md), whose machine-applicable fix swaps the two
@@ -3339,7 +3339,7 @@ in `skipped` and the remaining `W_DIM_INSIDE` in `unresolved`. Try a smaller off
 or a larger sheet, then preview with `archlang fix plan.arch --dry-run`.
 
 The number rides just outside its line, on the side the offset points, so a negative
-`offset` puts the line *and* its number on the right normal: `dim a->b offset -k` draws
+`offset` puts the line *and* its number on the left: `dim a->b offset -k` draws
 exactly what `dim b->a offset k` draws.
 
 **A `text` that reads as a length must agree with the line.** When the whole text is a

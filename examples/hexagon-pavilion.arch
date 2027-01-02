@@ -47,7 +47,7 @@
 #      one bounding chain, one R leader per distinct arc and one phi per circular room.
 #      The room and wall chains have no axis to lie along on a 53-degree facade, so the
 #      two north facades are dimensioned BY HAND. Endpoint ORDER is what puts each line
-#      outside, because the offset runs along the LEFT normal of from->to — write either
+#      outside, because the offset runs to the RIGHT of from->to as drawn — write either
 #      pair backwards and the line is drawn through the building (`W_DIM_INSIDE`, with a
 #      machine-applicable swap). And the OFFSET has to be bigger than it looks: the rule
 #      measures the drawn line's midpoint against the building's room-extents BOX, so on
