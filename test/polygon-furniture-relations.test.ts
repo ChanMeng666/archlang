@@ -105,3 +105,68 @@ furniture island id=i polygon (1500,${y}) (1800,${y}) (1800,${y + 100})
   expect(sides(src(1500))[0]!.hints![0]).toContain('Move "i" 300 mm down the page');
   expect(lint(src(1800)).filter((d) => d.code?.startsWith("W_FURN_CLEAR"))).toEqual([]);
 });
+
+const tables = footprints("(0,0) (1000,0) (1000,600) (0,600)", "at (0,0) size 1000x600");
+const chairAt = (x: number, y: number, turn = 180) => `furniture chair at (${x},${y}) size 400x400 rotate ${turn}`;
+const away = (src: string) => lint(src).filter((d) => d.code === "W_SEAT_FACING_AWAY");
+
+it.each(frames)("excludes the edge but includes the reach in frame %i", (frame) => {
+  for (const table of tables) {
+    const seated = (x: number, y: number, turn: number) =>
+      plan(`furniture table id=i ${table}\n${chairAt(x, y, turn)}`, frame);
+    expect(away(seated(-200, 700, 180))).toHaveLength(1);
+    expect(away(seated(-199.75, 700, 180))).toEqual([]);
+    expect(away(seated(300, 1200, 0))).toHaveLength(1);
+    expect(away(seated(300, 1200, 180))).toEqual([]);
+    expect(away(seated(300, 1200.25, 0))).toEqual([]);
+  }
+});
+
+it("includes corner contact at the reach and accepts the suggested turn", () => {
+  for (const shape of tables) {
+    const table = `furniture table id=i ${shape}\n`;
+    expect(away(plan(table + chairAt(1600, 1200)))).toHaveLength(1);
+    const src = plan(table + chairAt(300, 1200, 0));
+    const hint = away(src)[0]!.hints![0]!;
+    expect(hint).toContain("add `facing i` (it turns to `rotate 180`)");
+    for (const clause of ["facing i", "rotate 180"]) {
+      expect(away(plan(table + chairAt(300, 1200, 0).replace("rotate 0", clause)))).toEqual([]);
+    }
+  }
+});
+
+it("follows a notch edge until the ray enters the other arm", () => {
+  for (const table of footprints(
+    "(0,0) (1000,0) (1000,400) (400,400) (400,1000) (0,1000)",
+    "at (0,0) size 1000x400\nfurniture table id=j at (0,400) size 400x600",
+  )) {
+    const seated = (y: number) => plan(`furniture table id=i ${table}\n${chairAt(200, y)}`);
+    expect(away(seated(1000))).toEqual([]);
+    const missed = away(seated(1000.25));
+    expect(missed).toHaveLength(1);
+    expect(missed[0]!.hints![0]).toMatch(/^Move /);
+  }
+});
+
+it("distinguishes entering a vertex from grazing one on an oblique edge", () => {
+  for (const points of ["(0,300) (500,0) (1000,300) (500,600)", "(500,600) (1000,300) (500,0) (0,300)"]) {
+    const seated = (x: number, y: number) => plan(`furniture table polygon ${points}\n${chairAt(x, y)}`);
+    expect(away(seated(-200, 700))).toHaveLength(1);
+    expect(away(seated(300, 1200))).toEqual([]);
+    expect(away(seated(100, 1080))).toEqual([]);
+    expect(away(seated(100, 1080.25))).toHaveLength(1);
+  }
+});
+
+it("uses the configured reach for both distance and entry", () => {
+  for (const table of tables) {
+    const seat = (turn: number, reach: number | null) =>
+      lint(plan(`furniture table id=i ${table}\n${chairAt(300, 850.5, turn)}`), {
+        ruleset: { seatTableReachMm: reach },
+      }).filter((d) => d.code === "W_SEAT_FACING_AWAY");
+    expect(seat(0, 250.5)).toHaveLength(1);
+    expect(seat(180, 250.5)).toEqual([]);
+    expect(seat(0, 250)).toEqual([]);
+    expect(seat(0, null)).toEqual([]);
+  }
+});
