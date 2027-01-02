@@ -261,6 +261,9 @@ it("an unrelated open arc leaves both extremes of the sloping shell intact", () 
     room polygon ${ring} label ""
     wall exterior thickness 150 { (3500,6200) arc (4300,6200) radius 400 cw }`;
   overall(drawing(body), "7480", "7080");
+  const beyond = body.replaceAll("6200", "6700").replace("400 cw", "400 ccw");
+  // Only the southern limit is now uncertain.
+  expect(figures(drawing(beyond))).toEqual(["7480", "R400"]);
 });
 
 it("omits just the last wall and opening span at a missing apex", () => {
@@ -316,7 +319,7 @@ it.each(["overall", "rooms", "all", "walls"])(
   "%s retains the known spans on the painted shell in every frame",
   (mode) => {
     const frames = [0, 90, 180, 270].flatMap((r) => ["", "mirror x"].map((m) => `rotate ${r} ${m}`));
-    const axes = "-8000,-6000,-4000,0,4000,6000,8000";
+    const axes = [-8000, -6000, -4000, 0, 4000, 6000, 8000];
     for (const room of ["", `room polygon ${apse} label ""`])
       for (const interior of ["", divider])
         for (const end of ["close", "(0,400)"]) {
@@ -332,27 +335,42 @@ it.each(["overall", "rooms", "all", "walls"])(
         }`);
           expect(out.errors).toEqual([]);
           expect(out.pages).toHaveLength(8);
-          for (const { scene } of out.pages!) {
+          for (const [i, { scene }] of out.pages!.entries()) {
             const bounds = paintedBounds(scene);
-            const lengths = chains(scene).map(({ from, to }) => {
+            const spans = [bounds.x[1] - bounds.x[0], bounds.y[1] - bounds.y[0]];
+            expect(spans).toEqual(i % 4 < 2 ? [8200, 4200] : [4200, 8200]);
+            const actual = chains(scene).map(({ from, to }) => {
               const axis = from.x === to.x ? "y" : "x";
               const cross = axis === "x" ? "y" : "x";
-              expect(bounds[cross]).toContain(from[cross]);
               expect(to[cross]).toBe(from[cross]);
-              expect(Math.min(from[axis], to[axis])).toBeGreaterThanOrEqual(bounds[axis][0]);
-              expect(Math.max(from[axis], to[axis])).toBeLessThanOrEqual(bounds[axis][1]);
-              return Math.abs(to[axis] - from[axis]);
+              return [axis, from[cross], Math.min(from[axis], to[axis]), Math.max(from[axis], to[axis])];
             });
-            const spans = [bounds.x[1] - bounds.x[0], bounds.y[1] - bounds.y[0]].sort((a, b) => a - b);
-            expect(spans).toEqual([4200, 8200]);
-            const want = [];
-            if (mode === "rooms" || mode === "all") want.push(2000, 2000, 4000, 4000);
-            if (mode === "overall" || mode === "all") want.push(...spans);
-            if (mode === "walls") {
-              // The open return reaches just one long side.
-              want.push(...(end === "close" ? [200, 8000, 200, 8000, 200, 3800, 200] : [200, 8000, 4000, 200]));
+            const expected: (string | number)[][] = [];
+            for (const axis of ["x", "y"] as const) {
+              const [lo, hi] = bounds[axis];
+              const [a, b] = bounds[axis === "x" ? "y" : "x"];
+              const side = axis === "x" ? b : a;
+              const add = (at: number, ...ticks: number[]) => {
+                for (let j = 1; j < ticks.length; j++) expected.push([axis, at, ticks[j - 1]!, ticks[j]!]);
+              };
+              if (mode === "overall" || mode === "all") add(side, lo, hi);
+              if (mode === "rooms" || mode === "all") add(side, ...axes.filter((v) => v > lo && v < hi));
+              if (mode !== "walls" || hi - lo !== 8200) continue;
+              // The flat end is at the local origin. The open return
+              // reaches only the side originally at y=4000.
+              const flat = lo === -100 ? lo : hi;
+              const inside = flat === lo ? lo + 200 : hi - 200;
+              const firstHalfTurn = i < 4;
+              const far = (axis === "x") === firstHalfTurn ? b : a;
+              if (end === "close") {
+                add(a, lo, inside, hi);
+                add(b, lo, inside, hi);
+              } else add(far, lo, inside, hi);
+              const short = axis === "x" ? "y" : "x";
+              const ticks = end === "close" ? [a, a + 200, b - 200, b] : [a, far === a ? a + 200 : b - 200, b];
+              for (let j = 1; j < ticks.length; j++) expected.push([short, flat, ticks[j - 1]!, ticks[j]!]);
             }
-            expect(lengths.sort((a, b) => a - b)).toEqual(want.sort((a, b) => a - b));
+            expect(actual.sort()).toEqual(expected.sort());
           }
         }
   },
