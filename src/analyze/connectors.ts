@@ -199,12 +199,13 @@ export function thickHost(c: HostedPoint, tol: number) {
   return c.host && c.host.thickness >= 2 * tol && isOnHost(c) ? c.host : null;
 }
 
-/** A full thickness can skip a shallow room. Take both the distance and the
+/** A full thickness can skip a shallow room. A near probe goes past the face by the same slack an opening
+ * reaches it with ({@link openingReach}). Take both the distance and the
  * exact host arc from the same eligibility check, once for both faces. */
 export function faceProbe(c: HostedPoint, tol: number | "beyond") {
   const host = tol === "beyond" ? null : thickHost(c, tol);
   const far = Math.max(c.host!.thickness, 1);
-  return { dist: host ? host.thickness / 2 + 1 : far, arc: host?.arc, exact: !!host, far };
+  return { dist: host ? host.thickness / 2 + 1 + slopeSlack(host) : far, arc: host?.arc, exact: !!host, far };
 }
 
 /**

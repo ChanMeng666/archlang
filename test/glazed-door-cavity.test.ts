@@ -258,6 +258,34 @@ describe("a sloping wall 400 mm thick or more", () => {
   });
 });
 
+describe("a door in a thick sloping wall", () => {
+  it("joins the room drawn to its face and the one drawn to its centreline", () => {
+    const src = plan(
+      "room id=bed polygon (236,126) (1836,-2874) (4483,-1462) (2883,1538) uses bedroom",
+      "room id=hall polygon (0,0) (1600,-3000) (-1047,-4412) (-2647,-1412) uses hall",
+      "wall id=x exterior thickness 533 { (0,0) (1600,-3000) }",
+      "door id=d on x at center width 900",
+    );
+    expect(describePlan(src).doors[0]!.between).toEqual(["bed", "hall"]);
+  });
+  it("joins the same two rooms at every angle", () => {
+    for (const t of [400, 533, 600])
+      for (let deg = 0; deg < 360; deg += 5) {
+        const pts = (ps: readonly P[]) => ps.map((p) => `(${turned(deg)(p).join()})`).join(" ");
+        const src = plan(
+          `room id=bed polygon ${pts(box(0, Math.ceil(t / 2), 3400, 3000))} uses bedroom`,
+          `room id=hall polygon ${pts(box(0, -3000, 3400, 0))} uses hall`,
+          `wall id=x exterior thickness ${t} { ${pts([
+            [0, 0],
+            [3400, 0],
+          ])} }`,
+          "door id=d on x at center width 900",
+        );
+        expect([t, deg, describePlan(src).doors[0]!.between]).toEqual([t, deg, ["bed", "hall"]]);
+      }
+  });
+});
+
 describe("a room shallower than its wall is thick", () => {
   /** The ROOM(S) cells of the plan's door and its window. */
   const cells = (src: string): string[] => {
@@ -317,6 +345,20 @@ describe("a room shallower than its wall is thick", () => {
         expect(describePlan(src).access.entrances, note).toEqual([]);
       }
   });
+  it("is the one W_CONNECTOR_AMBIGUOUS names, not the deeper room beside it", () => {
+    const src = plan(
+      "room id=bed at (0,0) size 1400x3000 uses bedroom",
+      "room id=bath at (1400,0) size 4600x3000 uses bath",
+      'room id=closet at (0,-250) size 1800x250 label "Coats"',
+      'room id=store at (1800,-2000) size 3000x2000 label "Archive"',
+      "wall id=x exterior thickness 300 { (0,0) (6000,0) }",
+      "door id=d on x at 1500 width 900",
+    );
+    const found = lint(src).filter((d) => d.code === "W_CONNECTOR_AMBIGUOUS");
+    expect(found).toHaveLength(1);
+    expect(found[0]!.message).toContain('opens into "Coats"');
+    expect(found[0]!.message).not.toContain("Archive");
+  });
   it("two shallow rooms that meet at the door's centre are a tie, not the outside", () => {
     const src = plan(
       "room id=bed at (0,0) size 6000x3000 uses bedroom",
@@ -372,6 +414,11 @@ describe("a name that says what the room has", () => {
     "Bedroom w/o balcony",
     "Bedroom without roof",
     "Bedroom, with balcony",
+    "Terrace without walls, with roof",
+    "Balcony without railing, with canopy",
+    "Patio without heating with cover",
+    "Terrace without walls but roof",
+    "Terrace without walls, with roof and garden",
   ])("%s is indoors everywhere", (name) => {
     expect(beside(`label "${name}"`)).toBe(false);
     expect(leftOut(name)).toEqual(["r"]);

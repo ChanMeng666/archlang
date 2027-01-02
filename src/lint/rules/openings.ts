@@ -1848,11 +1848,14 @@ export const connectorAmbiguous: LintRule = {
       for (const i of [0, 1] as const) {
         const f = faces[i];
         const nm = sideName(i);
-        if (f.cover.length > 1) {
+        // A room shallower than the wall holds the centre with no part of the probed span on it: it is what
+        // the door opens into, whatever deeper rooms stand beside it.
+        const unseen = f.holders.some((id) => f.cover.every((x) => x.id !== id));
+        if (f.cover.length > 1 && !unseen) {
           sides.push(`${nm} spans ${f.cover.map((x) => `${label(x.id)} (${mm(x.mm)} mm)`).join(" and ")}`);
         } else if (f.holders.length > 1) {
           sides.push(`${nm} is centred on the boundary between ${list(f.holders)}`);
-        } else if (f.cover.length === 1) {
+        } else if (f.cover.length === 1 && !unseen) {
           sides.push(`${nm} opens into ${label(f.cover[0]!.id)}`);
         } else if (f.holders.length === 1) {
           sides.push(`${nm} opens into ${label(f.holders[0]!)}`);

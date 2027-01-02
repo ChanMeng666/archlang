@@ -120,12 +120,18 @@ const ROOFS = new Set(["roof", "canopy", "cover", "ceiling", "glazing"]);
 const roofAt = (words: string[], i: number): boolean =>
   ROOFS.has(words[i]!) && !(words[i + 1] !== undefined && matchPrepared([words[i + 1]!], PREPARED_OPEN_AIR));
 
+/** The words that start another clause of a name. */
+const CLAUSES = new Set(["with", "without", "but", "and"]);
+
 /** The name without "with no roof" or "without a glass roof", which leave the place open to the sky. */
 function roofDenied(words: string[]): string[] {
-  const at = words.findIndex((w, i) => i > 0 && (w === "without" || (w === "with" && words[i + 1] === "no")));
-  if (at < 0) return words;
-  const roof = words.findIndex((_, i) => i > at && i <= at + 3 && roofAt(words, i));
-  return roof < 0 ? words : [...words.slice(0, at), ...words.slice(roof + 1)];
+  for (let at = 1; at < words.length; at++) {
+    if (words[at] !== "without" && !(words[at] === "with" && words[at + 1] === "no")) continue;
+    // The next clause speaks for itself: "without walls, with roof" has a roof.
+    for (let i = at + 1; i <= at + 3 && i < words.length && !CLAUSES.has(words[i]!); i++)
+      if (roofAt(words, i)) return [...words.slice(0, at), ...words.slice(i + 1)];
+  }
+  return words;
 }
 
 /** The words that name the room itself: in "Bedroom with balcony" those before "with", as `主卧带阳台` is read.
@@ -133,7 +139,8 @@ function roofDenied(words: string[]): string[] {
 function ownWords(words: string[]): string[] {
   const at = words.findIndex((w, i) => i > 0 && (w === "with" || w === "without"));
   if (at < 0) return words;
-  const roof = words[at] === "with" ? words.findIndex((_, i) => i > at && roofAt(words, i)) : -1;
+  const has = words.indexOf("with", at);
+  const roof = has < 0 ? -1 : words.findIndex((_, i) => i > has && roofAt(words, i));
   return words.slice(0, roof > 0 ? roof + 1 : at);
 }
 
