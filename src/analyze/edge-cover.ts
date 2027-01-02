@@ -37,10 +37,12 @@ type CoverBasis = "wall" | "centreline";
 /** A deliberately open span can back its own edge, but has no solid body crossing another. */
 export type PerimeterSegment = WallSegment & {
   openRun?: true;
-  /** The previous point when the same straight wall continues through a redundant vertex. */
+  /** The point before `a` when the same straight wall, or another standing one, runs on in line there. */
   before?: Point;
+  /** The point past `b` when another standing wall runs on in line there. */
+  after?: Point;
 };
-type Run = Pick<PerimeterSegment, "a" | "b" | "thickness" | "arc" | "openRun" | "before">;
+type Run = Pick<PerimeterSegment, "a" | "b" | "thickness" | "arc" | "openRun" | "before" | "after">;
 
 /** A collinear vertex within one authored wall is not a pair of free caps. */
 export function continuingFrom(s: WallSegment, previous: WallSegment): Point | undefined {
@@ -223,7 +225,7 @@ function crossingCover(
   // float dust. These projections use the unnormalised wall direction.
   const eps = VERTEX_EPS * sl;
   if (Math.abs(dot) <= eps) {
-    if (start > eps || (start >= -eps && !s.before) || end <= eps) return;
+    if (start > eps || (start >= -eps && !s.before) || end < -eps || (end <= eps && !s.after)) return;
   } else {
     lo = Math.max(0, ((dot > 0 ? start : end) * len) / dot);
     hi = Math.min(len, ((dot > 0 ? end : start) * len) / dot);

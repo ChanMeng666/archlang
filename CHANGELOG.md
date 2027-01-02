@@ -57,6 +57,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     that a move brought: a bath with no free place along its wall, for one, can end away from it.
   - "Swap W and H" comes with the `at`, `size` and `rotate` to write, where one of the places tried is clear.
   - A piece that ends where it began keeps your own statement.
+- **Behaviour change.** The passage a wall marked `status demolish` leaves is measured to the faces the walls that
+  stay are drawn with. A wall in line with the one that came out is drawn half its thickness past its last point
+  where another wall touches that end, and this was left out: in the case we checked `describe()` gave 700 mm where
+  300 mm is clear. Such a plan can now raise `W_PATH_TOO_NARROW` and fail `lint --strict`. A gap those ends would
+  close altogether still gives its written width. [Plan facts](https://archlang.uk/analysis).
+- **Behaviour change.** A wall written as two, end to end on one centreline and meeting on the line two rooms share,
+  now counts at its full thickness there, as the same wall written as one does. `W_BOUNDARY_NO_WALL` and `W_ROOM_NOT_ENCLOSED` no longer
+  report a gap of 940 mm where 240 mm is clear beside a 1400 mm wall. [Error codes](https://archlang.uk/error-codes).
+- **Behaviour change.** `W_STAIR_NO_LANDING` no longer says there is no floor under a lawn at a stair's head when a
+  pitched roof, a roof with no `eaves`, or a flat one below a storey that writes no `height` lies under it and no room
+  does. The roof's height there is not known, so nothing is claimed, as was already so over a room. Where the `eaves`
+  and every storey's `height` are written, a flat roof is judged as before.
+  [Error codes](https://archlang.uk/error-codes).
 
 ### Added
 

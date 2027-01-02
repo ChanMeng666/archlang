@@ -518,16 +518,17 @@ export function openStretches(ctx: LintContext, run: SharedRun, near: RunCandida
     for (const s of segments) {
       if (s.openRun) continue;
       const a = s.before && Math.abs(across(s.a)) <= sep / 2 + EPS ? s.before : s.a;
-      const dx = s.b.x - a.x;
-      const dy = s.b.y - a.y;
+      const b = s.after && Math.abs(across(s.b)) <= sep / 2 + EPS ? s.after : s.b;
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
       const sl = Math.hypot(dx, dy);
       if (sl < EPS || Math.abs(u.x * dy - u.y * dx) / sl <= 1e-9) continue;
       const h = s.thickness / 2;
       const sn = { x: (-dy / sl) * h, y: (dx / sl) * h };
       const quad = [
         { x: a.x + sn.x, y: a.y + sn.y },
-        { x: s.b.x + sn.x, y: s.b.y + sn.y },
-        { x: s.b.x - sn.x, y: s.b.y - sn.y },
+        { x: b.x + sn.x, y: b.y + sn.y },
+        { x: b.x - sn.x, y: b.y - sn.y },
         { x: a.x - sn.x, y: a.y - sn.y },
       ];
       const acr = quad.map(across);
