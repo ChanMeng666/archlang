@@ -120,6 +120,10 @@ export function seatedEdge(f: RFurniture): string {
   return row ? `${fmt3(row.out.x)},${fmt3(row.out.y)}` : "";
 }
 
+/** A tall cabinet's `sections` in words, on the printed lattice. */
+export const sectionsText = ({ sections: s }: RFurniture): string =>
+  s ? `${fmt3(s.height)} mm (${s.items.map((i) => `${i.kind} ${fmt3(i.height)}`).join(", ")})` : "none";
+
 /** What the `allow` of one clear zone lets in: families, not words, in an order of their own, since neither the
  *  alias written nor the order of the clauses changes what is let in. */
 export const allowKey = (list: readonly RClearAllow[] | undefined): string =>
@@ -152,6 +156,8 @@ export function writtenAside(e: ResolvedElement): Record<string, unknown> {
           : {}),
         ...(e._clear?.corners ? { corners: allowKey(e._clear.cornersAllow) } : {}),
         ...(e._seating ? { seating: [seatedEdge(e), seatingText(e)] } : {}),
+        // In place of the piece's own numbers, so that a sum and the number it comes to are one height.
+        ...(e.sections ? { sections: sectionsText(e) } : {}),
         facing: e._facing,
       };
     case "stair":

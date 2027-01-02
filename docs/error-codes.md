@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**211 errors** · **150 warnings**
+**212 errors** · **150 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -69,6 +69,7 @@ Errors can never be expected.
 | [`E_FURN_ROOM`](#e_furn_room) | error | Furniture placed `in` an unknown room. |
 | [`E_FURN_ROTATE`](#e_furn_rotate) | error | Furniture rotation must be a quarter-turn. |
 | [`E_FURN_SEATING`](#e_furn_seating) | error | Invalid `seating` on an island. |
+| [`E_FURN_SECTIONS`](#e_furn_sections) | error | Invalid `sections` on a tall cabinet. |
 | [`E_FURN_SIZE`](#e_furn_size) | error | Furniture needs a positive size: written, or its kind's catalogued footprint. |
 | [`E_GROUND_RANGE`](#e_ground_range) | error | A site's `ground` level is more than 100 m from the datum. |
 | [`E_HEIGHT_RANGE`](#e_height_range) | error | A height is outside the range a storey can be built at. |
@@ -1278,6 +1279,26 @@ furniture island at (0,0) size 2000x1000 seating bottom stools 6 overhang 300   
 
 ```arch static
 furniture island at (0,0) size 2000x1000 seating bottom stools 3 overhang 300   # fixed: 667 mm each
+```
+
+## E_FURN_SECTIONS
+
+*error* — Invalid `sections` on a tall cabinet.
+
+**Cause.** `sections height <mm> { … }` lists what a `tall_cabinet`, `pantry` or `larder` holds, from the floor up. Each line is a `drawer`, an `oven`, a `microwave` or a `cabinet`, then `height <mm>`. The heights must add up to the height of the cabinet: nothing is stretched and no gap is filled. A cabinet takes 1 to 24 sections.
+
+**Fix.** Change the heights until they add up to the cabinet's, or write their total as the cabinet's height. On any other kind of piece, leave the block out.
+
+```arch static
+furniture tall_cabinet at (0,0) size 600x600
+  sections height 2400 { drawer height 300 oven height 600 cabinet height 1400 }   # error: 2300 mm of 2400
+```
+
+**Fixed.**
+
+```arch static
+furniture tall_cabinet at (0,0) size 600x600
+  sections height 2400 { drawer height 300 oven height 600 cabinet height 1500 }   # fixed: 2400 mm
 ```
 
 ## E_FURN_SIZE

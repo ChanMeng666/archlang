@@ -501,6 +501,16 @@ const POSITIVE: Snippet[] = [
     ),
   },
 
+  {
+    keyword: "furniture",
+    note: "what a tall cabinet holds from the floor up: `sections`, one of each kind",
+    src: plan(
+      `${BOX}\n  room id=r1 at (0,0) size 8000x5000 uses kitchen\n` +
+        `  furniture tall_cabinet at (600,600) size 600x600 clear front 900\n    sections height 2400 {\n` +
+        `      drawer height 300\n      oven height 600\n      microwave height 450\n      cabinet height 1050\n    }`,
+    ),
+  },
+
   // --- dim -------------------------------------------------------------------
   {
     keyword: "dim",

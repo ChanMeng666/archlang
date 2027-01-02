@@ -3041,6 +3041,8 @@ furniture <kind> [id=<id>] against <room>.<edge> [offset <mm>] [size <along>x<de
 furniture <kind> [id=<id>] polygon (x,y) (x,y) (x,y) … [label "<text>"] [in <room>]
 furniture island … seating top|right|bottom|left stools <n> overhang <mm> [clear behind <mm>]
 furniture island polygon … seating edge from (x,y) to (x,y) stools <n> overhang <mm> [clear behind <mm>]
+furniture tall_cabinet … sections height <mm> { <section> height <mm> … }
+<section> = drawer | oven | microwave | cabinet
 <allow> = allow <kind> [within <mm>]
 ```
 
@@ -3206,7 +3208,30 @@ furniture island at (1200,1500) size 2400x1000 seating bottom stools 3 overhang 
 - `describe()` keeps one furniture entry. Its `seating` gives the seated edge and where each stool stands, and `cabinet`
   gives the outline of the cabinets. A `clear behind` adds `seating[].clear`.
 
-Each clause shows in `describe()` only when written (`relation`, `facing`, `clear`, `seating`). Undeclared,
+**Appliances in a tall cabinet.** `sections` lists what a `tall_cabinet`, `pantry` or `larder` holds, from the floor up.
+
+```arch static
+furniture tall_cabinet at (4623,0) size 650x915 rotate 90 clear front 900
+  sections height 2400 {
+    drawer height 300
+    oven height 600
+    microwave height 450
+    cabinet height 1050
+  }
+```
+
+- `sections height` is the height of the whole cabinet over the finished floor. Here the oven starts at 300 mm and the
+  microwave at 900 mm.
+- A section is a `drawer`, an `oven`, a `microwave` or a `cabinet` with doors. Any of them can repeat, up to 24 in all.
+- The heights must add up to the cabinet's, to a thousandth of a millimetre. If they fall short or run over,
+  [`E_FURN_SECTIONS`](error-codes.md#e_furn_sections) gives both totals. Nothing is stretched and no gap is filled.
+- The plan, the checks and `schedule fixtures` read one cabinet, just as they do without the block. `clear front` is
+  measured once for the whole cabinet.
+- `describe()` keeps one furniture entry, with the cabinet's `height_mm` and its `sections`. The 3D preview builds each
+  front inside one case of that height.
+- Start the block on the piece's line or the next one. A cabinet drawn with `polygon` takes no `sections`.
+
+Each clause shows in `describe()` only when written (`relation`, `facing`, `clear`, `seating`, `sections`). Undeclared,
 lint still reports a chair at a table or desk in the same room drawn with its back to it
 ([`W_SEAT_FACING_AWAY`](error-codes.md)).
 

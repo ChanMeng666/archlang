@@ -1815,8 +1815,8 @@ const ASIDE_KINDS: ReadonlySet<string> = new Set([
 /** What changed, when it is only what {@link writtenAside} adds; an id that was renumbered is no change. */
 function asideOnly(a: ResolvedElement | undefined, b: ResolvedElement | undefined): string | undefined {
   if (!a || !b) return undefined;
-  // The host segment is no part of an opening's own row, as in its fingerprint.
-  const rest = (e: ResolvedElement) => keyOf({ ...e, id: undefined, host: undefined });
+  // The host segment is no part of an opening's own row, as in its fingerprint; `sections` is compared as it prints.
+  const rest = (e: ResolvedElement) => keyOf({ ...e, id: undefined, host: undefined, sections: undefined });
   return sameFingerprint(rest(a), rest(b)) ? asideDetail(a, b) || undefined : undefined;
 }
 

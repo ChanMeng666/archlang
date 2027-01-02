@@ -142,6 +142,10 @@ export const ELEMENT_EXPRS: ExpressionRows<AstElement> = {
       out.push(row.stools, row.overhang);
       if (row.behind) out.push(row.behind);
     }
+    if (s.sections) {
+      out.push(s.sections.height);
+      for (const item of s.sections.items) out.push(item.height);
+    }
   },
   dim: (s, out) => {
     // `from`/`to` are placeholders with no source position on the curve form — see the

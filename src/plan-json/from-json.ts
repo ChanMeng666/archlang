@@ -8,6 +8,7 @@
  */
 
 import { MODEL_RANGE_MM } from "../num-format.js";
+import { MAX_SECTIONS } from "../elements/cabinet-sections.js";
 import { MAX_STOOLS } from "../stool-limits.js";
 import { an } from "../article.js";
 import {
@@ -18,6 +19,7 @@ import {
   FENCE_STYLES,
   FURNITURE_ANCHORS,
   SEATING_SIDES,
+  SECTION_KINDS,
   HEMISPHERES,
   NORTH_DIRS,
   OUTDOOR_KINDS,
@@ -1158,6 +1160,35 @@ function validateSeating(f: Record<string, unknown>, path: string, val: Validato
     val.err(`${at}/clear_behind`, `expected a positive number, at most ${MODEL_RANGE_MM}`);
 }
 
+/** `sections`: printed as the block, so each row names a kind and a height. Whether they add up is the compiler's. */
+function validateSections(s: unknown, path: string, val: Validator): void {
+  if (s === undefined) return;
+  if (!isObj(s)) {
+    val.err(path, "expected an object");
+    return;
+  }
+  const high = (v: unknown, at: string): void => {
+    if (!(isNum(v) && isDrawableHeight(v)))
+      val.err(at, `expected a number greater than 0 and no more than ${MAX_HEIGHT}`);
+  };
+  high(s.height, `${path}/height`);
+  const { items } = s;
+  if (!Array.isArray(items) || items.length === 0 || items.length > MAX_SECTIONS) {
+    val.err(`${path}/items`, `expected an array of 1 to ${MAX_SECTIONS} sections`);
+    return;
+  }
+  items.forEach((item: unknown, i) => {
+    const at = `${path}/items/${i}`;
+    if (!isObj(item)) {
+      val.err(at, "expected an object");
+      return;
+    }
+    if (!(isStr(item.kind) && (SECTION_KINDS as readonly string[]).includes(item.kind)))
+      val.err(`${at}/kind`, `expected ${enumList(SECTION_KINDS)}`);
+    high(item.height, `${at}/height`);
+  });
+}
+
 function validateFurniture(f: unknown, path: string, val: Validator, inComponent: boolean): void {
   if (!isObj(f)) {
     val.err(path, "expected an object");
@@ -1196,6 +1227,7 @@ function validateFurniture(f: unknown, path: string, val: Validator, inComponent
       "clear_right",
       "clear_corners",
       "clear_allow",
+      "sections",
     ])
       if (f[key] !== undefined) val.err(`${path}/${key}`, "cannot be combined with a furniture polygon");
     validateSeating(f, path, val);
@@ -1240,6 +1272,7 @@ function validateFurniture(f: unknown, path: string, val: Validator, inComponent
     val.err(`${path}/clear_corners`, "needs `clear_front` and `clear_sides`, `clear_left` or `clear_right`");
   clearAllow(f, path, val);
   validateSeating(f, path, val);
+  validateSections(f.sections, `${path}/sections`, val);
   if (f.rotate !== undefined) {
     const at = `${path}/rotate`;
     if (!isNum(f.rotate)) val.err(at, "expected a number");

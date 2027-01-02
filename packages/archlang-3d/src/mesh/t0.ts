@@ -36,7 +36,7 @@
  * micrometres once placed.
  */
 import type { MaterialSlot } from "../materials.js";
-import type { Assumption, Furniture, Pt, Um } from "../scene3d/types.js";
+import type { Assumption, CabinetSection, Furniture, Pt, Um } from "../scene3d/types.js";
 import { C16, S16 } from "./c16.js";
 import { islandShells, STOOL_MM } from "./island.js";
 import { degenerateHoles, prism } from "./extrude.js";
@@ -59,7 +59,7 @@ import {
 import { T0_LIVING } from "./t0-living.js";
 import { T0_OFFICE } from "./t0-office.js";
 import { T0_OUTDOOR } from "./t0-outdoor.js";
-import { type CabinetSection, sectionedCabinet, T0_UTILITY } from "./t0-utility.js";
+import { sectionedCabinet, T0_UTILITY } from "./t0-utility.js";
 import type { Shell } from "./types.js";
 import { minOf } from "../many.js";
 
@@ -661,7 +661,11 @@ function quarter(rotateDeg: number): [number, number] | null {
  * symbol about its own vertical centre line, then apply the quarter turn): local x → −x on every
  * vertex, each triangle turned back over so the shell stays outward-wound. Exact in integers.
  */
-export function t0Shells(f: Furniture, floor: number): { shells: Array<Shell | null>; holesDropped: number } | null {
+export function t0Shells(
+  f: Furniture,
+  floor: number,
+): { shells: Array<Shell | null>; holesDropped: number; assumptions?: Assumption[] } | null {
+  if (f.sections) return sectionedCabinetShells(f, floor, f.sections.height, f.sections.items);
   if (f.seating) {
     const stool = t0LocalParts("stool", STOOL_MM, STOOL_MM)!.map((p) => partShell(p));
     return { shells: islandShells(f.seating, floor, T0_HEIGHT_MM.island!, stool), holesDropped: 0 };
@@ -711,8 +715,9 @@ function placed(
  * A tall cabinet `f` built as `sections`, listed from the floor up, in one case `height` µm high (card
  * RM9.958; `sectionedCabinet`). The whole piece turns as `t0Shells` turns it, so every front and handle faces
  * the cabinet's front. `assumptions` are its ledger rows. `null` at a turn that is not a quarter turn; a list
- * that does not make up `height` throws a `RangeError`. No `.arch` text reaches this yet: the written form is
- * a later card's, and `buildMesh` never calls it.
+ * that does not make up `height` throws a `RangeError`, which no `.arch` text reaches: the core refuses such a
+ * list with a diagnostic. Under a reflecting `place` the case stays as it is, as its symbol does: a microwave's
+ * controls do not change sides, so the scene records no `mirror` for it.
  */
 export function sectionedCabinetShells(
   f: Pick<Furniture, "id" | "centre" | "size" | "yawDeg" | "mirror">,

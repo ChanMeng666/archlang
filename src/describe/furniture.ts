@@ -50,6 +50,12 @@ export function furnitureSummaries(
     ...(f._facing !== undefined ? { facing: f._facing } : {}),
     ...(f._clear && clearWorld ? { clear: clearFacts(f, f._clear, clearWorld, allowance, pairs, lists) } : {}),
     ...(f._seating ? seatingFacts(f, f._seating, clearWorld, pairs) : {}),
+    ...(f.sections
+      ? {
+          height_mm: f.sections.height,
+          sections: f.sections.items.map(({ kind, base, height }) => ({ kind, base_mm: base, height_mm: height })),
+        }
+      : {}),
   }));
   return furniture;
 }
@@ -58,6 +64,7 @@ export function furnitureSummaries(
 export function copyFurnitureRows(rows: readonly FurnitureSummary[]): FurnitureSummary[] {
   return rows.map((row) => {
     const copy = { ...row, ...(row.polygon ? { polygon: row.polygon.map((p) => ({ ...p })) } : {}) };
+    if (row.sections) copy.sections = row.sections.map((s) => ({ ...s }));
     if (row.cabinet) copy.cabinet = row.cabinet.map((p) => ({ ...p }));
     if (row.seating)
       copy.seating = row.seating.map((s) => ({

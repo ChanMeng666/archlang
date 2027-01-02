@@ -248,6 +248,7 @@ export type {
   FurnitureSummary,
   ClearFact,
   SeatingFact,
+  SectionFact,
   CornerFact,
   VerticalSummary,
   StairFlightSummary,

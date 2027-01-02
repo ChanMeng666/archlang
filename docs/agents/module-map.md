@@ -852,6 +852,7 @@ invariants; this file holds every module. The exports of `src/index.ts` are in t
 
 | Module | Summary | Budget |
 | --- | --- | --- |
+| `cabinet-sections.ts` | `furniture tall_cabinet … sections height <mm> { <kind> height <mm> … }`: what one tall cabinet holds, from the floor up (design: `docs/plans/product-roadmap/design/stacked-appliances.md`). | charges the step meter |
 | `chair-seat.ts` | The box a drawn chair occupies, for the check that a seat is drawn twice. Apart because the playground takes whole files (`src/compile-path.ts`, `src/describe-path.ts`), and no first render reads this. | none |
 | `column.ts` | `column [id=] at (x,y) size WxH` — a solid structural column. | none |
 | `curved-jambs.ts` | Resolve the jamb direction and width limit of a doorway on a curved wall. | none |

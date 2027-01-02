@@ -8,7 +8,16 @@
  */
 
 import type { DerivedWallRow, RoomPlacement, OpeningPlacement, FurniturePlacement } from "../ir.js";
-import type { CompassWord, FenceStyle, OutdoorKind, Point, RailSide, RouteKind, VerticalDir } from "../ast.js";
+import type {
+  CompassWord,
+  FenceStyle,
+  OutdoorKind,
+  Point,
+  RailSide,
+  RouteKind,
+  SectionKind,
+  VerticalDir,
+} from "../ast.js";
 import type { GrossAreaReason } from "../analyze/gross-area.js";
 import type { DoorKind, DoorLift, WallStatus, WindowKind } from "../grammar/tokens.js";
 import type { Diagnostic } from "../diagnostics.js";
@@ -446,6 +455,18 @@ export interface FurnitureSummary {
   /** With `seating`: the outline of the cabinets under the worktop, short of it by the overhang on the seated side.
    *  The piece's own outline is the worktop's. */
   cabinet?: Point[];
+  /** With `sections`: the height of the cabinet, in mm over the local finished floor. */
+  height_mm?: number;
+  /** What a tall cabinet holds (`sections`), from the floor up. Present only when written. */
+  sections?: SectionFact[];
+}
+
+/** One section of a tall cabinet. */
+export interface SectionFact {
+  kind: SectionKind;
+  /** Its bottom over the local finished floor, in mm. */
+  base_mm: number;
+  height_mm: number;
 }
 
 /** One seated side of an island, in plan coordinates. */

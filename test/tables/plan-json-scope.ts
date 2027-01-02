@@ -206,6 +206,11 @@ export const PLAN_JSON_SCOPE: readonly ScopeRow[] = [
     status: "round-trips",
     note: "`seating[]`: `side` or `from`/`to`, `stools`, `overhang`, `clear_behind`",
   },
+  {
+    form: "furniture tall_cabinet … sections height <mm> { <section> height <mm> … }",
+    status: "round-trips",
+    note: "`sections`: `height`, and `items` of `kind` and `height` from the floor up",
+  },
   { form: "dim (x,y)->(x,y)", status: "round-trips", note: "`dims[]`" },
   { form: "dim faces|clear", status: "by-result", note: "its resolved two ends; the law fixtures hold the bytes" },
   {
