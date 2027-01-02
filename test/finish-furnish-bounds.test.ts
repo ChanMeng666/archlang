@@ -771,8 +771,12 @@ suite("furnish law — a wet room's pieces are placed together (PS2.45)", () => 
       .map((d) => d.code ?? "")
       .filter((c) => (GATED as readonly string[]).includes(c));
 
-  it("the bound: a room's checks are its pieces', its upgrade's (CV-F1) and its sets'", () => {
-    expect(MAX_CHECKS_PER_ROOM).toBe(MAX_PIECE_CHECKS_PER_ROOM + MAX_UPGRADE_CHECKS_PER_ROOM + MAX_SET_CHECKS_PER_ROOM);
+  it("includes the upgrade in the room allowance of ADR 0025 §6", () => {
+    expect(MAX_CHECKS_PER_ROOM).toBe(MAX_PIECE_CHECKS_PER_ROOM + MAX_SET_CHECKS_PER_ROOM);
+    expect(MAX_CHECKS_PER_ROOM).toBe(17);
+    expect(MAX_SET_CHECKS_PER_ROOM).toBe(4);
+    expect(furnishCheckBound(1)).toBe(18);
+    expect(furnishCheckBound(3)).toBe(52);
     expect(MAX_UPGRADE_CHECKS_PER_ROOM).toBe(1);
     expect(MAX_PIECE_CHECKS_PER_ROOM).toBe(13);
   });

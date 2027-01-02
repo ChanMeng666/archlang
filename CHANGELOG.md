@@ -317,6 +317,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `transform --scale` refuses a new hard failure even in a newly active branch and
   allows an existing failure to change its residual. With stdin and only JSON
   output, it now reports `wrote: false`.
+- After a proposed furniture move is refused, `repair` now distinguishes what the move would hit
+  from what still blocks the piece in the returned plan. It checks the seat front and pieces written
+  later on the same floor, and names the wall or neighbour.
+- `finish` now names the pieces it added without completing the extra wall check. The note says
+  whether to check the footprint, the space in front, or both.
+- In the repository only: The reported furnish check bound now counts the upgrade within the room
+  allowance, as the placement stage already did.
 
 ## [1.90.0] - 2027-01-01
 
