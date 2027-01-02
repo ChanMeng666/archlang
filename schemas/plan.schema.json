@@ -1025,7 +1025,7 @@
                   "properties": {
                     "kind": {
                       "type": "string",
-                      "description": "A furniture kind such as bedside_table or chair, matched by family. You can use your own kind. The compiler rejects size, label, rotate, facing, mirror, clear, in, id, at, against, segment, offset, side, centered, anchor, flush, inset, seating, top, bottom, edge, from, to, stools, overhang, behind, allow, within, any, door, wall, column."
+                      "description": "A furniture kind such as bedside_table or chair, matched by family. You can use your own kind. The compiler rejects size, label, rotate, facing, mirror, clear, in, id, at, against, segment, offset, side, centered, anchor, flush, inset, allow, within, any, door, wall, column."
                     }
                   }
                 }
@@ -1041,7 +1041,7 @@
                   "properties": {
                     "kind": {
                       "type": "string",
-                      "description": "A furniture kind such as bedside_table or chair, matched by family. You can use your own kind. The compiler rejects size, label, rotate, facing, mirror, clear, in, id, at, against, segment, offset, side, centered, anchor, flush, inset, seating, top, bottom, edge, from, to, stools, overhang, behind, allow, within, any, door, wall, column."
+                      "description": "A furniture kind such as bedside_table or chair, matched by family. You can use your own kind. The compiler rejects size, label, rotate, facing, mirror, clear, in, id, at, against, segment, offset, side, centered, anchor, flush, inset, allow, within, any, door, wall, column."
                     },
                     "within": {
                       "type": "number",
@@ -1062,7 +1062,7 @@
                   "properties": {
                     "kind": {
                       "type": "string",
-                      "description": "A furniture kind such as bedside_table or chair, matched by family. You can use your own kind. The compiler rejects size, label, rotate, facing, mirror, clear, in, id, at, against, segment, offset, side, centered, anchor, flush, inset, seating, top, bottom, edge, from, to, stools, overhang, behind, allow, within, any, door, wall, column."
+                      "description": "A furniture kind such as bedside_table or chair, matched by family. You can use your own kind. The compiler rejects size, label, rotate, facing, mirror, clear, in, id, at, against, segment, offset, side, centered, anchor, flush, inset, allow, within, any, door, wall, column."
                     },
                     "within": {
                       "type": "number",
@@ -1083,7 +1083,7 @@
                   "properties": {
                     "kind": {
                       "type": "string",
-                      "description": "A furniture kind such as bedside_table or chair, matched by family. You can use your own kind. The compiler rejects size, label, rotate, facing, mirror, clear, in, id, at, against, segment, offset, side, centered, anchor, flush, inset, seating, top, bottom, edge, from, to, stools, overhang, behind, allow, within, any, door, wall, column."
+                      "description": "A furniture kind such as bedside_table or chair, matched by family. You can use your own kind. The compiler rejects size, label, rotate, facing, mirror, clear, in, id, at, against, segment, offset, side, centered, anchor, flush, inset, allow, within, any, door, wall, column."
                     },
                     "within": {
                       "type": "number",
@@ -1104,7 +1104,7 @@
                   "properties": {
                     "kind": {
                       "type": "string",
-                      "description": "A furniture kind such as bedside_table or chair, matched by family. You can use your own kind. The compiler rejects size, label, rotate, facing, mirror, clear, in, id, at, against, segment, offset, side, centered, anchor, flush, inset, seating, top, bottom, edge, from, to, stools, overhang, behind, allow, within, any, door, wall, column."
+                      "description": "A furniture kind such as bedside_table or chair, matched by family. You can use your own kind. The compiler rejects size, label, rotate, facing, mirror, clear, in, id, at, against, segment, offset, side, centered, anchor, flush, inset, allow, within, any, door, wall, column."
                     }
                   }
                 }
@@ -1184,6 +1184,7 @@
                 "clear_behind": {
                   "type": "number",
                   "exclusiveMinimum": 0,
+                  "maximum": 33554432,
                   "description": "Free floor asked for behind the stools, in millimetres (`clear behind`)."
                 }
               }

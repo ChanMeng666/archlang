@@ -172,12 +172,20 @@ function withLinks(acting: Found["acting"], from: number, pairs: readonly Pair[]
 }
 
 /** The row of roofs whose heights are not compared: `over` names the storey, and the one that writes them if another. */
-const notCompared = (over: string): Assumption => ({
+const notCompared = (over: string, value: Assumption["value"] = NOT_COMPARED): Assumption => ({
   kind: "roof",
   field: `shared_walls(${over})`,
-  value: "a wall under two of these roofs follows the one written first: comparing them takes more than the allowance",
+  value,
   provenance: "derived",
   rule: "roof-heights-not-compared",
+});
+const NOT_COMPARED =
+  "a wall under two of these roofs follows the one written first: comparing them takes more than the allowance";
+/** The same of the polygons of one storey that cover a room together: `linked` are those compared for another room. */
+const roomNotCompared = (linked: readonly string[]): Assumption["value"] => ({
+  reason:
+    "a wall under two `roof polygon`s that cover one room together follows the one written first: comparing them takes more than the allowance",
+  ...(linked.length ? { compared: linked } : {}),
 });
 
 /** What acts on a storey, and the storey's undrawn floor. */
@@ -886,17 +894,31 @@ export function carryPolygons(
     // A part of them would leave the model half cut, by an order the author does not see.
     if (!on) return false;
     const lv = levels[onto] as Level;
-    const work = keepWork(lv, on, plain);
+    let work = keepWork(lv, on, plain);
     keep += work;
     if (keep > MAX_KEEP_WORK) return false;
     for (const { from, pairs } of on.joined ?? []) {
       if (pairs?.length === 0) continue;
       const linked = pairs && { ...on, acting: withLinks(on.acting, from, pairs) };
+      // `work` has the links of the storeys before this one, so that they are charged once.
       const more = linked ? keepWork(lv, linked, plain) - work : Infinity;
       if (linked && keep + more <= MAX_KEEP_WORK) {
         keep += more;
+        work += more;
         on.acting = linked.acting;
-      } else unresolved.push(notCompared(`L${lv.level}, from L${(levels[from] as Level).level}`));
+        continue;
+      }
+      const source = levels[from] as Level;
+      const idOf = (k: number): string => (source.roofs[k] as Roof).id;
+      const compared = on.acting.flatMap((a) =>
+        a.from === from ? (a.record.higherWith ?? []).map((k) => [a.record.roof, k].sort((x, y) => x - y)) : [],
+      );
+      unresolved.push(
+        notCompared(
+          `L${lv.level}, from L${source.level}`,
+          roomNotCompared([...new Set(compared.map((pair) => pair.map(idOf).join(" and ")))]),
+        ),
+      );
     }
     found.push(on);
   }

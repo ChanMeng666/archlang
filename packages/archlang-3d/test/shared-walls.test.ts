@@ -171,6 +171,34 @@ describe("two `roof overhang`s over the wall they share", () => {
         expect(Math.abs(at[k]! - (2448 + (3400 - Math.abs(y - 3000)) * t(40) - 150)), String(y)).toBeLessThan(0.5);
   });
 
+  it("with no room drawn inside one outline round both, and no wall between", () => {
+    const plan = (roofs: readonly string[]): string => `plan "One floor" {
+  units mm
+  wall id=shell exterior thickness 200 { ${ELL.map((p) => `(${p})`).join(" ")} close }
+  ${roofs.join("\n  ")}
+}`;
+    const roofs = [
+      "roof polygon (-400,-400) (8400,-400) (8400,6400) (-400,6400) ridge x pitch 40 eaves 2448",
+      "roof polygon (7600,1100) (11400,1100) (11400,4900) (7600,4900) ridge x pitch 20 eaves 2291",
+    ];
+    for (const pair of bothWays(roofs)) {
+      const { scene, mesh } = built(plan(pair));
+      expect(scene.levels[0]?.floors).toEqual([]);
+      expect(scene.levels[0]?.roofs.some((r) => r.sharesWith)).toBe(true);
+      // The outline's own walls where it turns in, under both roofs: along x = 8000, and along y = 1500 and 4500.
+      for (const [x, y] of [
+        [8010, 1250],
+        [8200, 1510],
+        [8200, 4490],
+        [8010, 4750],
+      ] as const)
+        expect(
+          Math.abs(topAt(mesh, [x, y]) - (2448 + (3400 - Math.abs(y - 3000)) * t(40) - 150)),
+          `${x},${y}`,
+        ).toBeLessThan(0.5);
+    }
+  });
+
   it("carried onto a storey above, they compare there too", () => {
     const plan = (roofs: readonly string[]): string => `plan "Attic" {
   units mm
@@ -244,6 +272,49 @@ describe("two `roof polygon`s that cover one room of the storey above together",
       for (const y of [2300, 2900])
         for (const x of [7950, 8050])
           expect(Math.abs(topAt(mesh, [x, y], 2) - (2100 + y + 400 - 150)), `${x},${y}`).toBeLessThan(0.5);
+    }
+  });
+});
+
+describe("polygons over one room above, past the allowance for it", () => {
+  const plan = `plan "Three" {
+  units mm
+  level 1 "Ground" height 2600 {
+    wall id=g exterior thickness 200 { (0,0) (16000,0) (16000,6000) (0,6000) close }
+    room id=hall at (0,0) size 16000x6000
+    roof polygon (7600,600) (12400,600) (12400,5400) (7600,5400) ridge x pitch 45 eaves 1700
+    roof polygon (-400,-400) (8400,-400) (8400,6400) (-400,6400) ridge x pitch 45 eaves 2100
+    roof polygon (11600,600) (16400,600) (16400,5400) (11600,5400) ridge x pitch 45 eaves 1900
+  }
+  level 2 "Loft" height 2400 {
+    wall id=mid exterior thickness 200 { (8000,2000) (8000,4000) }
+    wall id=end exterior thickness 200 { (12000,2000) (12000,4000) }
+    room id=loft polygon (0,1500) (8000,1500) (8000,2000) (12000,2000) (12000,4000) (8000,4000) (8000,4500) (0,4500)
+    room id=nook at (12000,2000) size 4000x2000
+  }
+}`;
+  const TOLD = "roof-heights-not-compared";
+
+  it("the wall keeps the order, and the row names the pair that is compared for another room", () => {
+    const whole = built(plan);
+    expect(whole.scene.meta.assumptions.filter((a) => a.rule === TOLD)).toEqual([]);
+    expect(Math.abs(topAt(whole.mesh, [8010, 2900], 2) - (2100 + 3300 - 150))).toBeLessThan(0.5);
+    const charge = RoofCuts.prototype.charge;
+    RoofCuts.prototype.charge = function (n) {
+      return !new Error().stack?.includes("joinedParts") && charge.call(this, n);
+    };
+    try {
+      const r = adaptPlan(plan);
+      if (!r.ok) throw new Error(r.refusal.message);
+      const row = r.scene.meta.assumptions.find((a) => a.rule === TOLD && a.field === "shared_walls(L2, from L1)");
+      expect(row?.value).toMatchObject({ compared: ["roof_1 and roof_3"] });
+      RoofCuts.prototype.charge = charge;
+      const mesh = buildMesh(r.scene);
+      // `mid` follows the wing's, written first; `end` the higher of the two that are compared.
+      expect(Math.abs(topAt(mesh, [8010, 2900], 2) - (1700 + 2300 - 150))).toBeLessThan(0.5);
+      expect(Math.abs(topAt(mesh, [12010, 2900], 2) - (1900 + 2300 - 150))).toBeLessThan(0.5);
+    } finally {
+      RoofCuts.prototype.charge = charge;
     }
   });
 });

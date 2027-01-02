@@ -74,6 +74,18 @@ describe("a piece under a pitched roof", () => {
       ]);
   });
 
+  it("a stool outside an island's worktop is under the roof too", () => {
+    const eaves = (z: number): string => `roof overhang 300 wall w ridge x pitch 45 eaves ${z}`;
+    const island = "furniture island at (3000,500) size 1800x900 seating top stools 3 overhang 300";
+    const r = rows(built(attic(island, eaves(500))));
+    // The worktop starts at y = 500, under 500 - 150 + 600 = 950: 905 clears it. The stools stand nearer the eaves.
+    expect(r).toMatchObject([["furniture-through-roof", "island_1", "top_mm", { top: 900 }]]);
+    const { roof } = r[0]![3] as { roof: number };
+    expect(roof).toBeGreaterThan(400);
+    expect(roof).toBeLessThan(650);
+    expect(rows(built(attic(island, eaves(900))))).toEqual([]);
+  });
+
   it("a roof that comes down to the floor, or under it, is told as 0", () => {
     // 150 - 150 at the outer face, 200 further in, less the 5 mm finish; then eaves that put the underside under it.
     for (const [eaves, roof] of [
@@ -110,7 +122,7 @@ describe("a piece under a pitched roof", () => {
     const mm = (...ps: Array<[number, number]>): Polygon => ({ outer: ps.map(([x, y]) => [x * 1000, y * 1000]) });
     const ell = mm([1000, 1000], [3000, 1000], [3000, 1900], [1900, 1900], [1900, 3000], [1000, 3000]);
     const box = mm([1000, 1000], [3000, 1000], [3000, 3000], [1000, 3000]);
-    const through = (p: Polygon) => throughRoof([prism(p, 0, 2_000_000)], box, 0, () => field);
+    const through = (p: Polygon) => throughRoof([prism(p, 0, 2_000_000)], [box], 0, () => field);
     expect(through(ell)).toBeUndefined();
     expect(through(box)).toBe(350_000);
   });

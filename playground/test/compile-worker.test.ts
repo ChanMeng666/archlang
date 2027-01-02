@@ -26,7 +26,7 @@ import { buildLlmPrompt } from "../src/llm-prompt-text.js";
 import { extractKnobs } from "../src/knobs.js";
 // What a direct `runCompileJob` needs loaded for a plan with a table or a ground layer. The same jobs without it
 // are tools-on-demand.test.ts's.
-import "../src/keep-measures-core.js";
+import "../src/tools-core.js";
 
 /**
  * lint-core.ts's own URL (its `LINT_URL`), spelled here rather than imported: importing it would run

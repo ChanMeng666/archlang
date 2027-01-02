@@ -18,9 +18,9 @@ import { failNear } from "../clause-order.js";
 import type { Diagnostic, Span } from "../diagnostics.js";
 import { evaluateIn } from "../evaluator.js";
 import { chargeSteps } from "../expr.js";
-import { cross3, polygonSignedArea2, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
+import { cross3, polygonSelfIntersects, polygonSignedArea2, rectRing, VERTEX_EPS } from "../geometry/polygon.js";
 import type { RFurniture } from "../ir.js";
-import { fmt3 } from "../num-format.js";
+import { fmt3, MODEL_RANGE_MM } from "../num-format.js";
 import type { ParseCtx, ResolveCtx } from "../registry.js";
 import { minOf, pushAll } from "../many.js";
 import { MAX_STOOLS, STOOL_MM } from "../stool-limits.js";
@@ -173,7 +173,8 @@ export function resolveSeating(n: FurnitureNode, f: RFurniture, ctx: ResolveCtx)
   const behind = s.behind && evaluateIn(ctx, s.behind);
   if (!(overhang >= 0))
     return say("`overhang` cannot be negative: write how far the worktop passes the cabinets", s.span);
-  if (behind !== undefined && !(behind > 0)) return say("`clear behind` takes a positive depth in mm", s.span);
+  if (behind !== undefined && !(behind > 0 && behind <= MODEL_RANGE_MM))
+    return say(`\`clear behind\` needs a positive depth in mm, at most ${MODEL_RANGE_MM}`, s.span);
   let edge: SeatingSide | number | undefined = s.side;
   if (n.polygon) {
     if (!s.from || !s.to)
@@ -184,7 +185,10 @@ export function resolveSeating(n: FurnitureNode, f: RFurniture, ctx: ResolveCtx)
     const turn = Math.sign(polygonSignedArea2(ring));
     const at = (i: number): Point => ring[i % ring.length]!;
     if (ring.some((p, i) => cross3(p, at(i + 1), at(i + 2)) * turn <= 0))
-      return say("`seating` takes an outline with no corner turning inward", s.span);
+      // What is no outline is reported for itself.
+      return turn === 0 || polygonSelfIntersects(ring)
+        ? undefined
+        : say("`seating` takes an outline with no corner turning inward", s.span);
     const same = (p: Point, q: Point): boolean => Math.abs(p.x - q.x) < VERTEX_EPS && Math.abs(p.y - q.y) < VERTEX_EPS;
     const [a, b] = [ctx.snapPt(ctx.evalPt(s.from)), ctx.snapPt(ctx.evalPt(s.to))];
     edge = ring.findIndex((p, i) => (same(p, a) && same(at(i + 1), b)) || (same(p, b) && same(at(i + 1), a)));
@@ -216,6 +220,7 @@ export function settleSeating(f: RFurniture, diag: (d: Diagnostic) => void): voi
   const { from, out, length, edge } = seatingOf(f)!;
   const room = minOf([2, ring.length - 1].map((i) => depthAt(from, out, ring[(edge + i) % ring.length]!)));
   const fits = Math.floor((length + VERTEX_EPS) / STOOL_MM);
+  const need = STOOL_MM * s.stools;
   if (s.overhang >= room - VERTEX_EPS)
     say(
       `An \`overhang\` of ${fmt3(s.overhang)} mm cuts a whole side off the cabinets: here it must be less than ${fmt3(room)} mm`,
@@ -223,7 +228,7 @@ export function settleSeating(f: RFurniture, diag: (d: Diagnostic) => void): voi
     );
   else if (fits < s.stools)
     say(
-      `${fmt3(s.stools)} stools need ${STOOL_MM * s.stools} mm and this edge is ${Math.floor(length)} mm long`,
+      `${s.stools} ${s.stools === 1 ? "stool needs" : "stools need"} ${need} mm and this edge is ${Math.min(Math.round(length), need - 1)} mm long`,
       s.stoolsSpan,
       fits
         ? `Try \`stools ${Math.max(1, Math.floor((length + VERTEX_EPS) / 600))}\`, or choose a longer edge.`

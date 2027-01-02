@@ -67,7 +67,7 @@ function hull(ps: readonly Pt[]): Polygon | undefined {
  */
 export function throughRoof(
   shells: ReadonlyArray<Shell | null>,
-  footprint: Polygon,
+  footprint: readonly Polygon[],
   e: number,
   probe: Probe,
 ): number | null | undefined {
@@ -81,7 +81,7 @@ export function throughRoof(
     for (const u of each.values()) low = Math.min(low ?? Infinity, u.low);
     return low;
   };
-  const least = over([footprint]);
+  const least = over(footprint);
   if (least === undefined || least === null) return least;
   let found: number | undefined;
   for (const s of shells) {

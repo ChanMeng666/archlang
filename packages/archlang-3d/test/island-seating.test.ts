@@ -95,6 +95,75 @@ describe("an island with stools along one side", () => {
     expect(node.extras).toMatchObject({ asset: "t0:island" });
   });
 
+  /** A shell's signed volume, in mm^3: positive where its faces look out, in the mesh's axes (x, up, plan y). */
+  const volume = (s: Shell): number => {
+    const at = (k: number) =>
+      [0, 1, 2].map((c) => s.positions[s.indices[k]! * 3 + c]! / 1000) as [number, number, number];
+    let six = 0;
+    for (let k = 0; k < s.indices.length; k += 3) {
+      const [a, b, c] = [at(k), at(k + 1), at(k + 2)];
+      six +=
+        a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+    }
+    return six / 6;
+  };
+  /** Every edge of a closed shell is walked once each way. */
+  const isClosed = (s: Shell): boolean => {
+    const at = (k: number) => s.positions.slice(s.indices[k]! * 3, s.indices[k]! * 3 + 3).join();
+    const open = new Map<string, number>();
+    for (let k = 0; k < s.indices.length; k += 3)
+      for (const [p, q] of [
+        [k, k + 1],
+        [k + 1, k + 2],
+        [k + 2, k],
+      ] as const) {
+        const [a, b] = [at(p), at(q)];
+        open.set(
+          a < b ? `${a}|${b}` : `${b}|${a}`,
+          (open.get(a < b ? `${a}|${b}` : `${b}|${a}`) ?? 0) + (a < b ? 1 : -1),
+        );
+      }
+    return [...open.values()].every((n) => n === 0);
+  };
+  const placed = (ps: string, turn: string) =>
+    house(
+      `component kit() {\n    furniture island id=isl polygon ${ps} seating edge from (0,483) to (940,1422) stools 2 overhang 300\n  }\n  place kit() as a at (2500,2500) ${turn}`,
+    );
+  const LOCAL = KITE.map(([x, y]) => [x - 2000, y - 1000] as const);
+  it.each([
+    ["as written", outline(LOCAL), ""],
+    ["from the corners in the other order", outline([...LOCAL].reverse()), ""],
+    ["mirrored", outline(LOCAL), "mirror x"],
+    ["mirrored, in the other order", outline([...LOCAL].reverse()), "mirror x"],
+    ["turned and mirrored", outline(LOCAL), "rotate 90 mirror y"],
+  ])("%s, every part is closed, faces out, and has the volume worked out by hand", (_name, ps, turn) => {
+    const { node } = island(placed(ps, turn));
+    expect(node.shells.filter((s) => !isClosed(s))).toEqual([]);
+    const volumes = node.shells.map(volume);
+    for (const v of volumes) expect(v).toBeGreaterThan(0);
+    // The box round the worktop, 2007 x 1422, less the triangle 940 x 939 cut off it; 30 mm of it, over 870 of the
+    // cabinets, whose slanted side stands 300 mm in: each leg of the triangle is longer by 300 x hypotenuse / the other.
+    const hyp = Math.hypot(940, 939);
+    const top = 2007 * 1422 - (940 * 939) / 2;
+    const base = 2007 * 1422 - ((940 + (300 * hyp) / 939) * (939 + (300 * hyp) / 940)) / 2;
+    const flat = node.shells.map((s, i) => [read(s), volumes[i]!] as const);
+    const floor = Math.min(...flat.map(([s]) => s.low));
+    const of = (high: number) => flat.filter(([s]) => s.high - floor === high).map(([, v]) => v);
+    // Each point is rounded to a thousandth of a mm, which over these sides is far under a part in a million.
+    expect(of(900)).toHaveLength(1);
+    expect(of(900)[0]! / (top * 30)).toBeCloseTo(1, 6);
+    expect(of(870)).toHaveLength(1);
+    expect(of(870)[0]! / (base * 870)).toBeCloseTo(1, 6);
+    // Two stools, each as large as one written by itself.
+    const alone = build(house("furniture stool id=isl at (3000,3000) size 400x400")).mesh.nodes.find(
+      (n) => n.kind === "furniture",
+    )!;
+    const one = alone.shells.reduce((sum, s) => sum + volume(s), 0);
+    const both = volumes.reduce((sum, v) => sum + v, 0) - of(900)[0]! - of(870)[0]!;
+    expect(one).toBeGreaterThan(0);
+    expect(both / (2 * one)).toBeCloseTo(1, 5);
+  });
+
   it.each([
     ["bottom", "", [2400, 4000, 5600].map((x) => [x, 3200])],
     ["top", "", [2400, 4000, 5600].map((x) => [x, 1800])],

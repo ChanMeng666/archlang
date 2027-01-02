@@ -265,12 +265,12 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   a workstation, a reception desk, a bar counter, a vanity, a piano) is built on the top and the seats the core's
   `symbolSeating` gives, so no chair band or seat count is written here; a core without it leaves a grey box,
   ledgered (`furniture-seats-not-read`).
-  A tall cabinet can be built as a list of sections from the floor up (`sectionedCabinetShells`, `t0.ts`; fronts
-  and limits in `sectionedCabinet`, `t0-utility.ts`): one case, heights that must add up to the cabinet's. Internal:
-  no `.arch` text asks for it yet and `buildMesh` never calls it (card RM9.958).
   An island with a `seating` clause (`island.ts`) is raised from the outlines and the stool middles `describe()` gives
   (`Furniture.seating`, read by `seatedIslands` in `adaptPlan`), at any angle; the trim and the walk read the worktop
   and the square under each stool (`standsOn`), not one box round them.
+  A tall cabinet can be built as a list of sections from the floor up (`sectionedCabinetShells`, `t0.ts`; fronts
+  and limits in `sectionedCabinet`, `t0-utility.ts`): one case, heights that must add up to the cabinet's. Internal:
+  no `.arch` text asks for it yet and `buildMesh` never calls it (card RM9.958).
   A wall-hung family hangs at a ledgered mount (`T0_MOUNT_MM`; a television by its top,
   `T0_HUNG_FROM_TOP`); a piece taller than its storey's walls (a tree) is built at its default
   height and ledgered (`furniture-above-walls`, `furniture-hung-above-walls`; `mesh/furniture-fit.ts` finds a piece through a pitched roof, `furniture-through-roof`, or over the wall it hangs on, `furniture-hung-above-its-wall`); a handed one
@@ -397,7 +397,9 @@ const mesh = r.ok ? buildMesh(r.scene) : null; // closed, outward-wound shells; 
   `level:L<n>` node per storey, under it one node per Mesh3D node named `<kind>:<id>[:<part>]`
   (`nameOf` writes the id's `:`, `/`, `%` and spaces percent-encoded; `extras.archlang.id` has it as it is), its facts in `extras.archlang`; deterministic bytes.
 - `src/check/verify.ts`: V-SCH-01, V-GEO-02, V-GLTF-01 (Khronos glTF-Validator, 0 errors and 0
-  warnings) and V-GLTF-02 (the GLB's nodes are the Mesh3D's, named per plan §3.6).
+  warnings) and V-GLTF-02 (the GLB's nodes are the Mesh3D's, named per plan §3.6, and stand as written).
+  For a GLB alone, `checkGlbFile` reads the solids back (`src/check/glb-file.ts`: its own bounded reader, `GLB_LIMITS`)
+  and lists what it did not run. `src/glb/notes.ts`: the ledger rows for what a GLB drops of its Scene3D.
 - A host page's calls (card RM9.14) are the README's "In a page": `mountReplay`'s `onContextLost` /
   `onContextRestored` and `handle.contextLost` (the mount holds the frame while the context is away and
   draws again on its return; `e2e/host-hooks.e2e.ts`), `view.showStoreys`, `view.restore` / `view.state`

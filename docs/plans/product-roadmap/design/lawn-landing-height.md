@@ -1,6 +1,6 @@
 # 判断表：楼梯口的草坪和下面的屋面是不是同高（RM9.803）
 
-**状态：** 判断表，2027-01-01，基线 `integration/batch-0101f@7cfe4ae57`。本稿不改任何判定。“实测”的结果都由 [`test/stair-lawn-landing-height.test.ts`](../../../../test/stair-lawn-landing-height.test.ts) 锁住，可以重放。
+**状态：** 判断表，2027-01-01，基线 `integration/batch-0101f@7cfe4ae57`。本稿当时不改任何判定；第 7 节的规则已由 RM9.947 实现（`src/lint/lawn-ground.ts`），第 1–3 节记录的是实现前的行为。“实测”的结果都由 [`test/stair-lawn-landing-height.test.ts`](../../../../test/stair-lawn-landing-height.test.ts) 锁住，可以重放。
 
 **结论：不能确认。** 草坪所在楼层画了房间时，`W_STAIR_NO_LANDING` 对 0 层以上的草坪不报，只说明落脚面中点的正下方，某个更低楼层画了房间或闭合外墙。那一层没有房间时，它根本不查地面，不报什么也说明不了。它不读任何高度，也不读屋面。所以“不报”不等于“草坪和屋面同高”，“报”也不等于“下面真的没有东西”。
 

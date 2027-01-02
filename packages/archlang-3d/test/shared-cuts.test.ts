@@ -400,6 +400,36 @@ describe("openings that overlap along their wall (card RM9.968)", () => {
     }
   });
 
+  it.each(["work", "cut"] as const)("a part two walls share that is not divided along the slope is told: %s", (why) => {
+    const { scene } = meshOf(`plan "party" {
+  units mm
+  wall id=w exterior thickness 800 { (0,0) (8000,0) (8000,6000) (0,6000) close }
+  wall id=g partition thickness 800 height 3000 { (0,1000) (0,5000) }
+  room id=r at (0,0) size 8000x6000
+  door id=d at (0,3000) width 1000 wall w
+  window id=l at (0,3000) width 1000 wall g sill 2300 head 2550
+  roof overhang 300 wall w ridge y pitch 45 eaves 2750
+}`);
+    const told = () => buildMesh(scene).assumptions.filter((a) => a.rule === "opening-overlap-not-cut");
+    expect(told()).toEqual([]);
+    const { cut, charge } = SlabCuts.prototype;
+    // Of all the cuts, the one that divides the shared part between the walls.
+    SlabCuts.prototype.cut = function (...args) {
+      if (!new Error().stack?.includes("lapWalls")) return cut.apply(this, args);
+      if (why === "work") charge.call(this, Number.POSITIVE_INFINITY);
+      return null;
+    };
+    try {
+      const end = why === "work" ? "past the limit on the work" : "the part they share could not be cut out";
+      expect(told().map((a) => [a.id, a.value])).toEqual(
+        ["d", "l"].map((id) => [id, `filled by wall w alone, though another wall is higher over a part of it: ${end}`]),
+      );
+      expect(checkShells(buildMesh(scene)).failures).toEqual([]);
+    } finally {
+      SlabCuts.prototype.cut = cut;
+    }
+  });
+
   it("two openings end to end that leave a flat roof's whole thickness open count as open there", () => {
     const plan = (lines: string): string => `plan "flat" {
   units mm

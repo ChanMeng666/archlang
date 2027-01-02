@@ -42,12 +42,13 @@ export const SENTINELS = [
   ["src/elements/roof-dormers.ts", "and no wall for its front to stand on", "opening", "bootAndEmbed"],
   ["src/elements/roof-body.ts", "needs at least 3 points — `roof polygon", "opening", "bootAndEmbed"],
   ["src/elements/seating.ts", "needs an island placed", "opening", "bootAndEmbed"],
-  ["src/roof-circuit.ts", "must be a standing open exterior wall.", "opening", "bootAndEmbed"],
+  ["src/roof-circuit.ts", "a standing open exterior wall", "opening", "bootAndEmbed"],
   ["src/scene-annotations.ts", "data-arch-primary", "keep", "embed"],
   ["src/keep-measure.ts", "This keep names a positioning axis, and the plan declares none", "keep", "drawing"],
-  // RM9.926: the tables and the edit checks beside it. The first is a swatch's frame, which no other file has.
+  // RM9.926: the tables beside it, and the edit checks, which the embed never loads (RM9.822). The first is a
+  // swatch's frame, which no other file has.
   ["src/sheet-table-nodes.ts", "focus:", "keep", "drawing"],
-  ["src/publish-fixes.ts", "The automatic edit would remove a comment.", "keep", "drawing"],
+  ["src/publish-fixes.ts", "The automatic edit would remove a comment.", "advice", "drawing"],
   ["src/backends/error-svg.ts", "could not render", "card", "bootAndEmbed"],
   ["src/error-catalog-fixes.ts", "alongside `units`/`north`", "card", "bootAndEmbed"],
   ["src/error-catalog-fixes.ts", "alongside `units`/`north`", "fix", "bootAndEmbed"],

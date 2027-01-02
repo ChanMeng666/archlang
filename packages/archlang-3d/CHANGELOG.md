@@ -4,6 +4,10 @@
 
 ### Added
 
+- `check <model.glb> --json` lists what it did not look at, and why, under `verify.notRun`, and the command prints it.
+  `./node` exports `checkGlbFile`, which returns the checks with that list (card RM9.983).
+- `build --json` says under `assumptions` that a wall's `material` (`brick`, `concrete`, …) is not in the GLB, one
+  `wall-material-not-in-glb` row for each word. The file itself is unchanged (card RM9.983).
 - An island with stools along one side (`seating`) is built from its own outlines: the worktop, the cabinets recessed
   under it, and a stool at each place the plan draws one. The island is 900 mm high with the worktop's underside at 870 mm
   and a stool is 650 mm high; `assumptions` lists the three. An outlined island with `seating` no longer stands as a
@@ -14,8 +18,31 @@
   the piece stands on. Where there is too
   much to compare, a `furniture-fit-not-compared` row names the storey. The pieces themselves are built as before.
 
+### Changed
+
+- Sections, elevations and the roof plan follow the plan's `sheet text { decimal "," }`: levels, pitches, storey heights
+  and the notes that quote them read `+4,237` and `30,5°`, as the floor plan's numbers do. A plan that does not write it
+  is drawn exactly as before.
+
 ### Fixed
 
+- A roof plan writes the level of a mono-pitch roof's high side when the roof is written with `edges` too
+  (`edges eave verge verge verge`). Only `rise` had it. A roof set at an angle has it too, where
+  corners in whole millimetres leave that side a little off level. Scene3D and the 3D preview do not change.
+- A ridge's level on the roof plan moves to the other side of the ridge when a roof window takes the first. It was
+  left out "for lack of space".
+- The top of a parapet that runs up the sheet is written on the roof plan, past the wall where the figure has no
+  place beside it and none outside it either. At 1:50 a wall 200 mm thick or more had none.
+- `check <model.glb>` passed a broken or emptied model. It now reads the shells back from the file (`V-GEO-02`, after
+  the two checks it had) and fails one that is open, inside out or flat, and a node with no closed shell. It also
+  fails a file without exactly one scene, the default one; a storey that is moved, turned or scaled; a node with no
+  mesh, no material or another storey in its facts, turned, scaled or moved from the rest of the building (furniture
+  apart), or drawn as points or lines; animations, skins, morph targets and extensions on a node; and a window whose
+  wall is not in the file. A file past a fixed size or count, or with a name past a fixed length, is refused, from
+  standard input or a pipe too (card RM9.983).
+- A title that looks like a path (`Option A:/ sea view`, `Haus (/home/ office)`) no longer stops `build` and
+  `check`. A path the file did not get from the plan's title still does, a network share's (`\\server\share`)
+  too (card RM9.983).
 - Two openings that overlap along their wall no longer wall each other up (card RM9.968): a light over a door, a window
   over a window, or a window that laps the doorway beside it. Each opening's wall under its sill and over its head filled
   the other's hole, a doorway included. The wall is now only what all of them leave. A plan where no openings overlap

@@ -113,7 +113,7 @@
  * The ground round the building is the viewer's, never a node (`GROUND_PLANE`, `materials.ts`); the
  * ledger says so.
  */
-import { WORKTOP_UNDERSIDE_MM } from "./island.js";
+import { standsOn, WORKTOP_UNDERSIDE_MM } from "./island.js";
 import { SLAB_MM, slabBottom, slabTooThick } from "../scene3d/slab-height.js";
 import { fromBelow, threshold } from "../scene3d/landing-doors.js";
 import { outdoorReach } from "../scene3d/steps.js";
@@ -167,7 +167,7 @@ import {
 } from "./roof-beside.js";
 import { BoxTree } from "./box-tree.js";
 import { BoxIndex } from "./plan-index.js";
-import { type Cell, filledRanges, sharedCells } from "./shared-cuts.js";
+import { type Cell, filledRanges, sharedCells, type Unread } from "./shared-cuts.js";
 import { SlabCuts } from "./slab-cuts.js";
 import { type StoreySlab, storeySlab, withinAdded } from "./slab-outdoor.js";
 import {
@@ -2979,24 +2979,27 @@ function levelNodes(
       splitAt.set(k, [...(splitAt.get(k) ?? []), ...hs]);
     }
   }
+  const notParted = (o: Level["openings"][number], built: string, why: Unread): void => {
+    const reason = why === "work" ? "past the limit on the work" : "the part they share could not be cut out";
+    ledger.push({
+      kind: o.kind,
+      id: o.id,
+      field: `overlap(L${lv.level})`,
+      value: `${built}: ${reason}`,
+      provenance: "default",
+      rule: "opening-overlap-not-cut",
+    });
+  };
   /** The cuts of the openings that overlap another's, in parts, each filled once (card RM9.968). */
   const laps = sharedCells<Piece>(
     lv.openings.filter((o) => hostOf.get(o.host)?.cuts.includes(o.id)),
     cutOf,
     chimneys.atLaps,
     lv.wallArcPoints,
-    (o, why) =>
-      ledger.push({
-        kind: o.kind,
-        id: o.id,
-        field: `overlap(L${lv.level})`,
-        value: `filled under its sill and over its head as if no other opening overlapped it: ${
-          why === "work" ? "past the limit on the work" : "the part they share could not be cut out"
-        }`,
-        provenance: "default",
-        rule: "opening-overlap-not-cut",
-      }),
+    (o, why) => notParted(o, "filled under its sill and over its head as if no other opening overlapped it", why),
   );
+  /** The openings whose shared part is not divided between two walls, each told once. */
+  const unsplit = new Set<string>();
   /**
    * Which wall builds each part of a cell: of the walls its openings stand in, the one that goes highest there, the
    * first of equals. One that follows a roof is compared place by place with the highest of those that keep a height.
@@ -3016,11 +3019,21 @@ function levelNodes(
     const at = builtTop(level, c);
     const under: Polygon[] = [];
     const to = pieceFollow(c, following.get(sloped.id) as Follow, sloped.thickness);
+    const before = chimneys.atLaps.refused;
     const over = field.solid(c.poly, at, e, { ...to, empty: under });
     const split = over.tooLarge ? null : under.length ? chimneys.atLaps.cut(c.poly, under, "roof") : undefined;
     if (split === undefined) return [[sloped, c]];
-    // Not told place by place: the one that goes highest anywhere.
-    if (!split) return [[highest(hosts) as (typeof hosts)[number], c]];
+    if (!split) {
+      // Not told place by place: the one that goes highest anywhere.
+      const wall = highest(hosts) as (typeof hosts)[number];
+      const why = over.tooLarge || chimneys.atLaps.refused > before ? "work" : "cut";
+      for (const o of c.over)
+        if (!unsplit.has(o.id)) {
+          unsplit.add(o.id);
+          notParted(o, `filled by wall ${wall.id} alone, though another wall is higher over a part of it`, why);
+        }
+      return [[wall, c]];
+    }
     return [
       ...split.clear.map((poly): [typeof sloped, Cell<Piece>] => [sloped, { ...c, poly }]),
       ...split.under.map((poly): [typeof level, Cell<Piece>] => [level, { ...c, poly }]),
@@ -3808,7 +3821,7 @@ function levelNodes(
     const shells = parts ? parts.shells : [prism(box, floorTop + down, floorTop + down + h * MM)];
     // Drawn whole where a pitched roof comes down into it, or where the wall it hangs on ends under its top, and said
     // so (card RM9.982). A wall that follows a roof ends at that roof.
-    const lowRoof = field && (overPieces ? throughRoof(shells, box, e, overPieces) : null);
+    const lowRoof = field && (overPieces ? throughRoof(shells, standsOn(f), e, overPieces) : null);
     // Both rows measure from the floor the piece stands on, and a roof or a wall that ends under it is at 0.
     const overFoot = (z: number): number => Math.max(0, e + z - floorTop - down) / MM;
     if (typeof lowRoof === "number")

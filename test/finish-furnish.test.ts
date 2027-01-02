@@ -29,12 +29,21 @@ import {
  * generated row of rooms.
  */
 
+// Share the first pass on a shipped example only, a copy to each reader. The second run of a law, the
+// digest and the independent corpus count below always call afresh.
+const firstPasses = new Map<string, ReturnType<typeof finish>>();
+function firstPass(name: string) {
+  const held = firstPasses.get(name) ?? finish(srcOf(name), { world, only: "furnish" });
+  firstPasses.set(name, held);
+  return structuredClone(held);
+}
+
 suite("furnish law — placement is relative: `against wall`, `against <room>.<edge>` or `in <room> anchor`, never `at (x,y)`", () => {
   const FORM =
     /^furniture \w+ (against wall \w+( segment \d+)? offset \d+ side (left|right) in \w+|against (\w+)\.(top|bottom|left|right) offset \d+( size 400x600)? in \4|in \w+ anchor [a-z-]+( flush)?( inset \d+)? size \d+x\d+ rotate (0|90|180|270))$/;
   for (const name of NAMES)
     it(`${name}: every statement written is one of the three relative forms`, () => {
-      for (const c of finish(srcOf(name), { world, only: "furnish" }).changes) {
+      for (const c of firstPass(name).changes) {
         expect(c.text).toMatch(FORM);
         expect(c).toMatchObject({ stage: "furnish", kind: "added", statement: "furniture" });
       }
@@ -84,7 +93,7 @@ suite("furnish law — fill only: a room that holds furniture is not touched", (
   for (const name of NAMES)
     it(`${name}: authored furniture survives byte for byte, and a second run adds nothing`, () => {
       const src = srcOf(name);
-      const r = finish(src, { world, only: "furnish" });
+      const r = firstPass(name);
       const kept = furnitureLines(r.source).filter((l) => !r.changes.some((c) => l.trim() === c.text));
       expect(kept).toEqual(furnitureLines(src));
       const again = finish(r.source, { world, only: "furnish" });
@@ -553,7 +562,7 @@ suite("furnish law — fill only: a partly furnished room is reported, never top
   for (const name of NAMES)
     it(`${name}: the partly furnished rooms are named, nothing is written into them, and nothing else moved`, () => {
       const src = srcOf(name);
-      const r = finish(src, { world, only: "furnish" });
+      const r = firstPass(name);
       const named = partly(r);
       expect(named).toEqual(CORPUS_PARTLY[name] ?? []);
       for (const [room] of named) expect(r.changes.some((c) => c.room === room)).toBe(false);

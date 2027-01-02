@@ -29,6 +29,7 @@ docs/plans/product-roadmap/rulings-index.md
 docs/plans/product-roadmap/cards-index.json
 docs/plans/product-roadmap/rulings-index.json
 docs/showcase.md
+docs/passed-check.md
 docs/showcase.json
 src/error-catalog-fixes.ts
 src/error-catalog-fixes-intent.ts

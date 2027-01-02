@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 832 exports (273 values, 559 types), 493 flagged (64 values).
+Totals: 832 exports (273 values, 559 types), 491 flagged (64 values).
 
 ## `src/algebra/d4.ts`
 
@@ -200,7 +200,7 @@ Totals: 832 exports (273 values, 559 types), 493 flagged (64 values).
 | `AXIS_ALIGNS` | value | `playground` |
 | `ArcDirWord` | type | none |
 | `AssignNode` | type | none |
-| `AstElement` | type | none |
+| `AstElement` | type | `test` |
 | `AttachFrom` | type | none |
 | `AttachPos` | type | none |
 | `AutoDimsMode` | type | none |
@@ -374,8 +374,8 @@ Totals: 832 exports (273 values, 559 types), 493 flagged (64 values).
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
 | `PngOptions` | type | none |
-| `isOptionalDepError` | value | `packages/mcp`, `src/cli` |
-| `renderPng` | value | `packages/archlang-3d`, `packages/mcp`, `src/cli`, `test` |
+| `isOptionalDepError` | value | `packages/mcp`, `src/cli`, `tools` |
+| `renderPng` | value | `packages/archlang-3d`, `packages/mcp`, `src/cli`, `test`, `tools` |
 | `renderPngFromSvg` | value | `scripts`, `src/cli`, `test` |
 
 ## `src/catalog-fix.ts`
@@ -468,7 +468,7 @@ Totals: 832 exports (273 values, 559 types), 493 flagged (64 values).
 | `FloorArcSummary` | type | none |
 | `FreedomElement` | type | none |
 | `FreedomReport` | type | `test` |
-| `FurnitureSummary` | type | none |
+| `FurnitureSummary` | type | `test` |
 | `HeightFacts` | type | none |
 | `InstanceSummary` | type | none |
 | `LevelSummary` | type | none |
@@ -624,7 +624,7 @@ Totals: 832 exports (273 values, 559 types), 493 flagged (64 values).
 | --- | --- | --- |
 | `PdfHost` | type | none |
 | `PdfOptions` | type | none |
-| `toPdf` | value | `src/cli`, `test` |
+| `toPdf` | value | `src/cli`, `test`, `tools` |
 
 ## `src/expr.ts`
 
@@ -1024,7 +1024,7 @@ Totals: 832 exports (273 values, 559 types), 493 flagged (64 values).
 | `DEFAULT_RULESET` | value | `packages/archlang-3d`, `test` |
 | `LINT_PROFILES` | value | `test` |
 | `LINT_PROFILE_NAMES` | value | `packages/mcp`, `packages/mcp-worker`, `playground`, `src/cli`, `test` |
-| `LintOptions` | type | `playground` |
+| `LintOptions` | type | `playground`, `test` |
 | `LintRuleset` | type | `test` |
 
 ## `src/lint/shaft-climbs.ts`
@@ -1138,7 +1138,7 @@ Totals: 832 exports (273 values, 559 types), 493 flagged (64 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `planFromJson` | value | `packages/mcp`, `src/cli`, `test` |
+| `planFromJson` | value | `packages/mcp`, `src/cli`, `test`, `tools` |
 | `planJsonToArch` | value | `test`, `tools` |
 
 ## `src/plan-json/input-graph.ts`
