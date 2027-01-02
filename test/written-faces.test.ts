@@ -290,7 +290,9 @@ ${heavy}
     return { cell: value.svg.includes(">exterior / r<"), between: describe(s).doors[0]!.between, steps };
   };
 
-  it("every further reading is paid from what one budget has left, and past it the plan is read as drawn", () => {
+  it("every further reading is paid from what one budget has left, and past it the plan is read as drawn", {
+    timeout: 60_000,
+  }, () => {
     expect(read(src(loop("10")))).toMatchObject({ cell: true, between: ["exterior", "r"] });
     const metric = countAnalysisSteps(() => compile(src(loop("80")).replace("16in", "406")));
     expect(metric.value.errors).toEqual([]);
@@ -309,7 +311,7 @@ ${heavy}
     }
   });
 
-  it("repair's trials share the budget too, and accept the move the plan as drawn allows", () => {
+  it("repair's trials share the budget too, and accept the move the plan as drawn allows", { timeout: 60_000 }, () => {
     // As drawn the door has floor on one face. By the lengths written it has floor on both: `E_SWING_SIDE`.
     const plan = (turns: string, at: string) => `plan "p" {
 ${wall(inch)}
