@@ -57,6 +57,9 @@
  *      named test and up to 15 seconds of those its name starts). The ones that do not fit are named at the end.
  *      Last come the tests named after the folder of a changed module (`folderTests`; 80 recorded seconds a folder) and
  *      those named after what the changed lines speak of (`lineTests`; 50 recorded seconds; card TR62).
+ *      A change to code under `src/` also runs every test of how `src/` is put together that costs up to 8 recorded seconds
+ *      and that no rule above took: it scans the sources, walks their imports or asks the TypeScript checker
+ *      (`structureTests`; no slot, no shared budget; card TR59).
  *      `release-compat` runs beyond the cap for changes to .ts files reached from the public core entry or the test itself, including MCP tools.
  *      `public-surface` runs for the core entry graph and its surface map. Tests that check published samples
  *      for warnings run for lint, finish and repair inputs and the sample sources they read. Neither costs a slot.
@@ -125,6 +128,7 @@ import {
   missingBuild,
   PIN_SECS as DEFAULT_PIN_SECS,
   SAMPLE_SECS,
+  STRUCTURE_SECS,
   planTests,
   playgroundNodeMissing,
   unseenFiles,
@@ -552,6 +556,7 @@ const guardNotes = [];
 const EXTRA_LABELS = {
   alwaysGuards: "cheap whole-tree guards, run for every change",
   treeGuards: "source-tree scanners",
+  structureTests: `tests of how src/ is put together (all that cost up to ${STRUCTURE_SECS}s each)`,
   namedTests: "tests named after a changed module",
   textGuards:
     "text guards woken by their own inputs (catalogue, fix-text modules, .gitleaksignore paths, docs-flags pages)",
