@@ -1475,6 +1475,10 @@ keep `hostWallId` only when it fits. The storey's `depends.omitted` is `"budget"
 rows says so. No list is ever cut short.
 `impact` lists these rows under `unknown` with the reason `budget`.
 
+**An old roof on an old wall.** A `roof overhang … status demolish` can name a wall that is marked `demolish` too. That wall is in the roof's
+`on` and in its `hostWallId` or `hostWallIds`, but has no row in `elements[]`, which lists the plan after the
+demolition. Look its `id` up in `wall_status.walls[]` instead.
+
 What it does not record, so you can tell an empty list from a missing one:
 
 - **Direct reads only.** `let w = base * 2` read by a room puts `w` in its `params`, not
@@ -2027,7 +2031,8 @@ high the roof stands above the room.
   storey's flat ceiling with `clear <mm>` on its `level` instead of the roof's `flat <mm>`.
 - **Which rooms.** The search is per room: its own storey first, then each storey below, and the first
   with a roof over the room settles it. A roof marked `status demolish` does not count;
-  where it is the only one of the room's storey over the room, and none is carried up, the room reads `roof-demolished`. An `overhang` counts by its wall ring, not by its eaves, and a
+  where it is the only one of the room's storey over the room, and none is carried up, the room reads `roof-demolished`.
+  A roof that stays over part of the room, or an old roof that is a storey lower, leaves `no-lining`. An `overhang` counts by its wall ring, not by its eaves, and a
   `polygon` only when it covers the whole room, by itself or together with others of its storey.
   A roof on the room's own storey with planes and no lining ordinarily gives `no-lining`.
   If an eaves outline hides a roof that would otherwise be carried up, `roof-outline` takes the place

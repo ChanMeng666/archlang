@@ -4073,7 +4073,7 @@ the resolved plan. It supplies no ceiling on its own storey or above. Headroom, 
 lines and the WoFlV table use the roofs that remain. The checks for rooms, stairs, wall
 openings and the exterior wall ring use those same roofs. A roof marked `existing` or `new`
 counts just like one with no status. Where an existing and a new roof both have a lining over
-the same floor, the room still reads `overlapping-ceilings`. A room whose only roof comes out has no
+the same floor, the room still reads `overlapping-ceilings`. A room whose only roof on its own storey comes out has no
 headroom figures: it reads `omitted: "roof-demolished"`, and the overlay draws no line from the old roof.
 
 A roof marked `demolish` may name walls that are marked `demolish` too, as `wall <id>` or in a list, so

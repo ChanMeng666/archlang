@@ -1136,12 +1136,12 @@ export function carrier(
 function overOf(
   ring: readonly Point[],
   wholeOnly = false,
-): <R extends Pick<Standing, "wall" | "ring" | "box">>(layer: readonly R[]) => R[] {
+): <R extends Pick<Standing, "ring" | "box"> & { wall?: unknown }>(layer: readonly R[]) => R[] {
   charge(3 * ring.length);
   const b = boxOf(ring);
   const whole = Math.abs(ringArea2(ring)) / 2;
   const noise = 1e-6 * whole;
-  return <R extends Pick<Standing, "wall" | "ring" | "box">>(layer: readonly R[]) => {
+  return <R extends Pick<Standing, "ring" | "box"> & { wall?: unknown }>(layer: readonly R[]) => {
     charge(layer.length);
     const parts: R[] = [];
     const over = layer.filter((r) => {
@@ -1168,7 +1168,8 @@ function overOf(
 
 /**
  * Of storey `ir`: whether the only roofs over a room's floor `ring` are its own marked `status demolish`, each read as
- * {@link settledOver} reads one that stays (RM9.333). An old roof may stand on old walls, which only the drawing keeps.
+ * {@link settledOver} reads one that stays (RM9.333). One that stays over any part of the floor is enough to say no.
+ * An old roof may stand on old walls, which only the drawing keeps.
  * Charged as {@link carriedOver} is, and nothing on a storey with no such roof.
  */
 export function onlyRemovedOver(ir: ResolvedPlan): (ring: readonly Point[]) => boolean {
@@ -1185,7 +1186,8 @@ export function onlyRemovedOver(ir: ResolvedPlan): (ring: readonly Point[]) => b
     charge(2 * ring.length);
     return { ...(wall ? { wall } : {}), ring, box: boxOf(ring) };
   });
-  const standing = roofsOn(ir, new Map());
+  // `wall` makes any part of the floor count, for a roof drawn by its outline too.
+  const standing = roofsOn(ir, new Map()).map(({ ring, box }) => ({ wall: true, ring, box }));
   return (ring) => overOf(ring)(standing).length === 0 && overOf(ring)(gone).length > 0;
 }
 

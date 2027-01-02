@@ -111,8 +111,7 @@ export const headroomLineType = (t: number): LineType => (t === 0 ? "continuous"
 const WHY: Record<Exclude<HeadroomOmitted, "roof-outline">, string> = {
   "slab-above-too-thick": "the slab above leaves no clear height",
   "no-lining": "no finished roof lining covers it, so its headroom is unmeasured",
-  "roof-demolished":
-    "the roof over it is marked `status demolish` and no other covers it, so its headroom is unmeasured",
+  "roof-demolished": "the only roof of its storey over it is marked `status demolish`, so its headroom is unmeasured",
   "roof-not-carried": "a lower storey's roof reaches this floor, but only rectangular patches can be carried up",
   "curved-room": "it is round or has an arc edge, which the headroom is not measured over",
   "curved-wall": "a curved wall runs over it, which the headroom is not measured past",

@@ -1,4 +1,5 @@
-/** A demolished roof stays drawn but supplies no ceiling for headroom, WoFlV, openings or stairs on either storey. */
+/** A demolished roof stays drawn but supplies no ceiling for headroom, WoFlV, openings or stairs on either storey.
+ *  A room with no other roof on its storey says that is why it has no figures. */
 import { expect, it } from "vitest";
 import { carriedRoofs, compile, describe, lintWithCoverage, makeVirtualWorld, resolvePlan } from "../src/index.js";
 import { placed } from "./tables/ring-by-roof-plans.js";

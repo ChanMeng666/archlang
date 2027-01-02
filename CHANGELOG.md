@@ -75,7 +75,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   passed its work limit there. It leaves each room it would have filled empty, with the reason in `unresolved`.
 - A roof marked `status demolish` can name walls that are marked `status demolish` too, as `wall <id>` or
   in a list. It was refused with `E_ROOF_WALL`. A roof that stays still needs walls that stay.
-- A room whose only roof is marked `status demolish` now says so: `describe --facts headroom` gives
+- **Behaviour change.** A room whose only roof on its own storey is marked `status demolish` now says so: `describe --facts headroom` gives
   `omitted: "roof-demolished"` where it gave `no-lining`, and the `woflv` facts carry the same reason in
   `withheld_by`. It still has no figures and no headroom lines.
 

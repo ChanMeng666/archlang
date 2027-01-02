@@ -74,6 +74,30 @@ suite("the walls an old roof is written on", () => {
     expect(lint(src).map((d) => d.code)).toContain("W_ROOF_CONFLICT");
   });
 
+  it("a mistyped old wall is answered with the nearest id, for an old roof alone", () => {
+    const hints = (src: string) =>
+      compile(src, { noCache: true })
+        .diagnostics.filter((d) => d.code === "E_ROOF_WALL")
+        .map((d) => `${d.message} ${d.hints?.join() ?? ""}`)
+        .join();
+    const closed = OLD.replace("id=old", "id=oldshell");
+    const one = (status: string) => hints(attic(closed, `roof overhang 500 wall oldshel ${PITCH}${status}`));
+    expect(one(" status demolish")).toContain("oldshell");
+    expect(one("")).not.toContain("oldshell");
+    const open = sides([0, 1, 2, 3]).replace("id=w3", "id=westwall");
+    const list = (status: string) => hints(attic(open, `roof overhang 500 wall (w0,w1,w2,westwal) ${PITCH}${status}`));
+    expect(list(" status demolish")).toContain("westwall");
+    expect(list("")).not.toContain("westwall");
+  });
+
+  it("the old wall an old roof depends on is found under `wall_status`", () => {
+    const d = describe(attic(OLD, ROOM, `roof overhang 500 wall old ${PITCH} status demolish`), { facts: ["depends"] });
+    const row = d.depends!.elements.find((e) => e.kind === "roof")!;
+    expect(row).toMatchObject({ on: ["old"], hostWallId: "old" });
+    expect(d.depends!.elements.map((e) => e.id)).not.toContain("old");
+    expect(d.wall_status!.walls.map((w) => w.id)).toEqual(["old"]);
+  });
+
   it("an old roof still needs a ring", () => {
     const open = OLD.replace(" close", "");
     expect(errors(attic(open, `roof overhang 500 wall old ${PITCH} status demolish`))).toEqual(["E_ROOF_WALL"]);
@@ -107,6 +131,13 @@ suite("a room whose only roof comes out", () => {
     // Drawn by its outline, a roof counts only over the whole room, as one that stays does.
     const half = "roof polygon (0,0) (4000,0) (4000,5000) (0,5000) status demolish";
     expect(reason(ring, ROOM, half)).toEqual(["no-lining"]);
+    // One that stays over half of it is another roof, and so is an old one a storey lower.
+    expect(reason(ring, ROOM, gone, half.replace(" status demolish", " eaves 2600"))).toEqual(["no-lining"]);
+    const storeys = `plan "P" {\n  units mm\n  level 0 height 2600 {\n    ${ring}\n    ${ROOM}\n    ${gone}\n  }\n  level 1 height 2600 {\n    ${ROOM}\n  }\n}`;
+    expect(describe(storeys, { facts: ["headroom"] }).levels!.map((l) => l.headroom!.rooms[0]!.omitted)).toEqual([
+      "roof-demolished",
+      "no-lining",
+    ]);
     expect(reason(ring, ROOM, half.replaceAll("4000", "8000"))).toEqual(["roof-demolished"]);
   });
 

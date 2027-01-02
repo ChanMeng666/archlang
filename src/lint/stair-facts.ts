@@ -13,6 +13,7 @@
 
 import type { Point } from "../ast.js";
 import { outdoorsOf } from "../analyze/access-graph.js";
+import { pointInRoomBox, roomBox } from "../analyze/rooms.js";
 import { oppositeSide, type Side } from "../algebra/d4.js";
 import { groundWalkable, outdoorRing } from "../elements/outdoor.js";
 import { normal, rectCorners, sub, unit, type WallSegment } from "../geometry.js";
@@ -577,7 +578,7 @@ function landingBlock(
       const inside = groundDepth(l, clear, indoors, meter, () => false);
       if (inside === null || inside + VERTEX_EPS >= clear) return blocked;
     }
-    const { soft, drop } = softGround(near, outFrom(r, l.edge, clear / 2), ctx.building, meter);
+    const { soft, drop } = softGround(near, indoors, outFrom(r, l.edge, clear / 2), ctx.building, meter);
     // Rooms and thresholds supply floor even over a soft outdoor surface. Paint them last.
     const g = groundDepth(l, clear, [...near, ...indoors], meter, soft);
     if (g !== null && g + VERTEX_EPS < clear)
@@ -625,6 +626,7 @@ function nearBand({ at, size }: RRoom | ROutdoor, b: BBox): boolean {
  */
 function softGround(
   near: readonly ROutdoor[],
+  indoors: readonly IndoorFloor[],
   p: Point,
   building: BuildingContext,
   meter: GroundMeter,
@@ -632,30 +634,34 @@ function softGround(
   let drop: LawnDrop | undefined;
   const inAir =
     near.some((o) => o.surface === "lawn") &&
-    (building.lawnInAir?.(
-      p,
-      (n) => spend(meter, n),
-      (d) => {
+    (building.lawnInAir?.(p, (n) => spend(meter, n), {
+      here: () => lawnAt(near, indoors, p, meter),
+      drop: (d) => {
         drop = d;
       },
-    ) ??
+    }) ??
       false);
   return {
     soft: (o) => !groundWalkable(o.surface) || o.surface === "planting" || (o.surface === "lawn" && inAir),
-    ...(drop && lawnAt(near, p, meter) ? { drop } : {}),
+    ...(drop ? { drop } : {}),
   };
 }
 
-/** Is the ground drawn last at `p` a lawn? Only then is its height what a landing there lacks. */
-function lawnAt(near: readonly ROutdoor[], p: Point, meter: GroundMeter): boolean {
+/** Is a lawn what is on top at `p`: the ground drawn last there, with no indoor floor over it? */
+function lawnAt(near: readonly ROutdoor[], indoors: readonly IndoorFloor[], p: Point, meter: GroundMeter): boolean {
   let lawn = false;
   for (const o of near) {
     if (!spend(meter, ringEdges(o))) return false;
-    const { at, size } = o;
-    if (pointInPolygon(p.x, p.y, o.poly ?? rectRing({ x: at.x, y: at.y, w: size.w, h: size.h })))
-      lawn = o.surface === "lawn";
+    if (pointInPolygon(p.x, p.y, outdoorRing(o))) lawn = o.surface === "lawn";
   }
-  return lawn;
+  return (
+    lawn &&
+    indoors.every(
+      (f) =>
+        spend(meter, ringEdges(f)) &&
+        !(f.kind === "room" ? pointInRoomBox(p, roomBox(f)) : pointInPolygon(p.x, p.y, f.poly)),
+    )
+  );
 }
 
 /** Charge for the actual boundary read, including a circle's single arc. */

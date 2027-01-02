@@ -169,3 +169,102 @@ suite("the hints", () => {
     expect(found.hints!.join()).not.toContain("eaves");
   });
 });
+
+suite("a lawn beside what the landing's middle stands on", () => {
+  const PAVING = "outdoor paving at (0,400) size 1000x600\n    outdoor lawn at (0,0) size 1000x400";
+  const LOW = roof("eaves 2000", [-3000, 400, 4500, 600]);
+  const LEVEL = roof("eaves 2400", [-3000, 0, 4500, 400]);
+
+  it.each([
+    ["with the roof under the lawn level with it", LOW + LEVEL],
+    ["with no roof under the lawn", LOW],
+  ])("the roof under paving says nothing of the lawn beyond it, %s", (_, roofs) => {
+    expect(landings(house({ mid: room() + roofs, lawn: PAVING }))).toEqual([]);
+  });
+
+  it("nor does one level with the floor hold up a lawn over nothing", () => {
+    const found = landings(house({ mid: roof("eaves 2400"), lawn: PAVING }));
+    expect(found).toHaveLength(1);
+    expect(found[0]!.message).toContain("the floor ends 600 mm past the top step, where");
+  });
+
+  it("nor a room drawn over the lawn", () => {
+    const plan = (indoors: string) =>
+      house({
+        mid: room() + roof("eaves 2000"),
+        top: `room id=bay at (0,400) size 1000x${indoors} label "Hall" uses hall`,
+      });
+    expect(landings(plan("600"))).toEqual([]);
+  });
+
+  it("the lawn drawn last over the paving is what lies there", () => {
+    const over = "outdoor paving at (0,0) size 1000x1000\n    outdoor lawn at (0,0) size 1000x1000";
+    expect(landings(house({ mid: room() + roof("eaves 2000"), lawn: over }))[0]!.message).toContain(
+      heights(1, 2400, 2000),
+    );
+  });
+});
+
+suite("heights that are not whole millimetres", () => {
+  const at = (eaves: string): Parts => ({
+    mid: room() + roof(`eaves ${eaves}`),
+    heights: ["3000", "2438.4", "3000"],
+  });
+  it("the difference is that of the two figures printed, and the hint keeps the decimals", () => {
+    const [found] = landings(house(at("2133.6")));
+    expect(found!.message).toContain("the lawn is at 2438 mm and the flat roof under it at 2134 mm, 304 mm lower)");
+    expect(found!.hints![1]).toContain("`eaves 2438.4`");
+    expect(landings(house(at("2438.4")))).toEqual([]);
+  });
+});
+
+suite("turned and mirrored", () => {
+  /** Where `place … at (0,0)` with each turn puts a point; a roof, which no component may hold, is written there. */
+  const TURNS: readonly [turn: string, to: (x: number, y: number) => readonly [number, number]][] = [
+    ["", (x, y) => [x, y]],
+    [" rotate 90", (x, y) => [-y, x]],
+    [" rotate 180", (x, y) => [-x, -y]],
+    [" rotate 270", (x, y) => [y, -x]],
+    [" mirror x", (x, y) => [-x, y]],
+    [" mirror y", (x, y) => [x, -y]],
+    [" rotate 90 mirror x", (x, y) => [-y, -x]],
+    [" rotate 90 mirror y", (x, y) => [y, x]],
+  ];
+
+  it.each(TURNS)("place%s", (turn, to) => {
+    const plan = (hall: boolean, eaves: number, ground = "outdoor lawn at (0,0) size 1000x1000", y = 0) => {
+      const corners = [
+        [-3000, y],
+        [1500, y],
+        [1500, 1000],
+        [-3000, 1000],
+      ].map(([px, py]) => `(${to(px!, py!).join(",")})`);
+      return `plan "P" {
+  units mm
+  component mid() {
+    room id=r at (3000,0) size 3000x4000 label "Hall" uses hall
+    outdoor paving at (0,3800) size 1000x1500
+    stair id=s at (0,1000) size 1000x2800 dir up
+    ${hall ? room() : ""}
+  }
+  component top() {
+    room id=r at (3000,0) size 3000x4000 label "Hall" uses hall
+    ${ground}
+    stair id=s at (0,1000) size 1000x2800 dir down
+  }
+  level 1 height 2400 {
+    place mid() as g at (0,0)${turn}
+    roof polygon ${corners.join(" ")} eaves ${eaves}
+  }
+  level 2 height 3000 { place top() as g at (0,0)${turn} }
+}
+`;
+    };
+    expect(landings(plan(true, 2400))).toEqual([]);
+    expect(landings(plan(true, 2000))[0]!.message).toContain(heights(1, 2400, 2000));
+    expect(landings(plan(false, 2400))).toEqual([]);
+    expect(landings(plan(false, 2000))[0]!.message).toContain("there is no floor, where");
+    const beside = "outdoor paving at (0,400) size 1000x600\n    outdoor lawn at (0,0) size 1000x400";
+    expect(landings(plan(true, 2000, beside, 400))).toEqual([]);
+  });
+});

@@ -9,6 +9,8 @@
  *  - over one, a lawn whose roofs all stand lower hangs in the air. Those read are the roofs of the highest storey with a
  *    footprint there and of each storey between it and the lawn. A pitched roof among them, an outline with no height
  *    or a storey with none leaves the lawn held up, as no one height is known.
+ * Both need the lawn itself to be what is drawn on top at that point. Where paving, water or a room is, the heights
+ * say nothing of a lawn beside it, and the footprint alone decides, as it does with no height written.
  * A roof's `eaves` is its top: soil and paving on it have no place in the language, and are not guessed.
  *
  * On the compile path (`./storeys.ts` takes it), so nothing here reads roof planes. A count, never a time: a storey's
@@ -33,6 +35,13 @@ export interface LawnDrop {
   lawn: number;
 }
 
+/** What a landing's measure tells and asks of the heights. */
+export interface LawnAsker {
+  /** Is the lawn what is drawn on top at the point? Asked only where a height would change the answer. */
+  here: () => boolean;
+  drop: (d: LawnDrop) => void;
+}
+
 /** {@link BuildingContext.lawnInAir} of storey `i` of `levels`, whose footprints cost `costs` to read. */
 export function lawnReader(levels: readonly ResolvedLevel[], costs: readonly number[]) {
   const roofs = levels.map(({ ir }) =>
@@ -40,7 +49,7 @@ export function lawnReader(levels: readonly ResolvedLevel[], costs: readonly num
   );
   const firstFlat = roofs.findIndex((on) => on.some((r) => r.eaves !== undefined));
   return (i: number) =>
-    (p: Point, spend: (n: number) => boolean, drop?: (d: LawnDrop) => void): boolean => {
+    (p: Point, spend: (n: number) => boolean, lawn?: LawnAsker): boolean => {
       // With no height written on a lower roof, the footprints alone decide, and the first one found does.
       const heights = firstFlat >= 0 && firstFlat < i;
       let covered = false;
@@ -63,6 +72,7 @@ export function lawnReader(levels: readonly ResolvedLevel[], costs: readonly num
           if (pointInPolygon(p.x, p.y, ring)) over.push({ j, eaves });
         }
       }
+      const here = () => !lawn || lawn.here();
       let top: LawnDrop | undefined;
       for (const { j, eaves } of over) {
         const { level, ir } = levels[j]!;
@@ -70,13 +80,13 @@ export function lawnReader(levels: readonly ResolvedLevel[], costs: readonly num
           if (covered) return false;
           continue;
         }
-        const lawn = levels[i]!.ir.elevation - ir.elevation;
-        if (!covered && Math.abs(lawn - eaves) <= LEVEL_MM) return false;
-        if (!top || lawn - eaves < top.lawn - top.roof) top = { level, roof: eaves, lawn };
+        const rise = levels[i]!.ir.elevation - ir.elevation;
+        if (!covered && Math.abs(rise - eaves) <= LEVEL_MM) return !here();
+        if (!top || rise - eaves < top.lawn - top.roof) top = { level, roof: eaves, lawn: rise };
       }
       if (!covered) return true;
-      if (!top || top.lawn - top.roof <= LEVEL_MM) return false;
-      drop?.(top);
+      if (!top || top.lawn - top.roof <= LEVEL_MM || !here()) return false;
+      lawn?.drop(top);
       return true;
     };
 }
