@@ -151,6 +151,17 @@ it("tells the next use of a wrong name from another finding, and the renamed id 
   ]);
   const twin = names("keep equal depth r_bed1 r_bed2");
   expect(twin.rows).toMatchObject([
+    { text: "z_bed2", outcome: "cleared", nextUse: false, offer: { id: "z_bed2", renamed: true } },
+  ]);
+  // A hint that offers the name the statement holds already: another finding, and not the next use of a wrong name.
+  const same = source("keep equal depth r_bed1 r_bed2");
+  const wrong = JSON.parse(JSON.stringify(compile(same).diagnostics).replaceAll("z_bed2", "r_bed1"));
+  const other = inventory(
+    { file: "n.arch", slip: "id-letter [0,1) z", source: same, renamed: "z_bed2" },
+    NULL_WORLD,
+    wrong,
+  );
+  expect(other.rows).toMatchObject([
     { text: "r_bed1", gained: ["E_KEEP_SELF"], nextUse: false, offer: { id: "r_bed1", renamed: false } },
   ]);
   const right = names("furniture table at (z_bde2.cx, 1000) size 800x800");
