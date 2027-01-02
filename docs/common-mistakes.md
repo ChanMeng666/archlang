@@ -25,7 +25,7 @@ you missed, by how much, and the closest fix that respects the brief.
 | Furniture `against wall … offset N` past the end of the wall | `E_FURN_AGAINST`: offset is outside the segment run | Keep the offset inside the run the message quotes, or place by room: `in <room> anchor … flush`. |
 | Forgetting the bathroom's contents | `W_ROOM_NO_FIXTURE` | Place a `shower`, `bathtub`, `wc` or `basin`; the hint quotes a line to start from. |
 | A bathroom reached only through a bedroom | `W_BATH_VIA_BEDROOM` | Join it to a hall or living space. |
-| A door that swings into furniture | `W_SWING_OBSTRUCTED`, `W_DOORWAY_BLOCKED` | Move the piece clear of both the swing and the approach. If `W_SWING_OBSTRUCTED` is the only warning, you can instead make the `hinge` or `swing` change its hint offers, or use a sliding or pocket door. A sliding or pocket door still needs a clear approach. After `archlang repair`, check the swing again. |
+| A door that swings into furniture | `W_SWING_OBSTRUCTED`, `W_DOORWAY_BLOCKED` | Move the piece clear of both the swing and the approach. If `W_SWING_OBSTRUCTED` is the only warning, you can instead make the `hinge` or `swing` change its hint offers, or use a sliding or pocket door (a sliding door opens only half its `width`). A sliding or pocket door still needs a clear approach. After `archlang repair`, check the swing again. |
 
 ### My room is smaller than I measured
 

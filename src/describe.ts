@@ -497,7 +497,7 @@ function lotFacts(ring: readonly Point[] | undefined): Pick<SiteFacts, "lot_area
   const b = polygonBounds(ring);
   return {
     lot_area_m2: roundArea(measuredRingAreaMm2(ring)),
-    lot_bbox: { x: b.x, y: b.y, w: b.w, h: b.h },
+    lot_bbox: { x: b.x, y: b.y, ...extent(b.w, b.h) },
   };
 }
 
@@ -593,6 +593,9 @@ function buildFreedom(
 function inst(instance: string | undefined): { instance?: string } {
   return instance === undefined ? {} : { instance };
 }
+
+/** Width and height are readings. Keep the coordinates that produced them at model precision. */
+const extent = (w: number, h: number) => ({ w: roundHundredths(w), h: roundHundredths(h) });
 
 /** Build the summary from a fully resolved plan. */
 /**
@@ -1004,11 +1007,11 @@ function summarizeStorey(
     ext(rect.x, rect.y);
     ext(rect.x + rect.w, rect.y + rect.h);
   }
-  const bbox = minX === Infinity ? { w: 0, h: 0 } : { w: maxX - minX, h: maxY - minY };
+  const bbox = minX === Infinity ? { w: 0, h: 0 } : extent(maxX - minX, maxY - minY);
   // The drawing already knows where each pair of straight wall ends meets.
   // Read those faces without changing the sheet's square-cap fit calculation.
   const ob = outerFaceBounds(ir.walls, [...drawnRects.values()], "drawn");
-  const bbox_outer = Number.isFinite(ob.minX) ? { w: ob.maxX - ob.minX, h: ob.maxY - ob.minY } : { w: 0, h: 0 };
+  const bbox_outer = Number.isFinite(ob.minX) ? extent(ob.maxX - ob.minX, ob.maxY - ob.minY) : { w: 0, h: 0 };
 
   const union = ir._roomUnions;
   const netFloor = netRoomTotal(rooms, (r) => r.net_area_m2, union?.all);

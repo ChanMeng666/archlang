@@ -111,15 +111,16 @@ plan "Clinic Wing" {
   # ---- the route through the building ------------------------------------------
   # An automatic slider at the front door, then a cased opening into the waiting hall and
   # a full-width opening into the corridor — no leaf anywhere on the patient's route.
-  door    id=d_main   sliding at (6750,11400) width 1800 wall shell slide right
+  door    id=d_main   sliding at (6750,11400) width 2000 wall shell slide right
   opening id=o_entry  on w_wb at 6750 width 2400
   opening id=o_recept on w_wb at 900  width 1200
   door    id=d_recept on w_wb_d  at 2250 width 900
   opening id=o_corr   on w_corr_w at 50% width 1800
 
-  # The treatment room takes a 1200 slider a trolley fits through; the accessible WC's
-  # leaf swings OUT into the corridor, which is why the corridor is dimensioned below.
-  door id=d_treat sliding on w_tr_s at 3000 width 1200 slide left
+  # The treatment room takes a 2000 slider: one panel moves, and a trolley fits through
+  # that half. The accessible WC's leaf swings OUT into the corridor, which is why the
+  # corridor is dimensioned below.
+  door id=d_treat sliding on w_tr_s at 3000 width 2000 slide left
   # `hinge near end`: the leaf swings toward the party wall, not back over the sink.
   door id=d_staff on w_ea_n at 1500 width 1000 hinge near end
   door id=d_wc    on w_ea_n at 4500 width 1000 swing into r_corr

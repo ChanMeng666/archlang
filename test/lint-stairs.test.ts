@@ -89,6 +89,18 @@ suite("W_SWING_OVER_STAIR", () => {
     wordsHold(ds, ["d_bed", "st"]);
   });
 
+  it("names `sliding` only where one of its two panels still passes a person (RM9.949)", () => {
+    const hint = (width: number, centre: number) =>
+      of(
+        house(
+          `  door id=d_bed at (${centre},3000) width ${width} wall w_p swing into r_hall\n  stair id=st at (900,300) size 1000x2500 dir up`,
+        ),
+        "W_SWING_OVER_STAIR",
+      )[0]!.hints!.at(-1);
+    expect(hint(900, 1300)).toMatch(/; a `pocket` door sweeps nothing\.$/);
+    expect(hint(1600, 1700)).toMatch(/; a `sliding` or `pocket` door sweeps nothing\.$/);
+  });
+
   it("not a leaf under the high end of a rising flight (the treads stand above the door's head)", () => {
     // The front door's leaf sweeps y 0-900 beside x 4050-4950; the flight rises northward from
     // y 3000 to y 400, so at y 900 its treads stand about 2.4 m up, above the 2100 mm head.

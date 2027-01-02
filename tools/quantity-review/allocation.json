@@ -1,0 +1,54 @@
+{
+  "project": "Yard house",
+  "lines": [
+    {
+      "line": "1",
+      "description": "North wall, room side",
+      "method": "net of openings",
+      "unit": "m2",
+      "value": "14.40"
+    },
+    { "line": "2", "description": "Windows", "method": "count", "unit": "piece", "value": "3" }
+  ],
+  "views": [
+    {
+      "name": "phases",
+      "groups": [{ "id": "Phase 1" }, { "id": "Phase 2" }],
+      "revisions": [
+        {
+          "id": "P1",
+          "shares": [
+            { "line": "1", "group": "Phase 1", "value": "9.60", "unit": "m2" },
+            { "line": "1", "group": "Phase 2", "value": "4.80", "unit": "m2" },
+            { "line": "2", "group": "Phase 1", "value": "2", "unit": "piece" },
+            { "line": "2", "group": "Phase 2", "value": "1", "unit": "piece" }
+          ]
+        },
+        {
+          "id": "P2",
+          "replaces": "P1",
+          "withdraw": [{ "group": "Phase 2", "by": "Client, letter 9" }],
+          "shares": [
+            { "line": "1", "group": "Phase 1", "value": "9.60", "unit": "m2" },
+            { "line": "1", "group": "Phase 2", "value": "4.80", "unit": "m2" },
+            { "line": "2", "group": "Phase 1", "value": "2", "unit": "piece" },
+            { "line": "2", "group": "Phase 2", "value": "1", "unit": "piece" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "trades",
+      "groups": [{ "id": "Boarding" }, { "id": "Glazing" }],
+      "revisions": [
+        {
+          "id": "T1",
+          "shares": [
+            { "line": "1", "group": "Boarding", "value": "14.40", "unit": "m2" },
+            { "line": "2", "group": "Glazing", "value": "3", "unit": "piece" }
+          ]
+        }
+      ]
+    }
+  ]
+}
