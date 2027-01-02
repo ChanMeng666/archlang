@@ -17,6 +17,9 @@ import {
   planFromJson,
   format,
   resolvePlan,
+  type Scene,
+  toScene,
+  windowFloorSide,
   type World,
 } from "../src/index.js";
 import { countAnalysisSteps } from "../src/analysis-steps.js";
@@ -405,6 +408,23 @@ suite("what does not move", () => {
     const r = describe(src).rooms[0]!;
     const m = describe(metric).rooms[0]!;
     expect([r.bbox, r.area_m2, r.floor_polygon]).toEqual([m.bbox, m.area_m2, m.floor_polygon]);
+  });
+
+  it("a window's inside is read by the lengths drawn, as compile() reads it (RM9.954)", () => {
+    // 20 sixteenths of an inch are drawn 8 mm longer than 1.25in, so the floor is off the face by 8 mm.
+    const src = (depth: number) => plan("16in", "8ft", "8ft+8in+20*0.0625in-1.25in").replace("x3000", `x${depth}`);
+    for (const [depth, side] of [
+      [100, null],
+      [3000, 1],
+    ] as const) {
+      const { ir } = resolvePlan(src(depth));
+      expect(room(src(depth))._contact).toBeDefined();
+      const window = ir!.elements.find((e) => e.kind === "window")!;
+      expect(windowFloorSide(ir!.elements)(window)).toBe(side);
+      // The drawing of the same resolution is compile()'s.
+      const nodes = (s: Scene) => s.nodes.filter((n) => n.layer === "windows");
+      expect(nodes(toScene(ir!))).toEqual(nodes(compile(src(depth)).scene!));
+    }
   });
 
   it("the circulation overlay stays rounded, and the docs list what does", () => {
