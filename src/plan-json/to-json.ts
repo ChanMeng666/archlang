@@ -7,6 +7,7 @@
  * nothing to the step meter itself; the resolve it calls (`resolvePlan`) does.
  */
 
+import { seatingOf } from "../elements/seating.js";
 import { resolvePlan } from "../resolve-full.js";
 import { roundArea } from "../num-format.js";
 import { outlineRoomTotal } from "../analyze/room-union.js";
@@ -19,6 +20,7 @@ import type {
   ROpening,
   OpeningRelation,
   RFurniture,
+  RSeating,
   RDim,
   RColumn,
   RWall,
@@ -64,6 +66,7 @@ import type {
   OpeningJson,
   OpeningRelationJson,
   FurnitureJson,
+  SeatingJson,
   DimJson,
   ColumnJson,
   OutdoorJson,
@@ -119,6 +122,16 @@ function clearJson(c: NonNullable<RFurniture["_clear"]>): Partial<FurnitureJson>
   if (c.cornersAllow) allow.corners = c.cornersAllow.map(({ kind }) => ({ kind }));
   if (Object.keys(allow).length > 0) out.clear_allow = allow;
   return out;
+}
+
+function seatingJson(f: RFurniture, s: RSeating): SeatingJson {
+  const { from, to } = seatingOf(f)!;
+  return {
+    ...(typeof s.edge === "string" ? { side: s.edge } : { from: { ...from }, to: { ...to } }),
+    stools: s.stools,
+    overhang: s.overhang,
+    ...(s.behind !== undefined ? { clear_behind: s.behind } : {}),
+  };
 }
 
 /**
@@ -557,6 +570,7 @@ function frameJson(
         : {}),
       ...(f._facing !== undefined && f._instance === undefined ? { facing: f._facing } : {}),
       ...(f._clear ? clearJson(f._clear) : {}),
+      ...(f._seating ? { seating: [seatingJson(f, f._seating)] } : {}),
       ...(f.label !== undefined ? { label: f.label } : {}),
       ...mark(f),
     };

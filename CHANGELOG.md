@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   own recorded durations. Each shard uploads a timing map for future refreshes.
 - In the repository only: the merge train, gate selection and main sync tests now copy shared Git
   fixtures into private directories to avoid rebuilding the same history for each case.
+- In the repository only: a test reads the lockfile and fails when a package under the core's optional
+  dependencies leaves out the oldest Node the core supports. npm skips such a dependency without an error.
 
 ### Fixed
 
@@ -66,12 +68,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - In the repository only: a push to `main` that changes only records now reads the CI runs behind it back to the
   last full one, when it starts and when it ends. If one of them was run again and is not green, the push runs
   every leg or fails, and it no longer closes the issue that says `main` is red.
+- In the repository only: `check:quick` now selects the argument spread guard for TypeScript changes
+  under `packages/archlang-3d/src/` as it does under `src/`. It also finds source scans that use a
+  directory constant or a filtered file walk.
+- In the repository only: the DXF door-move example leaves ambiguous door parts unassigned,
+  recognises wall faces shared with neighbouring openings and checks curved walls at the opening.
+  A confirmed missing part gives `failed` even when its displacement is unknown, while ambiguous
+  evidence at the required position gives `undetermined` if no error is proven.
+- PDF export now writes each colour, line width and dash before the path it is for. They used to stand between the path
+  and its paint, where the PDF standard allows none. A drawing looks the same, but the file's bytes change.
+- **Behaviour change.** Furniture, fixtures and stairs drawn with a colour that has alpha digits, such as
+  `style furniture { stroke: "#33669980" }`, or beside walls that do, now get their darker outline as opaque ones do,
+  with the furniture colour's own alpha. The outline used to be as light as the detail lines.
+- **Behaviour change.** Two L-shaped islands sharing a worktop can now raise
+  `W_FURNITURE_OVERLAP` even when their returns only touch. `repair` names both fixed outlines.
+  Rooms sharing floor can likewise gain `W_ROOM_OVERLAP`, and an outdoor area sharing
+  room floor can gain `W_OUTDOOR_OVERLAPS_ROOM`. Two pieces meeting at an inside corner
+  lose the overlap warning when each contact is at most 1 mm deep on either axis. A shallow
+  contact can now raise `W_FURN_CLEARANCE` if the piece still blocks the front of a fixture.
+  Column warnings can show different dimensions. They measure the actual contact across
+  the exposed parts of the column. A piece drawn less than 1 mm into it no longer warns.
+  A TV over a `tv_unit` drawn with `polygon` still warns, with a suggestion to move or resize
+  a piece. The outline has no built-in TV.
+
+### Added
+
+- A kitchen island can have stools along one side: `furniture island at (1200,1500) size 2400x1000 seating bottom
+  stools 3 overhang 300 clear behind 900`. An island drawn with `polygon` names the two corners of one edge,
+  `seating edge from (x,y) to (x,y)`. The size or outline you write is the finished worktop: the cabinets under it stop
+  `overhang` short of that side. The plan draws the stools and a dashed line at the cabinets, and `describe()` and
+  Plan JSON carry them. Lint and `repair` read each stool like any other piece, by its own outline.
+  `W_SEAT_SPACING` is new: it warns when each stool has less than 600 mm of the side (`seatPlaceWidthMm` in the
+  ruleset). `clear behind` asks for free floor behind the stools, which `W_FURN_CLEAR_FRONT` judges, and
+  `W_SEAT_DRAWN_TWICE` names a stool written on top of one of these. One island takes one seated side for now; a second
+  is `E_FURN_SEATING`. An island without the clause is unchanged. The outline must have no corner that turns inward.
+- In the repository only: [tools/editor-host/delivery](https://github.com/ChanMeng666/archlang/blob/main/tools/editor-host/delivery/README.md)
+  lists what is known of each door, part by part: opening, frame, leaf, hinge, handle and floor level. Each
+  figure carries its unit, method, revision and the file and line it comes from. What nobody supplied stays unknown.
+  It also lists net floor areas, the floor laid through doorways, doors, windows and panes, with the unrounded
+  change since the parent revision, and checks such a table when one is sent back. Both read your own plan from a
+  file. The tables are for checking, not for ordering.
 - **Behaviour change.** A counter that only touches part of a shared room edge can now
   leave enough of it open for `W_BOUNDARY_NO_WALL`. Only the stretches that cross the edge count.
   Wide openings can lose `W_DOORWAY_BLOCKED` where a return just grazes the approach.
   `W_EXIT_APPROACH_BLOCKED` measures the nearest part of the named piece within the exit strip,
-  so the suggested move can change. For an outlined low unit or hob, only contact within
-  the window span counts. `W_FURNITURE_OVER_WINDOW` and `W_HOB_UNDER_WINDOW` can report
+  so the suggested move can change. At a wide exterior door the warning can disappear
+  when a full doorway's width remains clear. For an outlined low unit or hob, only contact
+  within the window span counts. `W_FURNITURE_OVER_WINDOW` and `W_HOB_UNDER_WINDOW` can report
   a shorter length or disappear.
 
 ## [1.90.0] - 2027-01-01

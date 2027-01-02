@@ -138,6 +138,7 @@ import {
   type VoidMove,
 } from "../stair-redraw.js";
 import { pieceName } from "../../element-name.js";
+import { islandOf } from "../../seating-stools.js";
 
 /** The clear depth a door's swing must leave at the foot of a flight in a dwelling: Approved
  *  Document K (2013) 1.24 and Diagram 1.8, "at least 400mm" across the flight's width [V]. */
@@ -2226,6 +2227,7 @@ export const furnitureOnStair: LintRule = {
         const r = hit.rect;
         const span = `x ${mm(r.x)}–${mm(r.x + r.w)}, y ${mm(r.y)}–${mm(r.y + r.h)}`;
         const stair = stairName(sf.v, ctx);
+        const moved = piece._seat ? `Move ${islandOf(piece)} or seat another side of it,` : "Move or resize it";
         const { ox, oy } = rectOverlapAmounts(footprint, r);
         const covered = `Furniture "${name}" stands on ${stair}: it covers ${mm(ox)} × ${mm(oy)} mm of`;
         out.push({
@@ -2240,10 +2242,10 @@ export const furnitureOnStair: LintRule = {
                 : `Furniture "${name}" stands on the landing at the ${hit.where} of ${stair}: a landing as long as the flight is wide, ${mm(sf.needs[hit.landing!]!)} mm, stays clear of furniture.`,
           hints: [
             hit.where === "flight"
-              ? `Move or resize it so it clears ${sf.well ? `the stairwell of \`${sf.v.id}\`` : `the part of \`${sf.v.id}\` with too little headroom to stand under`} (${span}), or move the stair.`
+              ? `${moved} so it clears ${sf.well ? `the stairwell of \`${sf.v.id}\`` : `the part of \`${sf.v.id}\` with too little headroom to stand under`} (${span}), or move the stair.`
               : hit.where === "mid"
-                ? `Move or resize it so it clears ${sf.well ? "the stairwell" : endsOn(sf.v, hit.piece!) ? "the winders" : "the landing"} of \`${sf.v.id}\` (${span}), or move the stair.`
-                : `Move or resize it so it clears the floor beyond the ${hit.where} of \`${sf.v.id}\` (${span}), or move the stair.`,
+                ? `${moved} so it clears ${sf.well ? "the stairwell" : endsOn(sf.v, hit.piece!) ? "the winders" : "the landing"} of \`${sf.v.id}\` (${span}), or move the stair.`
+                : `${moved} so it clears the floor beyond the ${hit.where} of \`${sf.v.id}\` (${span}), or move the stair.`,
           ],
         });
       }

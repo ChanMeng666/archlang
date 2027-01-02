@@ -51,6 +51,9 @@ const piece = (id: string, kind: string, x: number, y: number, w = 400, h = 400)
 const WARDROBE = "  furniture id=robe wardrobe at (4350,1000) size 600x1200 rotate 90 in r";
 const SIDES = "clear sides 750 allow bedside_table within 600";
 
+/** The words of `seating … clear behind` that are kinds after `allow`. */
+const SEATING_KINDS = ["behind", "bottom", "edge", "from", "overhang", "seating", "stools", "to", "top"];
+
 const errors = (src: string) => compile(src, { noCache: true }).diagnostics.filter((d) => d.severity === "error");
 const clearCodes = (src: string) =>
   lint(src)
@@ -496,8 +499,10 @@ suite("the words", () => {
     const words = new Set(line.replace(/<[^>]*>|"[^"]*"|\([^()]*,[^()]*\)|WxH/g, " ").match(/[a-z_]+/g));
     for (const w of ["furniture", "front", "sides", "corners", "wall", "left", "right", "a", "x", "y", "mm"])
       words.delete(w);
-    expect([...words].filter((w) => !ALLOW_NO_KIND.has(w))).toEqual([]);
-    expect(ALLOW_NO_KIND.size).toBeGreaterThanOrEqual(words.size);
+    // The one exception: plans used `seating` and its clause's words as kinds before the clause existed, so each stays
+    // one, and `seating` is the clause only with a side after it (the next test).
+    expect([...words].filter((w) => !ALLOW_NO_KIND.has(w)).sort()).toEqual(SEATING_KINDS);
+    expect(ALLOW_NO_KIND.size).toBeGreaterThanOrEqual(words.size - SEATING_KINDS.length);
     for (const w of ALLOW_NO_KIND) expect(errors(room(bed(`clear sides 750 allow ${w}`))).length, w).toBeGreaterThan(0);
     for (const kind of [...ALLOW_NO_KIND, ...ALLOW_KEPT]) {
       const { json } = planToJson(room(bed("clear sides 750")));
@@ -507,6 +512,25 @@ suite("the words", () => {
         kind,
       ).toContain("E_JSON_SCHEMA");
     }
+  });
+
+  it.each(SEATING_KINDS)("`allow %s` names a kind, in the source and in Plan JSON", (kind) => {
+    const src = room(`${bed(`clear sides 750 allow ${kind}`)}\n${piece("p", kind, 1700, 1000)}`);
+    expect(errors(src)).toEqual([]);
+    expect(describePlan(src).furniture[0]!.clear!.sides!.allowed).toEqual(["p"]);
+    const { json } = planToJson(src);
+    expect(json!.furniture[0]!.clear_allow).toEqual({ sides: [{ kind }] });
+    expect(compile(planJsonToArch(json).source!).svg).toBe(compile(src).svg);
+  });
+
+  it("`allow seating` with a side after it is the clause, and lacks its kind", () => {
+    for (const side of ["top", "right", "bottom", "left", "edge"])
+      expect(
+        errors(room(bed(`clear sides 750 allow seating ${side} stools 2 overhang 300`))).map((d) => d.message),
+      ).toEqual([expect.stringContaining("Expected a kind of furniture after `allow`")]);
+    // On the next line it is a statement of its own, and a clause may still follow the kind.
+    for (const after of ["within 600", 'label "Bed"', "\n  top = 2"])
+      expect(errors(room(`  let top = 1\n${bed(`clear sides 750 allow seating ${after}`)}`)), after).toEqual([]);
   });
 
   it("the list is charged, a step for each entry, and a plan without one pays nothing", () => {

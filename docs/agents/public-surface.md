@@ -21,7 +21,7 @@ Every module, not only the entry, is in the sibling [`module-map.md`](module-map
 The total counts every name the checker sees as exported, including those pulled in by
 `export type * from "./ast.js"`; a count of the names written in `index.ts`' export statements is lower.
 
-Totals: 828 exports (272 values, 556 types), 489 flagged (63 values).
+Totals: 832 exports (273 values, 559 types), 492 flagged (64 values).
 
 ## `src/algebra/d4.ts`
 
@@ -180,8 +180,8 @@ Totals: 828 exports (272 values, 556 types), 489 flagged (63 values).
 
 | Export | Kind | In-repo consumers |
 | --- | --- | --- |
-| `takeoffCsv` | value | `playground`, `test` |
-| `takeoffSummary` | value | `playground`, `test` |
+| `takeoffCsv` | value | `playground`, `test`, `tools` |
+| `takeoffSummary` | value | `playground`, `test`, `tools` |
 
 ## `src/analyze/woflv.ts`
 
@@ -236,6 +236,7 @@ Totals: 828 exports (272 values, 556 types), 489 flagged (63 values).
 | `FurnitureClear` | type | none |
 | `FurnitureNode` | type | none |
 | `FurniturePlace` | type | none |
+| `FurnitureSeating` | type | none |
 | `HEMISPHERES` | value | none |
 | `Hemisphere` | type | none |
 | `IfNode` | type | none |
@@ -293,9 +294,11 @@ Totals: 828 exports (272 values, 556 types), 489 flagged (63 values).
 | `RouteKind` | type | none |
 | `RouteNode` | type | none |
 | `SCHEDULE_SUBJECTS` | value | none |
+| `SEATING_SIDES` | value | none |
 | `SITE_FIELDS` | value | none |
 | `STRIP_DIRS` | value | none |
 | `ScheduleSubject` | type | none |
+| `SeatingSide` | type | none |
 | `SectionNode` | type | none |
 | `SegmentSelect` | type | none |
 | `SetNode` | type | none |
@@ -465,7 +468,7 @@ Totals: 828 exports (272 values, 556 types), 489 flagged (63 values).
 | `FloorArcSummary` | type | none |
 | `FreedomElement` | type | none |
 | `FreedomReport` | type | `test` |
-| `FurnitureSummary` | type | none |
+| `FurnitureSummary` | type | `test` |
 | `HeightFacts` | type | none |
 | `InstanceSummary` | type | none |
 | `LevelSummary` | type | none |
@@ -477,6 +480,7 @@ Totals: 828 exports (272 values, 556 types), 489 flagged (63 values).
 | `RoomSummary` | type | `eval`, `playground`, `test` |
 | `RouteSummary` | type | none |
 | `SceneSummary` | type | `eval`, `packages/mcp`, `playground`, `src/cli`, `test` |
+| `SeatingFact` | type | none |
 | `SectionSummary` | type | `packages/archlang-3d` |
 | `SheetSummary` | type | none |
 | `StairFlightSummary` | type | none |

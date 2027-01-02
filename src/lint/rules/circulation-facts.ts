@@ -548,7 +548,7 @@ function heldEntrance(ctx: LintContext, view: View, way: WayIn, min: number): He
   return {
     clause: ` — ${what} ${count === 1 ? "leaves" : "leave"} ${way.width > 0 ? `${mm(way.width)} mm` : "nothing"} of ${connectorPhrase(e, ctx, view)} clear`,
     ...(runs(by) ? { across: `${what} ${count === 1 ? "stands" : "stand"} across the door from outside` } : {}),
-    ...(proved ? { names: [...new Set(move.map(ref))] } : {}),
+    ...(proved ? { names: [...new Set(byIsland(move, (i) => solids[shapes[i]!.piece ?? -1]).map(ref))] } : {}),
     closes: [...new Set(by.filter((i) => shapes[i]!.run !== undefined).map(ref))],
     together: alone.length === 0,
     runs: runs(move),
@@ -760,7 +760,7 @@ function pinchPieces(
   for (const [roomId, set] of found) {
     if ((without.get(roomId) ?? 0) < min) continue;
     const at = places.get(roomId);
-    out.set(roomId, { names: set.map((f) => pieceRef(f)), ...(at ? { at } : {}) });
+    out.set(roomId, { names: byIsland(set, (f) => f).map((f) => pieceRef(f)), ...(at ? { at } : {}) });
   }
   return out;
 }
@@ -774,8 +774,19 @@ function facing(a: RFurniture, b: RFurniture, p: Point): boolean {
   return split("x", "w") || split("y", "h");
 }
 
+/** `list` with each island named once: its stools go with its worktop, or else with the first of them. What is no stool
+ *  stays, two pieces that read alike included. */
+function byIsland<T>(list: readonly T[], pieceOf: (x: T) => RFurniture | undefined): T[] {
+  const named = new Set(list.map(pieceOf));
+  return list.filter((x) => {
+    const of = pieceOf(x)?._seat?.of;
+    return of === undefined || named.size < named.add(of).size;
+  });
+}
+
 /** A piece as a hint names it: its id when written, else its label or category. */
-const pieceRef = (f: RFurniture): string => (f._idAuthored ? `\`${f.id}\`` : `"${pieceName(f)}"`);
+const pieceRef = (f: RFurniture): string =>
+  f._seat ? `island \`${f.id}\`` : f._idAuthored ? `\`${f.id}\`` : `"${pieceName(f)}"`;
 
 function narrowRemedies(
   min: number,
