@@ -19,43 +19,43 @@
 
 协调者按所有者不在场推进（[RM-D437](rulings.md#rm-d437)）。派工前核主线、开放 PR 与 `codex/` 分支排重。行内按序，行间并行（RM-D194）。合并见 `cloud.md` § Merging。
 
+**现状：** 1.90.0 已发布；之后合了 #2824、#2829，#2831 待合。下次发布把 `packages/archlang-3d` 的核心包 peer 最低版本提到 1.90.0（RM9.934）。markdown-it 14.5.0 满七天再进锁文件。
+
 | 车道 | 卡（按序） | 主要文件 |
 |---|---|---|
-| 核心 | 外部用户在先：[RM9.888](cards.md#rm9-888)、890、891；再 [RM9.704](cards.md#rm9-704) 至 715、773、807、813、820、822；然后 [RM9.828](cards.md#rm9-828) 至 866、[RM9.896](cards.md#rm9-896) 至 954 中的 `todo`；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/` |
-| 3D | [RM9.934](cards.md#rm9-934)；[RM9.666](cards.md#rm9-666) 余下；[RM4.1](cards.md#rm4-1) 最后（连 [RM9.838](cards.md#rm9-838)） | `packages/archlang-3d/`、`src/geometry/` |
-| 演练场、MCP 与导出 | [RM9.180](cards.md#rm9-180) 余下；[RM4.2](cards.md#rm4-2) 余下；[RM9.926](cards.md#rm9-926) | `playground/`、`packages/mcp-worker/` |
+| 核心 | 外部用户在先：[RM9.957](cards.md#rm9-957)，再 [RM9.958](cards.md#rm9-958) 第 2 步；[RM9.994](cards.md#rm9-994) 先等 #2822 的答复。已派出的收完后取 [RM9.962](cards.md#rm9-962)、[964](cards.md#rm9-964)、[987](cards.md#rm9-987)，再 [RM9.989](cards.md#rm9-989) 至 999；然后 RM9.820 起余下的 `todo`；[RM9.586](cards.md#rm9-586)（先定卡文与 ADR 0037 的矛盾） | `src/` |
+| 3D | [RM9.968](cards.md#rm9-968)、[969](cards.md#rm9-969)、[982](cards.md#rm9-982)、[983](cards.md#rm9-983)、[967](cards.md#rm9-967)；[RM9.666](cards.md#rm9-666) 余下；[RM4.1](cards.md#rm4-1) 最后（连 [RM9.838](cards.md#rm9-838)） | `packages/archlang-3d/`、`src/geometry/` |
+| 演练场、MCP 与导出 | [RM9.180](cards.md#rm9-180) 余下；[RM4.2](cards.md#rm4-2) 余下 | `playground/`、`packages/mcp-worker/` |
 | 公共页面 | [RM9.877](cards.md#rm9-877) | `docs-site/` |
-| 测试 | [RM9.698](cards.md#rm9-698)；[RM9.599](cards.md#rm9-599)（与 2.0 一起，[RM-D453](rulings.md#rm-d453)）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
+| 测试 | [TR58](cards.md#tr58)、[TR59](cards.md#tr59)；[RM9.993](cards.md#rm9-993)；[RM9.698](cards.md#rm9-698)；[RM9.599](cards.md#rm9-599)（与 2.0 一起，[RM-D453](rulings.md#rm-d453)）；[RM9.490](cards.md#rm9-490)、[TR14](cards.md#tr14)、[TR49](cards.md#tr49) | `.github/`、`test/` |
 
-[接手改图](v3.md#agent-continuation)的 AF104–108 已合（[验收](design/agent-continuation.md)）。
+[量具与声明](v3.md#borrow-rattle)（[范围](design/borrow-rattle.md)）后取 TR5、[四页 AF128–AF136](v3.md#four-sheets)、[收图与算量 AF137–AF153](v3.md#quantity-review)。
 
-[量具与声明](v3.md#borrow-rattle)（[范围](design/borrow-rattle.md)）后取 TR5、[四页 AF128–AF136](v3.md#four-sheets)（构件等 AF106）、[收图与算量 AF137–AF153](v3.md#quantity-review)。
-
-[外联续排 RM9.718–721](v3.md#social)，722 停放。
+外联只余 [RM9.721](cards.md#rm9-721)，722 停放。
 
 [画廊](v3.md#community-gallery) · [改图复核](v3.md#audit-cases) · [94 项复核](v3.md#parked-review)。
 
 **协调者：** Claude 插件审查被拒，已申诉（RM-D322，CASE-341598A0）：由 Grok Bot 或所有者在浏览器查看；结案前各车道都不改会进 `plugins/archlang/` 的源（`skills/`、版本号等，见 `docs/integrations.md`）。镜像工作流 `plugin-branch-mirror.yml` 已停用（RM-D387），结案后 `gh workflow enable` 恢复。
 
-**核心车道（云端）**　先看开着的 PR。依次：上表各卡 → 问所有者 [RM-D335](rulings.md#rm-d335) 第三项（带翼的图能否公开）。已到期：growth 需求读数、测量、插件申诉。评审余项见 v3 的分组表。`spec.llm.md` 余量很小，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。AF43 第 4 步等审核。原归所有者的小事已定，见各卡“已定”行。RM9.94 (1)、RM9.109 (3) 另余。等所有者：[RM9.305](cards.md#rm9-305) 第四点。
+**核心车道（云端）**　先看开着的 PR。依次：上表各卡 → 问所有者 [RM-D335](rulings.md#rm-d335) 第三项（带翼的图能否公开）。已到期：growth 需求读数、测量、插件申诉。评审余项见 v3 的分组表。`spec.llm.md` 余量很小，加语法先腾位；spec 文字随 PR（[RM-D303](rulings.md#rm-d303)）。再按 v3 §3 取卡。原归所有者的小事已定，见各卡“已定”行。RM9.94 (1) 另余。等所有者：[RM9.305](cards.md#rm9-305) 第四点。
 
-**剖面车道（云端）**　DS13、DS15、RM9.77 已合。[DS23](../drawing-set/design/roof-plan.md) 已合；BW12 另出稿（RM-D286、RM-D293）。楼梯画好前不在公共页面宣传剖面立面。
+**剖面车道（云端）**　BW12 另出稿（RM-D286、RM-D293）。楼梯画好前不在公共页面宣传剖面立面。
 
-**演练场**　依次 RM9.240 (4)–(11)、RM9.236、RM9.270、RM9.247，懒加载，不抬上限（RM-D373；余量见基线文件，嵌入页最紧）。
+**演练场**　依次 RM9.240 (4)–(11)、RM9.270，懒加载，不抬上限（RM-D373；余量见基线文件，嵌入页最紧）。
 
-**查看器（独占 `packages/mcp-worker/src/viewer/`）：** 先 EMB.8 与 [RM9.522](cards.md#rm9-522)，EMB.13 只按触发；合并即部署托管 worker。
+**查看器（独占 `packages/mcp-worker/src/viewer/`）：** 先 EMB.8，EMB.13 只按触发；合并即部署托管 worker。
 
 **开着的技术余项（按 v3 §3 取，卡内有验收）：**
 - **测量**　已到期：按 [RM9.223](cards.md#rm9-223) 在 growth `data/metrics-log-notes.md` 记录 RM-D216 的 L4 加载比与 L5 分享编辑代理，不等 PS-F1。真人研究另列。RM9.118 沿用白名单，RM9.119 依触发。
-- 核心车道另有：RM9.62 (2)(3)；RM9.67 阶段 B 等所有者的 2.0 决定；RM9.98、RM9.107、RM9.110。
+- RM9.67 阶段 B 等所有者的 2.0 决定；[RM9.966](cards.md#rm9-966) 和 vitest 4 随它。
 - 设计稿余项 RM9.82–RM9.92（厨房缺件归 RM9.82，需 ADR 0025 修订）。现状记录接 RM9.224，`E_OPENING_NIB` 仍拒绝，门厅不添默认摆设（RM-D198、RM-D199）。英制先做 RM9.8a，房间和墙改名只改已解析引用（RM-D200）。
 - **TR25：** 已复测，数交所有者读；读过前不开新一轮 CI 改动（协调者建议，非裁定）。提议改 CI 或合并规则前，先读 `cards.md` TR16 起各卡与私有记录 `archlang-lab/plans/harness-and-throughput-2026-12-10.md`。
 - **首次使用：** [PS-F1](cards.md#ps-f1)（[记录表](../public-surfaces/first-use.md)）真人样本为 0；获授权后记新访客的误读与卡住处，阻塞证据成立才按 [PS-F2](cards.md#ps-f2) 复测。
 - **SVG 与改图解释（RM-D195）：** 在读者走查后问如何判断连带变化；按 [SR7.66](../showcase-redesign/README.md#svg-isolation) 核对 ArchLive 隔离，先记录受影响的宿主。精确输入与面积读数复用 [RM9.49](cards.md#rm9-49)。RM9.49a 需读者误判的证据；反例归 RM2.2。
-- **外部编辑器：** [编辑器作者 #1146](https://github.com/ChanMeng666/archlang/pull/1146) 用 `annotate` 与 Plan JSON 的 `dims`（都已有），`keep` 已随 #2453 进 Plan JSON，发布后告诉他；斜墙反例见 [PS4.9、PS4.10](../plan-soundness/cards.md#fork-editor-evidence)。墙端实验是研究建议：FS.1 按 RM-D143 处理 T 接头，其余 FS.4。
+- **外部编辑器：** [编辑器作者 #1146](https://github.com/ChanMeng666/archlang/pull/1146) 斜墙反例见 [PS4.9、PS4.10](../plan-soundness/cards.md#fork-editor-evidence)。墙端实验是研究建议：FS.1 按 RM-D143 处理 T 接头，其余 FS.4。
 - **用户意图与改图**　[设计目标与接手](design/intent-and-revisions.md) → [对话中的图纸](design/chat-replies.md)。托管比较复用云 C 的 AF25。交接与后续顺序见 [v3 §3](v3.md#chat-replies)。两稿都达标仍须核对所选原件和原约定（EMB.10–11、AF36）。AF31 后接 AF51（RM-D305）。
 - **代理与扩展**　[v3 §3](v3.md#agent-design) · [合成反例](design/agent-design.md) · [宿主升级](design/agent-design.md#host-upgrade)。`archlang-lab/index.json` 搜 `agent-design`、`webwriter`。产品测试自带夹具。
-- 实测住宅接手改图：卷尺净尺寸、房间实际使用、受保护元素分别在 RM9.65、RM9.66、AF13 验收；测量师 DXF 读入见 [BW16](../borrow-archify-section/README.md)；本地 DXF 读取器（`check:dxf`）见 archlang-lab 的 `tools/cad-readers.md`。
+- 测量师 DXF 读入见 [BW16](../borrow-archify-section/README.md)；本地 DXF 读取器（`check:dxf`）见 archlang-lab 的 `tools/cad-readers.md`。
 
 **常设做法：**
 - README 首图是主页同款动图（RM-D187，与 ChanMeng666 `public/cards/archlang.svg` 逐字节相同）；主页卡片重新生成后，把新文件复制到 `.github/readme/card.svg` 并同步 README alt。
