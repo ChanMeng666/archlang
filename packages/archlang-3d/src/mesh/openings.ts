@@ -1242,6 +1242,8 @@ function planWindow(
   // corner and has no jamb.
   const reveal = (boardBuilt: boolean): void => {
     const shells: Array<Shell | null> = [];
+    // What the row says is what was built: no side or head a micrometre deep that rounded away (card RM9.1049).
+    let headBuilt = false;
     if (half - ff >= MM && !proud) {
       for (const s of sides) {
         const [v0, v1] = s > 0 ? [ff, half] : [-half, -ff];
@@ -1251,33 +1253,29 @@ function planWindow(
           // would otherwise overlap the frame by a sliver in the plane of its head.
           const k = sectorSign(o, sector);
           const [a, b] = s > 0 ? [ff + MM, half] : [-half, -ff - MM];
-          pushAll(
-            shells,
-            curvedLining(
-              sector,
-              rl,
-              [[a * k, b * k].sort((x, y) => x - y) as [number, number]],
-              base,
-              zh,
-              withHead,
-              prism,
-            ),
-          );
+          const band = [a * k, b * k].sort((x, y) => x - y) as [number, number];
+          // One band: its two sides, then its head.
+          const built = curvedLining(sector, rl, [band], base, zh, withHead, prism);
+          if (built[2]) headBuilt = true;
+          pushAll(shells, built);
           continue;
         }
         const m0 = ends?.mitred[0] ?? false;
         const m1 = ends?.mitred[1] ?? false;
         // Clip both head and free jamb. On a short return even the jamb can reach the mitre.
         const band = m0 || m1 ? jambBand(f, v0, v1, 0, ends) : null;
-        const line = (a: number, b: number, z: number) => {
+        const line = (a: number, b: number, z: number): boolean => {
           const strip = f.quad(a, b, v0, v1);
           const poly = band ? insideCut(strip, band.outer) : strip;
-          if (poly) shells.push(prism(poly, z, zh));
+          if (!poly) return false;
+          const shell = prism(poly, z, zh);
+          shells.push(shell);
+          return shell !== null;
         };
         if (!m0) line(0, rl, base);
         if (!m1) line(f.w - rl, f.w, base);
         const [a, b] = [m0 ? 0 : rl, m1 ? f.w : f.w - rl];
-        if (withHead && b > a) line(a, b, zh - rl);
+        if (withHead && b > a && line(a, b, zh - rl)) headBuilt = true;
       }
     }
     // The reveal comes first among the window's parts and rows.
@@ -1286,7 +1284,7 @@ function planWindow(
       kind: "window",
       id: o.id,
       field: "reveal_mm",
-      value: shells.length ? { thickness: rl / MM, head: withHead } : "omitted",
+      value: shells.some((s) => s !== null) ? { thickness: rl / MM, head: headBuilt } : "omitted",
       provenance: "default",
       rule: "window-reveal-lining",
     });

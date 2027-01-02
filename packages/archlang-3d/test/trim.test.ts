@@ -741,6 +741,24 @@ describe("the sill and the board on a thin curved wall (card RM9.1011)", () => {
     expect(rows(m, "x").map(([rule]) => rule)).toContain("window-sill-curved-inside-cut");
   });
 
+  // Half a micrometre of depth is left here: whether a side or the head rounds away turns on where the window is.
+  it.each([
+    [1500, 60, "50%", 0, "omitted"],
+    [3000, 20, "25%", 0, "omitted"],
+    [3000, 100, "50%", 2, { thickness: 10, head: false }],
+    [3000, 800, "50%", 3, { thickness: 10, head: true }],
+    // No room between the sides for a head, at any thickness.
+    [3000, 15, "50%", 2, { thickness: 10, head: false }],
+  ])("62.001 thick, radius %s, width %s at %s: the reveal's row says what is built", (r, w, at, built, value) => {
+    const m = mesh(
+      plan(`grid 0 wall id=w exterior thickness 62.001 { (${2 * r},${r}) arc (0,${r}) radius ${r} }
+        room id=a circle at (${r},${r}) radius ${r}
+        window id=x on w at ${at} width ${w} sill 900 head 2100`),
+    );
+    expect(node(m, "L1/window:x:reveal")?.shells.length ?? 0).toBe(built);
+    expect(rows(m, "x")).toContainEqual(["window-reveal-lining", value]);
+  });
+
   it("any thicker, both stay inside the cut as before", () => {
     const m = mesh(plan(`grid 0 ${body("80")}`));
     expect(reach(m, "L1/window:x:sill").slice(0, 2)).toEqual([3030, 3040]);
