@@ -188,7 +188,15 @@ NEED-DECISION: should sections, elevations and the roof plan follow `sheet text 
   change.
 - **B: no, and say so** in `docs/language-reference.md` and `packages/archlang-3d/README.md`.
 
+## Gate and size
+
+- `npm run check:quick`: passes.
+- `npm run size:embed`: 304,806, 325,725 and 398,316 bytes, against budgets of 318,000, 339,000 and 423,000. No product
+  file changed, so before and after are the same and it was run once.
+
 ## Not checked
+
+- Full vitest, e2e, bench and the docs build: not run.
 
 - Modules placed by file with their own levels, and overlay drawings beyond their text.
 - DXF and PDF geometry on my own plans; only the text was compared.
