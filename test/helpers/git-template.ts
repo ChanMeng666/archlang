@@ -66,6 +66,8 @@ function relocateWorktrees(from: string, dest: string, dir: string) {
     if (inside === undefined) throw new Error(`The worktree ${old} is outside the fixture ${from}`);
     const link = join(real, inside);
     writeFileSync(join(admin, "gitdir"), `${slashed(link)}\n`);
+    // Git for Windows hides the `.git` file it writes, and a hidden file cannot be opened to be overwritten.
+    rmSync(link);
     writeFileSync(link, `gitdir: ${slashed(admin)}\n`);
   }
 }
