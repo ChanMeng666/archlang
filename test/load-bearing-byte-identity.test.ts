@@ -654,7 +654,8 @@ const BASELINE: [string, string][] = [
 
   // RM9.718 (was f8b2c12a). W_HABITABLE_NO_WINDOW hint only.
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 3b97e244).
-  ["test/fixtures/dense-bays.arch", "8672ed068d4f4b6a7c48e9ccf1b169c2312882e0261451f6eb9966dfe3bfef73"], // RM1.5b: a printed negative half rounds away from zero (was 1d13d546)
+  // RM9.905 (was 8672ed06). W_HABITABLE_NO_WINDOW hint only.
+  ["test/fixtures/dense-bays.arch", "81aefd4950195fe78503684ccd34c8b3066b75699b97a24361448c09ef461ddb"], // RM1.5b: a printed negative half rounds away from zero (was 1d13d546)
 
   // RM9.667: round deducted stamps once (was 073427f2).
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was d40f3c89).
@@ -703,7 +704,8 @@ const BASELINE: [string, string][] = [
 
   // RM9.718 (was a053b9b5). W_HABITABLE_NO_WINDOW hint only.
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was aebd47af).
-  ["test/fixtures/section/marks.arch", "28955e9a838c03fd45ede82079a2749c6d79b5bcc2504d3bcd78ce7bf04febaf"], // RM9.516: a default sill is marked `sill_default` (was 1c2b3448)
+  // RM9.905 (was 28955e9a). W_HABITABLE_NO_WINDOW hint only.
+  ["test/fixtures/section/marks.arch", "ce0ef526efb4c599bc46148106eb82d35e665e8375a46dc1432782b4b1831664"], // RM9.516: a default sill is marked `sill_default` (was 1c2b3448)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was ecb2d730).
   ["test/fixtures/shared-grid/shared-grid.arch", "81d068a01d51f66f60af29941ff39667f8a897e56bc5b9ae9020ae811669df6e"],
@@ -713,11 +715,13 @@ const BASELINE: [string, string][] = [
 
   // RM9.718 (was 6c6e6da3). W_HABITABLE_NO_WINDOW hint only.
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 3ecccade).
-  ["test/fixtures/slab-clear/levels.arch", "4de22a5a7314a14fd28d3787770211cc73732a04223427d7e77aad565dce75a3"], // RM1.5b: a printed negative half rounds away from zero (was 9a322ece)
+  // RM9.905 (was 4de22a5a). W_HABITABLE_NO_WINDOW hint only.
+  ["test/fixtures/slab-clear/levels.arch", "70ad2e387a2d0e09586712f8af3f598b3c71341714f286226b4cd994b30a29b9"], // RM1.5b: a printed negative half rounds away from zero (was 9a322ece)
 
   // RM9.718 (was f70d244f). W_HABITABLE_NO_WINDOW hint only.
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was efca4d2f).
-  ["test/fixtures/slab-clear/single.arch", "2bd6b585344157b9f2646653c9a8b36177141460cf440d6dd89bc81d8b77e88b"],
+  // RM9.905 (was 2bd6b585). W_HABITABLE_NO_WINDOW hint only.
+  ["test/fixtures/slab-clear/single.arch", "e650f922054f79adb98eede6576a94431aae793d28960f08776ae4a5c1a36b52"],
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 88fecbd9).
   ["test/fixtures/star30.arch", "3c3afba677505e8421287061faa0320b2163cae5db7b3c1ec1450ffb03642778"],
@@ -785,7 +789,8 @@ const BASELINE: [string, string][] = [
 
   // RM9.718 (was 97f11e08). W_HABITABLE_NO_WINDOW hint only.
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was 1829757c).
-  ["inline:load-bearing-remodel-legend-all", "62d00a6f15ebb795ae5dd8ac3ce04f25a415298ac07415fed1aa29adc1625262"], // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was a5c432a4). RM9.551: lint hints name a change that was tried (was b613c966)
+  // RM9.905 (was 62d00a6f). W_HABITABLE_NO_WINDOW hint only.
+  ["inline:load-bearing-remodel-legend-all", "5772a4ea33202217e251b5ec82fd1a8e6b8a171d2bb5ab6f72d4a5bf78f0186c"], // RM9.510: no wall moves; the Scene marks an end that keeps its cap (was a5c432a4). RM9.551: lint hints name a change that was tried (was b613c966)
 
   // RM9.941: the DXF holds the north arrow and the title block, and its extents grow (was b9457f48).
   ["inline:load-bearing-pairwise-and-derived", "b51410cf78e8346539662a90b227709030f88305ef36cf67b4d3b1ca4e9d4946"],

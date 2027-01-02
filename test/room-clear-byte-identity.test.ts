@@ -101,7 +101,8 @@ const BASELINE: [string, string][] = SCENE_AND_STEPS.digestFirst([
   "examples/two-bed.arch",
   "examples/two-storey.arch",
   // RM9.718 (was 7240cab8). W_HABITABLE_NO_WINDOW hint only.
-  ["inline:two-rooms-by-size", "1f9f1e73d10a8ed9a6f9ade1131712547741958d67a2664829ff10d347cd36c4"],
+  // RM9.905 (was 1f9f1e73). W_HABITABLE_NO_WINDOW hint only.
+  ["inline:two-rooms-by-size", "86216f73b7ea164745cb5ce8051b84cd753dee3e4b7233fd04853e88b41509ec"],
   // RM1.5b: a printed negative half rounds away from zero (was d970a356)
   // RM9.15: W_KEEP_VIOLATED suffix (was 40d23d5a).
   ["inline:pair-thickness-and-keep", "b8d00bd6d2fc3c8bfa3e9a9d20f756032a8bc55c07b2a2bc4461ad5d16fb3195"],
