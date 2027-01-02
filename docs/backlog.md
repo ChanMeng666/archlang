@@ -3495,7 +3495,7 @@ an `outdoor` surface attached to the facade it measures.
 
 ### 4.7 · The MCP registry publish races npm (done; to archive) — `note`
 
-**Closed:** `release.yml` waits until npm shows the shim. That wait, 10 minutes, is too short; card TR66 has it. Not archived yet: see "To archive" at the top.
+**Closed:** `release.yml` waits until npm shows the shim. That wait was 10 minutes, too short at 1.92.0; card TR66 makes it 20. Not archived yet: see "To archive" at the top.
 
 **Closed in v1.31.0 with a bounded retry; RE-OPENED by v1.34.0, which the retry did not save.** Three
 consecutive clean runs had made this look settled — and the AGENTS.md rows were right to keep saying

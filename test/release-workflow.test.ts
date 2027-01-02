@@ -108,8 +108,8 @@ describe("the npm release probes", () => {
     const { waitForVersions } = await load();
     let calls = 0;
     const request = () => reply([429, 503][calls++] ?? 404)();
-    await expect(waitForVersions([pkg], request, () => {})).rejects.toThrow(/30 checks.*503/);
-    expect(calls).toBe(30);
+    await expect(waitForVersions([pkg], request, () => {})).rejects.toThrow(/60 checks.*503/);
+    expect(calls).toBe(60);
   });
 
   it("starts all lookups together, retries errors and 404s and reports every failed package", async () => {
@@ -127,8 +127,8 @@ describe("the npm release probes", () => {
     const waiting = waitForVersions(packages, request, (ms: number) => delays.push(ms));
     expect(seen).toEqual(packages.map((p) => p.name));
     await expect(waiting).rejects.toThrow(/missing@1\.2\.3.*broken@1\.2\.3.*503/s);
-    expect(packages.map((p) => seen.filter((n) => n === p.name).length)).toEqual([1, 2, 30, 30]);
-    expect(delays).toHaveLength(59);
+    expect(packages.map((p) => seen.filter((n) => n === p.name).length)).toEqual([1, 2, 60, 60]);
+    expect(delays).toHaveLength(119);
     expect(delays.every((ms) => ms > 0 && ms <= 20_000)).toBe(true);
     await expect(waitForVersions([pkg], reply(200))).resolves.toBeUndefined();
   });
@@ -159,21 +159,60 @@ describe("the npm release probes", () => {
   it("fails if only the exact version ever becomes visible", async () => {
     const { waitForVersions } = await load();
     const request = (url: string) => (url === exact ? reply(200)() : reply(200, { name: pkg.name, versions: {} })());
-    await expect(waitForVersions([pkg], request, () => {}, true)).rejects.toThrow("60 checks");
+    await expect(waitForVersions([pkg], request, () => {}, true)).rejects.toThrow("120 checks");
   });
 
   it("allows the last core poll and never waits after the last miss", async () => {
     const { waitForVersions } = await load();
     let calls = 0;
     const delays: number[] = [];
-    const last = (url: string) => (url === document ? reply(200, visible)() : reply(++calls === 60 ? 200 : 404)());
+    const last = (url: string) => (url === document ? reply(200, visible)() : reply(++calls === 120 ? 200 : 404)());
     const pause = (ms: number) => delays.push(ms);
     await expect(waitForVersions([pkg], last, pause, true)).resolves.toBeUndefined();
-    expect(calls).toBe(60);
-    expect(delays).toHaveLength(59);
+    expect(calls).toBe(120);
+    expect(delays).toHaveLength(119);
     expect(delays.every((ms) => ms > 0 && ms <= 10_000)).toBe(true);
-    await expect(waitForVersions([pkg], reply(404), pause, true)).rejects.toThrow("60 checks");
-    expect(delays).toHaveLength(118);
+    await expect(waitForVersions([pkg], reply(404), pause, true)).rejects.toThrow("120 checks");
+    expect(delays).toHaveLength(238);
+  });
+
+  // At 1.92.0 npm took 12.5 minutes to show the core (TR66). The clock here moves only when the wait pauses.
+  it.each([false, true])("a version npm shows 13 minutes late still passes (core: %s)", async (core) => {
+    const { waitForVersions } = await load();
+    let clock = 0;
+    const request = (url: string) =>
+      clock < 13 * 60_000 ? reply(404)() : reply(200, url === document ? visible : pkg)();
+    const pause = (ms: number) => {
+      clock += ms;
+    };
+    await expect(waitForVersions([pkg], request, pause, core)).resolves.toBeUndefined();
+  });
+
+  it.each([false, true])("a version npm never shows is named with the wait (core: %s)", async (core) => {
+    const { waitForVersions, NPM_WAIT_MS } = await load();
+    let clock = 0;
+    const pause = (ms: number) => {
+      clock += ms;
+    };
+    await expect(waitForVersions([pkg], reply(404), pause, core)).rejects.toThrow(
+      /^@example\/pkg@1\.2\.3: not visible after \d+ checks in 20 minutes$/,
+    );
+    expect(clock).toBeGreaterThan(19 * 60_000);
+    expect(clock).toBeLessThanOrEqual(NPM_WAIT_MS);
+  });
+
+  it("every job that waits for npm has a clock longer than its waits", () => {
+    const jobs = release.split(/\n(?= {2}[a-z0-9-]+:\n)/).slice(1);
+    const waits = (job: string) => job.match(/^ *run: .*(?:--wait|check-core-exports\.ts)/gm)?.length ?? 0;
+    const waiting = jobs.filter((job) => waits(job) > 0);
+    expect(waiting.map((job) => [/^ {2}([a-z0-9-]+):/.exec(job)?.[1], waits(job)])).toEqual([
+      ["publish-mcp", 2],
+      ["publish-archlang-3d", 1],
+      ["verify", 1],
+    ]);
+    // A job that sets none has GitHub's 360 minutes.
+    for (const job of waiting)
+      expect(Number(/^ {4}timeout-minutes: (\d+)/m.exec(job)?.[1] ?? 360)).toBeGreaterThanOrEqual(waits(job) * 20 + 5);
   });
 
   it("keeps the release checklist in sync with the verify job timeout", () => {
@@ -195,7 +234,8 @@ describe("the npm release probes", () => {
     expect(release).not.toMatch(/^[^#\n]*npm view .*\|\| true/m);
     const verify = release.split("\n  verify:\n")[1]!.split("\n  redeploy:\n")[0]!;
     expect(verify).toMatch(/if: \$\{\{ always\(\) \}\}/);
-    expect(verify).toContain("timeout-minutes: 12");
+    // The job's clock holds the whole wait, and five minutes for setup.
+    expect(verify).toContain("timeout-minutes: 25");
     expect(verify).toContain(`run: ${probe} --wait . packages/`);
     expect(read("scripts/release-ship.mjs")).toContain('waitRun(commit, "release.yml", 60)');
   });

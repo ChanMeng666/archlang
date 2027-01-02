@@ -8,6 +8,13 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 
+/**
+ * How long a release waits for npm to show a version it has just published: every wait in `release.yml` that
+ * uses this script, and `packages/mcp/scripts/check-core-exports.ts`. At 1.92.0 the core took 12.5 minutes.
+ * The `verify` job's `timeout-minutes` must leave room for it (test/release-workflow.test.ts).
+ */
+export const NPM_WAIT_MS = 20 * 60_000;
+
 async function registryDocument(path, request, signal) {
   const response = await request(`https://registry.npmjs.org/${path}`, { redirect: "error", signal });
   if (response.status === 404) return undefined;
@@ -32,10 +39,10 @@ export async function published({ name, version }, request = fetch, waitForCore 
   return Object.hasOwn(doc.versions, version) && doc.versions[version]?.version === version;
 }
 
-/** Keep the existing ten-minute polling window for every package, including the faster core poll. */
+/** Poll every package for `NPM_WAIT_MS`: every 20 s, or every 10 s for the core. */
 export async function waitForVersions(packages, request = fetch, pause = sleep, waitForCore = false) {
-  const attempts = waitForCore ? 60 : 30;
-  const interval = 600_000 / attempts;
+  const interval = waitForCore ? 10_000 : 20_000;
+  const attempts = NPM_WAIT_MS / interval;
   const results = await Promise.allSettled(
     packages.map(async (pkg) => {
       let lastError;
@@ -50,7 +57,7 @@ export async function waitForVersions(packages, request = fetch, pause = sleep, 
         if (i < attempts) await pause(Math.max(0, interval - (performance.now() - start)));
       }
       const detail = lastError ? ` (last registry error: ${lastError})` : "";
-      throw new Error(`not visible after ${attempts} checks${detail}`);
+      throw new Error(`not visible after ${attempts} checks in ${NPM_WAIT_MS / 60_000} minutes${detail}`);
     }),
   );
   const errors = results.flatMap((r, i) =>

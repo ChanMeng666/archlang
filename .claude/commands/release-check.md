@@ -205,13 +205,13 @@ then runs the release steps (`docs/agents/cloud.md` § Releases).
   failure means redo the npmjs trusted-publisher registration (human with 2FA).
 - **A failed publish leaves the live embed broken until the rerun publishes** (the site already
   pins the new version), so fix it at once. `gh run rerun <id> --failed` refuses while any job of the
-  run is still going. `verify` has a 12-minute timeout and checks all packages together.
+  run is still going. `verify` has a 25-minute timeout and checks all packages together.
   To rerun sooner, cancel the run (`gh run cancel <id>`), then rerun its failed jobs.
 - **Transient publish failures: rerun, never edit.** `gh run rerun <id> --failed` fixes: the MCP registry step's 404 on a version npm has published but not yet made
   visible (never delete its retry loop, `docs/backlog.md` 4.7); a Sigstore 409 (`npm error code
   TLOG_CREATE_ENTRY_ERROR … an equivalent entry already exists in the transparency log`); and the
-  npm visibility race (npm shows a new version about 3 minutes after `npm publish` returns; the
-  shim job polls about 8 minutes, the registry step and the 3D job 10). Check `npm view` only
+  npm visibility race (npm shows a new version 3 to 13 minutes after `npm publish` returns; the
+  shim job, the registry step, the 3D job and `verify` each poll for 20). Check `npm view` only
   after the race, and rerun a failed "Publish the core" job only once `npm view` answers for the core,
   or it tries to publish the same version again.
 - **Confirm the registry entry is live.** After the registry publish, read the entry and check that

@@ -1286,7 +1286,7 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 
 <a id="tr66"></a>
 
-### TR66 · 发布时等新版本上 npm，两处都等得太短 — `todo` · P2 · 未估 · 依赖 无
+### TR66 · 发布时等新版本上 npm，两处都等得太短 — `doing`（`claude/tr66`，待合） · P2 · 未估 · 依赖 无
 
 1.92.0 那次 npm 用了约 12 分钟。`release.yml` 的 MCP 作业里有两处等候，都不够：
 
@@ -1296,6 +1296,8 @@ TR6：生成物漂移与 backlog 索引过时的红（rr24、rr9、ev7、co1、r
 **先核清。** “Verify the packages are on npm” 也只等 10 分钟，等得和它一样久仍不够；它又排在 MCP 作业之后，所以不能改成等它。两处都要按 12 分钟以上另定，作业本身的时限一起看。
 
 **验收。** 新核心晚 12 分钟出现，或 MCP 包晚 12 分钟出现，作业都仍通过；一直不出现就报错，并说明等的是哪一个。
+
+**做法。** 长度只写一处：`scripts/check-npm-version.mjs` 的 `NPM_WAIT_MS`，20 分钟。上面两处、3D 作业等核心、“Verify the packages are on npm” 都用它；Verify 作业的时限从 12 分钟加到 25 分钟。MCP 和 3D 两个作业没有自设时限。
 
 <a id="tr67"></a>
 

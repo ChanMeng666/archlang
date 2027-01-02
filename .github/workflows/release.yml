@@ -57,7 +57,7 @@
 #   behaviour; this step is kept strict (fails loudly) so a regression surfaces here.
 #   The registry JWT from that login is short-lived, so the login runs inside the publish retry
 #   loop, before every attempt, and never before the npm-visibility wait (v1.60.0: the login was
-#   minted before that wait, which took 6m27s and allows up to 10 min, and outlived the registry
+#   minted before that wait, which took 6m27s and allows up to 20 min, and outlived the registry
 #   JWT (< ~6.5 min); all six attempts got 401).
 #
 # RELEASE AUTHORIZATION
@@ -288,7 +288,8 @@ jobs:
       # whose range admits a core without them publishes fine and fails at the first call — e.g.
       # a workflow_dispatch run that skips the already-published core. Ask npm what the oldest core
       # the range admits exports and stop otherwise. The script polls, so this is also the wait for npm to
-      # show a core published minutes ago: no shim goes out before its core can be installed.
+      # show a core published minutes ago (12.5 at v1.92.0; it allows 20,
+      # NPM_WAIT_MS in scripts/check-npm-version.mjs): no shim goes out before its core can be installed.
       - name: Refuse a shim whose core range admits a core without its subpaths
         if: ${{ success() && steps.check.outputs.mcp_exists != 'true' }}
         run: npx tsx packages/mcp/scripts/check-core-exports.ts
@@ -319,7 +320,7 @@ jobs:
           test -x ./mcp-publisher && echo "mcp-publisher installed"
 
       # NO login step here on purpose: the registry JWT that `mcp-publisher login github-oidc`
-      # mints is short-lived (< ~6.5 min), and the npm wait below allows up to 10 min (v1.60.0:
+      # mints is short-lived (< ~6.5 min), and the npm wait below allows up to 20 min (v1.60.0:
       # login minted before a 6m27s wait, then six 401 "token is expired" attempts). The login
       # runs inside the publish loop, once per attempt.
 
@@ -327,7 +328,7 @@ jobs:
       # registry looks the version up on npm, and npm makes a just-published version visible only
       # minutes later: on v1.43.1 the shim publish returned at 13:36:16 UTC, every one of the six
       # retries below 404'd up to 13:38:01, and `npm view` first answered at 13:39:17 (docs/backlog.md
-      # 4.7). This turns the blind retry into a precondition: poll every 20 s for up to 10 minutes,
+      # 4.7). This turns the blind retry into a precondition: poll every 20 s for up to 20 minutes,
       # go on as soon as the version resolves, and stop with an error if it never does.
       - name: Wait for npm to show the shim version
         if: ${{ success() && steps.check.outputs.registry_synced != 'true' }}
@@ -634,10 +635,10 @@ jobs:
 
   # The last word: every package at its package.json version must be visible on npm, whatever
   # the publish jobs reported (a skipped or warned job used to look green). npm shows a new
-  # version minutes late. Poll all six together (20 s apart, up to 10 minutes), with time for setup.
+  # version minutes late. Poll all six together (20 s apart, up to 20 minutes), with time for setup.
   verify:
     name: Verify the packages are on npm
-    timeout-minutes: 12
+    timeout-minutes: 25
     needs: [publish, publish-mcp, publish-arch-plan, publish-archlang-3d, publish-archlang-markdown]
     if: ${{ always() }}
     runs-on: ubuntu-latest

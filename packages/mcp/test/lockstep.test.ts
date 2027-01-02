@@ -18,8 +18,15 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
-import { coreSubpaths, missingExports, rangeMinimum, serverCoreSubpaths } from "../scripts/check-core-exports.js";
+import { describe, expect, it, vi } from "vitest";
+import {
+  CORE,
+  coreSubpaths,
+  missingExports,
+  rangeMinimum,
+  serverCoreSubpaths,
+  waitForCoreExports,
+} from "../scripts/check-core-exports.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const MCP = resolve(HERE, "..");
@@ -152,6 +159,28 @@ describe("core dep range ↔ the core's version", () => {
     }
     expect(rangeMinimum("^1.43.0")).toBe("1.43.0");
     expect(() => rangeMinimum(">=1 <2")).toThrow();
+  });
+
+  it("the gate waits for a core npm shows 13 minutes late, and names one it never shows", async () => {
+    // At 1.92.0 npm took 12.5 minutes and this wait, 8 minutes then, failed the job (TR66).
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      let clock = 0;
+      const pause = (ms: number) => {
+        clock += ms;
+      };
+      const late = () => (clock < 13 * 60_000 ? undefined : { "./link": {} });
+      await expect(waitForCoreExports("1.2.3", late, pause)).resolves.toEqual({ "./link": {} });
+      expect(clock).toBe(13 * 60_000);
+      clock = 0;
+      const never = waitForCoreExports("1.2.3", () => undefined, pause);
+      await expect(never).rejects.toThrow(`${CORE}@1.2.3 (the minimum of the shim's core range) is not on npm`);
+      await expect(never).rejects.toThrow("waited 20 minutes");
+      expect(clock).toBeGreaterThan(19 * 60_000);
+      expect(clock).toBeLessThanOrEqual(20 * 60_000);
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it("release.yml runs the gate before the shim publish, under the same condition", () => {

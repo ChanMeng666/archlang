@@ -15,15 +15,17 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+// @ts-expect-error — a zero-dep .mjs script with no type declarations.
+import { NPM_WAIT_MS } from "../../../scripts/check-npm-version.mjs";
 
 export const CORE = "@chanmeng666/archlang";
 
 /**
  * npm answers "Your package is being processed and may take a few minutes to become available"
- * after a publish; a version has been seen to appear 3m09s later. 32 x 15 s = 8 min of waiting.
+ * after a publish. `NPM_WAIT_MS` is the one length for every such wait; this one asks every 15 s.
  */
-export const VIEW_ATTEMPTS = 32;
-export const VIEW_INTERVAL_MS = 15_000;
+const VIEW_INTERVAL_MS = 15_000;
+const VIEW_ATTEMPTS: number = NPM_WAIT_MS / VIEW_INTERVAL_MS;
 
 /**
  * Every `./<sub>` of the core the server loads at RUNTIME: a static `import … from` (not
@@ -76,6 +78,29 @@ function viewExports(version: string): unknown {
   return JSON.parse(text);
 }
 
+const sleep = (ms: number): Promise<unknown> => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * The `exports` field of the core at `version`, once npm shows it. Throws, naming the core and the wait, when it
+ * never does. `view` and `pause` are replaceable in a test.
+ */
+export async function waitForCoreExports(
+  version: string,
+  view: (version: string) => unknown = viewExports,
+  pause: (ms: number) => unknown = sleep,
+): Promise<unknown> {
+  for (let attempt = 1; attempt <= VIEW_ATTEMPTS; attempt++) {
+    const exportsField = view(version);
+    if (exportsField !== undefined) return exportsField;
+    console.log(`check-core-exports: ${CORE}@${version} not on npm yet (attempt ${attempt}/${VIEW_ATTEMPTS})`);
+    if (attempt < VIEW_ATTEMPTS) await pause(VIEW_INTERVAL_MS);
+  }
+  throw new Error(
+    `${CORE}@${version} (the minimum of the shim's core range) is not on npm: ` +
+      `waited ${NPM_WAIT_MS / 60_000} minutes for it.`,
+  );
+}
+
 async function main(): Promise<void> {
   const mcp = resolve(dirname(fileURLToPath(import.meta.url)), "..");
   const pkg = JSON.parse(readFileSync(resolve(mcp, "package.json"), "utf8"));
@@ -86,14 +111,10 @@ async function main(): Promise<void> {
   }
   const min = rangeMinimum(String(pkg.dependencies?.[CORE] ?? ""));
   let exportsField: unknown;
-  for (let attempt = 1; attempt <= VIEW_ATTEMPTS; attempt++) {
-    exportsField = viewExports(min);
-    if (exportsField !== undefined) break;
-    console.log(`check-core-exports: ${CORE}@${min} not on npm yet (attempt ${attempt}/${VIEW_ATTEMPTS})`);
-    await new Promise((r) => setTimeout(r, VIEW_INTERVAL_MS));
-  }
-  if (exportsField === undefined) {
-    console.error(`::error::${CORE}@${min} (the minimum of the shim's core range) is not on npm.`);
+  try {
+    exportsField = await waitForCoreExports(min);
+  } catch (e) {
+    console.error(`::error::${(e as Error).message}`);
     process.exit(1);
   }
   const missing = missingExports(subpaths, exportsField);
