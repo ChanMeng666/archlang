@@ -3042,8 +3042,8 @@ function retried(
   let best = r;
   let fewest = left(r);
   const held = [...pins.keys()];
-  for (const k of held.slice(0, MAX_LET_GO)) {
-    if (fewest === 0) break;
+  for (const [i, k] of held.entries()) {
+    if (fewest === 0 || i >= MAX_LET_GO) break;
     const less: Pins = new Map(pins);
     less.delete(k);
     const undone: Pins = new Map();
@@ -3056,7 +3056,7 @@ function retried(
     }
   }
   if (fewest > 0) {
-    const untried = new Set<unknown>(held.slice(MAX_LET_GO).map((k) => pins.get(k)));
+    const untried = new Set<unknown>(held.filter((_, i) => i >= MAX_LET_GO).map((k) => pins.get(k)));
     for (const u of best.unresolved)
       if (untried.has(proposals.get(u)))
         u.reason += ` (not tried again with the other pieces held: repair does that for ${MAX_LET_GO} pieces at most)`;
