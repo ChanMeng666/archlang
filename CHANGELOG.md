@@ -21,6 +21,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   no window for it, a brief's `windows` reports `E_INTENT_UNMEASURED`, and taste leaves it out of R7 and R12.
   A side is open when more than 300 mm of one edge has no wall at least as high as a door's head and no other
   indoor room stands there. A porch drawn with walls all round still counts as indoors.
+- `dims auto overall`, `all` and `walls` now print the same figures for a round bay on a straight facade whether or
+  not the bay is a room of its own. A house 6200 mm wide with such a room lost its overall width, or was given
+  6600 or 6700 mm, depending on which walls were marked `exterior`. It reads 6200 mm, to the straight facade, as it
+  did without the room. A rectangular bay with its own room is still measured to the bay's outer face. In a plan
+  that marks no wall `exterior`, the width can still be missing.
 - `W_DOORWAY_BLOCKED` and `describe --facts clearances` now measure a piece drawn with `polygon` on each side of the
   wall by itself. An island with an arm 200 mm off each face of the wall was said to leave 0 mm of a doorway's
   approach, 300 mm short. It now reads 200 mm and 100 mm short. The hint gives the distance that clears the

@@ -44,6 +44,7 @@ import { boxesMeet } from "./geometry/grid-index.js";
 import type { Point } from "./ast.js";
 import { SIDE_NORMAL } from "./algebra/d4.js";
 import { maxOf, minOf } from "./many.js";
+import { arcKey, type BayLines, bayLines, baySide } from "./facade-bays.js";
 
 /** The four facades a dimension chain can run along. */
 export type Side = "bottom" | "left" | "top" | "right";
@@ -511,8 +512,9 @@ function wallCorners(ir: ResolvedPlan): Bounds {
 export function measureExtent(ir: ResolvedPlan): Bounds | null {
   const rooms = roomsOf(ir);
   const b = rooms.length ? emptyBounds() : wallCorners(ir);
+  const bays = bayLines(ir, rooms);
   for (const r of rooms) {
-    const s = arcRoomSides(r);
+    const s = arcRoomSides(r, bays);
     extendBounds(b, s.minX, s.minY);
     extendBounds(b, s.maxX, s.maxY);
   }
@@ -534,11 +536,29 @@ export function measureExtent(ir: ResolvedPlan): Bounds | null {
  * a half disc), and a vertex there would understate it. An axis whose written vertices are
  * collinear on it (a half disc on its diameter, a lens) has no corner box and takes the true
  * extent on both sides.
+ *
+ * A curve that is a bay on a straight facade ({@link bayLines}) ends its room at that facade,
+ * so the house reads the same with the bay a room of its own and without one.
  */
-function arcRoomSides(r: RRoom): Bounds {
+function arcRoomSides(r: RRoom, bays: BayLines): Bounds {
   const { at, size, edges } = r;
   const s = roomExtent({ at, size });
   if (!edges) return s;
+  if (bays.size)
+    for (const [side, far] of [
+      ["minX", minOf],
+      ["minY", minOf],
+      ["maxX", maxOf],
+      ["maxY", maxOf],
+    ] as const)
+      if (edges.some((e) => e.t === "arc" && bays.get(arcKey(e.arc))?.[side] !== undefined))
+        s[side] = far(
+          edges.flatMap((e) =>
+            e.t === "arc"
+              ? arcExtremes(e.arc).map((p) => baySide(p, side, bays.get(arcKey(e.arc))))
+              : [e.a, e.b].map((p) => baySide(p, side, bays.get(pointKey(p)))),
+          ),
+        );
   const c = emptyBounds();
   for (const p of roomCorners(r)) extendBounds(c, p.x, p.y);
   // A straight edge along the line axis = v must have length across it.
@@ -692,32 +712,6 @@ function apexOf({ center, r }: Arc, side: Side, by = 0): Point {
 }
 
 /**
- * The measured extent with every room that ends at a bay's curve on `side` ending at the bay's straight legs
- * instead. A room wider than its bay already does ({@link arcRoomSides}).
- */
-function withoutBays(rooms: readonly RRoom[], ext: Bounds, side: Side, bays: Map<string, ProfileSeg>): Bounds {
-  const out = SIDE_OUT[side];
-  const cross = crossKey(side);
-  let to = -Infinity;
-  for (const r of rooms) {
-    const v = out * sideLines(arcRoomSides(r))[side];
-    if (!r.edges || v <= to) {
-      to = Math.max(to, v);
-      continue;
-    }
-    let own = -Infinity;
-    for (const e of r.edges) {
-      const leg = e.t === "arc" ? bays.get(pointKey(apexOf(e.arc, side))) : undefined;
-      const points = e.t === "line" ? [e.a, e.b] : leg ? [e.arc.a, e.arc.b] : arcExtremes(e.arc);
-      for (const p of points) own = Math.max(own, out * p[cross]);
-    }
-    to = Math.max(to, Math.min(v, own));
-  }
-  const key = ({ bottom: "maxY", top: "minY", left: "minX", right: "maxX" } as const)[side];
-  return out * ext[key] - to > CONTACT_EPS ? { ...ext, [key]: out * to } : ext;
-}
-
-/**
  * Is the room drawn to this slope's inner face? Then that face lies within the edge, or
  * the centreline lies between those of the `hosts` at the edge's two ends. The wall and
  * the room can each snap to the grid, so they may overlap by two steps of `snap`. A gap
@@ -811,38 +805,28 @@ function outlineOuter(
 }
 
 /** The four facades' chain geometry, derived once. */
-export function sideGeoms(ir: ResolvedPlan, measured: Bounds): Record<Side, SideGeom> {
+export function sideGeoms(ir: ResolvedPlan, ext: Bounds): Record<Side, SideGeom> {
   const probes = {} as Record<Side, ReturnType<typeof probeSide>>;
   // One profile per AXIS (not per side) — the two facades facing each other read the
   // same segments from opposite directions.
   const h = facadeProfile(ir.walls, "h");
   const v = facadeProfile(ir.walls, "v");
   const profiles = { h, v };
+  const base = sideLines(ext);
+  const o = { ...base };
   const contact: Partial<Record<Side, Point | null>> = {};
   const rooms = roomsOf(ir);
   const hasRooms = rooms.length > 0;
   // Probe across the full sweep, but compare straight facades at the
   // written corners first. A partition at the chord cannot stand in for a bay.
   const mixed = h.curves.length && (h.segs.length || v.segs.length);
+  const straight = !hasRooms && mixed ? wallCorners(ir) : ext;
   // The legs of a bay can be statements of their own.
   const chains = mixed ? arcChains(h) : [];
-  for (const s of SIDES) probes[s] = probeSide(ir.walls, measured, s, profiles[SIDE_AXIS[s]]);
+  for (const s of SIDES) probes[s] = probeSide(ir.walls, ext, s, profiles[SIDE_AXIS[s]]);
   // A room no wider than a bay overlaps neither leg, and its probe finds neither: ask the arc for them.
   const bays: Partial<Record<Side, Map<string, ProfileSeg>>> = {};
-  let ext = measured;
-  if (hasRooms && mixed)
-    for (const s of SIDES) {
-      if (probes[s]) continue;
-      const found = baysOf(profiles[SIDE_AXIS[s]], h.linked, s);
-      if (!found.size) continue;
-      bays[s] = found;
-      ext = withoutBays(rooms, ext, s, found);
-    }
-  const far = sideLines(measured);
-  const base = sideLines(ext);
-  const o = { ...base };
-  const straight = !hasRooms && mixed ? wallCorners(ir) : ext;
-  if (ext !== measured) for (const s of SIDES) probes[s] = probeSide(ir.walls, ext, s, profiles[SIDE_AXIS[s]]);
+  if (hasRooms && mixed) for (const s of SIDES) if (!probes[s]) bays[s] = baysOf(profiles[SIDE_AXIS[s]], h.linked, s);
   const at = (s: Side) => probes[s]?.line ?? base[s];
   // Does the room stop nearer to this host's inner face than to its centreline?
   const onFace = (s: Side) => {
@@ -883,9 +867,15 @@ export function sideGeoms(ir: ResolvedPlan, measured: Bounds): Record<Side, Side
     // Only rooms on an unresolved boundary can supply it. Reserve the
     // ring/room comparisons and winding reads before doing the work.
     let cost = 0;
+    const lines = bayLines(ir, rooms);
     const boundary = rooms.flatMap((r) => {
       const b = roomExtent(r);
-      const sides = missed.filter((s) => Math.abs(sideLines(b)[s] - far[s]) <= 1e-9);
+      const ends = sideLines(b);
+      // A room that is the bay itself is measured to the line the bay springs from.
+      const flat = sideLines(arcRoomSides(r, lines));
+      const sides = missed.filter(
+        (s) => Math.abs(ends[s] - base[s]) <= 1e-9 || (bays[s]?.size && Math.abs(flat[s] - base[s]) <= 1e-9),
+      );
       if (!sides.length) return [];
       const edges = roomEdges(r);
       cost += 2 * edges.length;

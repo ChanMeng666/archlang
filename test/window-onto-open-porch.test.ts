@@ -35,8 +35,10 @@ const plan = (p: Porch, frame = ""): string => {
 const DARK = ["W_BEDROOM_NO_WINDOW", "W_HABITABLE_NO_WINDOW"];
 /** What `lint()` says of the room by the porch: lit, dark, or not checked. */
 function verdict(src: string): string {
-  const dark = lint(src).some((d) => DARK.includes(d.code));
-  const skipped = lintCoverage(src).families.some((f) => f.skipped?.some((s) => s.reason === "window-onto-open-porch"));
+  const dark = lint(src).some((d) => DARK.includes(d.code!));
+  const skipped = lintCoverage(src)!.families.some((f) =>
+    f.skipped?.some((s) => s.reason === "window-onto-open-porch"),
+  );
   expect(dark && skipped).toBe(false);
   return dark ? "dark" : skipped ? "not checked" : "lit";
 }
@@ -57,7 +59,7 @@ describe("a window onto a room with an open side", () => {
     expect(compile(two).errors).toEqual([]);
     expect(
       lint(two)
-        .filter((d) => DARK.includes(d.code))
+        .filter((d) => DARK.includes(d.code!))
         .map((d) => d.level),
     ).toEqual([1]);
   });

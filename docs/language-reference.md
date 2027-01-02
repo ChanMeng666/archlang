@@ -2580,7 +2580,9 @@ radius 2500 mm with a straight return and 200 mm walls measures 5200 by
 or an `opening` removes the point that would end the span, that span
 is omitted. The other spans in a wall or opening chain remain. Declared
 axes can reach the curve even without rooms. A bay projecting past a
-straight facade keeps the straight facade as the reference. A wall on the
+straight facade keeps the straight facade as the reference, and so does a round
+bay with a room of its own. A rectangular bay with its own room ends the span at
+its outer face. A wall on the
 chord of the arc it closes is no such facade, and the arc ends the span. Walls that meet
 end to end are read as one run, whether or not the outline has a gap elsewhere.
 
