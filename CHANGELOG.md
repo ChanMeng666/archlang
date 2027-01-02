@@ -214,6 +214,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lines too. On a page with no hatched wall whose material, `scale` or `angle` is not the default, the walls stay one colour
   and the file is unchanged. A page's wall patterns have a limit. A material past it is drawn plain, on the walls and in the
   legend, and the new `W_PDF_PATTERN_DENSE` names it. See [walls](https://github.com/ChanMeng666/archlang/blob/main/docs/language-reference.md#wall).
+- **Behaviour change.** A `door`, `window` or `opening` written at a point in a `place`d component, on none
+  of that component's walls, is now hosted by the nearest standing wall of the plan, where that wall reaches it. The wall is
+  cut, `describe()` lists the door `between` the rooms on both sides (`exterior` included), and `W_NO_ENTRANCE`
+  no longer appears beside an entrance a component drew. Its heights are read against that wall, so a head above
+  it is `E_OPENING_ABOVE_WALL`, as for the same statement written in the plan. Before, such a door was drawn on
+  no wall and cut nothing. The `W_DOOR_OFF_WALL` (or window, or opening) warning the component raised for it
+  goes when a wall outside hosts it. Where two different walls are equally near, neither is cut and the new
+  warning `W_OPENING_HOST_TIE` names both. A curved wall segment and a wall being demolished do not host this
+  way, and `wall <id>` in a component still names only its own walls. `W_BOUNDARY_NO_WALL` now quotes the
+  missing partition through such a door, since a wall drawn in the plan hosts it, unless it asks for another category. Plan JSON writes the
+  component's row with the `wall` word the statement wrote, never its far wall's category. A plan whose components' openings all stand on their own
+  walls is unchanged.
+  See [ADR 0016](https://github.com/ChanMeng666/archlang/blob/main/docs/adr/0016-component-instances-and-frames.md).
+- `wall <id>` on a `door`, `window` or `opening` at a point, in a component that draws no wall, names nothing and is now
+  reported as `W_DOOR_OFF_WALL`, `W_WINDOW_OFF_WALL` or `W_OPENING_OFF_WALL`. Before, the opening stood on no wall and
+  nothing said so. A category (`exterior`, `partition`, or one that some wall of that storey has) is not a name and is not reported.
+- A `keep` in a component that names a door, window or opening hosted by a wall outside the component now measures it
+  on that wall, and its message names the rooms on the two sides. It read the opening as if it stood on no wall.
 
 ### Added
 

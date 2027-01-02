@@ -5,7 +5,7 @@
 Every diagnostic carries a stable code. Look one up with `arch explain <CODE>`
 (e.g. `arch explain E_ROOM_SIZE`). Errors abort rendering; warnings do not.
 
-**214 errors** · **153 warnings**
+**214 errors** · **154 warnings**
 
 A `lint()` warning also has a confidence category, declared by its rule. It says how far the
 finding can be trusted. It is not part of a diagnostic: `arch explain <CODE>` prints it.
@@ -326,6 +326,7 @@ is the kind `open-boundary` and has no `id`. `side` is a word, not a number.
 | [`W_OPENING_ABOVE_LINING`](#w_opening_above_lining) | warning | An opening's head stands above the sloped ceiling over it. |
 | [`W_OPENING_ABOVE_ROOF`](#w_opening_above_roof) | warning | An opening's head stands above the roof plane over it. |
 | [`W_OPENING_AT_JUNCTION`](#w_opening_at_junction) | warning | An opening runs into a wall junction, or leaves too short a nib of wall beside a jamb. |
+| [`W_OPENING_HOST_TIE`](#w_opening_host_tie) | warning | A component's opening stands equally near two walls outside it. |
 | [`W_OPENING_LONGER_THAN_WALL`](#w_opening_longer_than_wall) | warning | An opening is wider than its host wall run. |
 | [`W_OPENING_NOT_DIMENSIONED`](#w_opening_not_dimensioned) | warning | An opening on the outside of the building is on no `dims auto all` chain. |
 | [`W_OPENING_OFF_WALL`](#w_opening_off_wall) | warning | Opening does not lie on any wall. |
@@ -6389,6 +6390,36 @@ window on shell at 4500 width 2000   # lint: the partition stands inside the win
 wall id=shell exterior thickness 200 { (0,0) (8000,0) (8000,5000) (0,5000) close }
 wall partition thickness 100 { (4000,0) (4000,5000) }
 window on shell at 6000 width 2000   # fixed: clear of the partition
+```
+
+## W_OPENING_HOST_TIE
+
+*warning* — A component's opening stands equally near two walls outside it.
+
+**Expect.** This warning cannot be expected.
+
+**Cause.** A door, window or cased opening written at a point in a `place`d component, on no wall the component draws, is hosted after placement by the nearest standing wall of the plan, where that wall reaches it. Here two different walls are equally near (two walls drawn on one line, or a point on the joint of two walls). The answer does not depend on the order the walls are written in: neither wall is cut and the opening keeps what it had. Two segments of one wall are not a tie, and a wall being demolished is never counted.
+
+**Fix.** Follow the hint, whose statement compiles. Where the two walls differ in category, add `wall exterior` or `wall partition` to the statement in the component. Otherwise write the opening in the plan that draws the walls, with `wall <id>`, or `between <A> and <B> at center` for a partition derived from rooms. Moving the opening off the joint, or drawing the two walls on different lines, also clears it. A component cannot name a wall outside itself.
+
+```arch static
+component entry() {
+  door at (2000,0) width 900
+}
+wall id=a exterior thickness 200 { (0,0) (4000,0) }
+wall id=b exterior thickness 200 { (0,0) (4000,0) }
+place entry() as e at (0,0)   # warning: a and b are equally near
+```
+
+**Fixed.**
+
+```arch static
+component entry() {
+  door at (2000,0) width 900
+}
+wall id=a exterior thickness 200 { (0,0) (4000,0) }
+wall id=b exterior thickness 200 { (0,3000) (4000,3000) }
+place entry() as e at (0,0)   # fixed: only a runs under the door
 ```
 
 ## W_OPENING_LONGER_THAN_WALL

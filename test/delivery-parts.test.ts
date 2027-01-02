@@ -326,7 +326,10 @@ it("keeps storeys and placed doors apart, and says what a placed door does not p
     [2, "d"],
   ]);
   expect(bare.row("c1.leaf", "opening.nominal_mm")).toMatchObject({ instance: "c1", value: 700 });
-  expect(bare.row("c1.leaf", "opening.host").reason).toContain("no host wall");
+  expect(bare.value("c1.leaf", "opening.host")).toBe("mid");
+  // Out of every wall's reach it has none.
+  const off = read({ ...revision, source: house().replace("as c1 at (4000,4000)", "as c1 at (4000,2000)") }, []);
+  expect(off.row("c1.leaf", "opening.host").reason).toContain("no host wall");
   expect(bare.value("d", "opening.west_edge_at", 2)).toEqual({ x: 2550, y: 4000 });
   expect(bare.value("d", "opening.east_edge_at", 2)).toEqual({ x: 3450, y: 4000 });
   // The wall is drawn from (6000,4000) to (0,4000). Facing west along it, left is the near jamb and `in` is north.

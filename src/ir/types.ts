@@ -489,6 +489,12 @@ export interface RDoor extends RBase {
   host: WallSegment | null;
   /** Written `wall <id>` and standing off that wall (`W_DOOR_OFF_WALL`, `W_OPENING_OFF_WALL`). Internal. */
   _hostNamed?: true;
+  /** Written at a point in a `place`d component, on none of the walls it could see: its host is
+   *  left to the plan's walls at its placed point (ADR 0016 §3), of `category` when it wrote
+   *  `wall <category>`. On the component's own element and on the carried one. Internal. */
+  _hostLeft?: { category?: string };
+  /** The `wall <word>` such a statement wrote, on the component's own element, for Plan JSON. Internal. */
+  _wallWord?: string;
   /** The author wrote this door's `id=` (set only then). Read by lint's door–door hint, which
    *  quotes an id only when the author wrote one. Internal. */
   _idAuthored?: true;
@@ -620,6 +626,12 @@ export interface WindowCorner {
   with?: string;
 }
 export interface RWindow extends RBase {
+  /** Written at a point in a `place`d component, on none of the walls it could see: its host is
+   *  left to the plan's walls at its placed point (ADR 0016 §3), of `category` when it wrote
+   *  `wall <category>`. On the component's own element and on the carried one. Internal. */
+  _hostLeft?: { category?: string };
+  /** The `wall <word>` such a statement wrote, on the component's own element, for Plan JSON. Internal. */
+  _wallWord?: string;
   _jamb?: import("../opening-measure.js").JambReading;
   _jambAnchor?: true;
   jambs?: "radial";
@@ -689,6 +701,12 @@ export interface ROpening extends RBase {
   host: WallSegment | null;
   /** Written `wall <id>` and standing off that wall (`W_DOOR_OFF_WALL`, `W_OPENING_OFF_WALL`). Internal. */
   _hostNamed?: true;
+  /** Written at a point in a `place`d component, on none of the walls it could see: its host is
+   *  left to the plan's walls at its placed point (ADR 0016 §3), of `category` when it wrote
+   *  `wall <category>`. On the component's own element and on the carried one. Internal. */
+  _hostLeft?: { category?: string };
+  /** The `wall <word>` such a statement wrote, on the component's own element, for Plan JSON. Internal. */
+  _wallWord?: string;
   /** `attached` vs `absolute` — see {@link RDoor._placement}. */
   _placement?: OpeningPlacement;
   /** The point its statement gives, on the plan's grid, where that is beside the wall's line and `at`

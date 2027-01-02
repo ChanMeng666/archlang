@@ -157,6 +157,7 @@ export const CODE_TOPICS: Readonly<Record<string, readonly string[]>> = {
   W_OPENING_ABOVE_LINING: ["door", "window", "opening"],
   W_OPENING_ABOVE_ROOF: ["door", "window", "opening"],
   W_OPENING_AT_JUNCTION: ["door", "window", "opening"],
+  W_OPENING_HOST_TIE: ["door", "window", "opening"],
   W_OPENING_LONGER_THAN_WALL: ["door", "window", "opening"],
   W_OPENING_NOT_DIMENSIONED: ["door", "window", "opening"],
   W_OPENING_OFF_WALL: ["door", "window", "opening"],

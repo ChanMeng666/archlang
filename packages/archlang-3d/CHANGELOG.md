@@ -20,6 +20,8 @@
 - `assumptions` lists the reveal round a window (`window-reveal-lining`) as it is built. It gave a head piece (`head: true`) to
   a window too narrow to have one, and in a curved wall just over 62 mm thick where the head, or all of the reveal, was
   too thin to build (card RM9.1049).
+- `assumptions` lists the lining of a doorway (`door-lining-default`) as it is built. It gave a head piece (`head: true`)
+  to a door or cased opening too narrow to have one (card RM9.1058).
 - The number of parts the furniture of one 3D model is built of is bounded. Past the bound every piece of furniture is a
   plain box, from its own underside to its own top, and `assumptions` says how many and why
   (`furniture-parts-over-limit`). Walls, slabs, roofs, doors, windows and their trim are built as before (card RM9.1049).
